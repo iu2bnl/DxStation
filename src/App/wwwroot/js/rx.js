@@ -38,17 +38,29 @@ export default function (view) {
     for (let f = 500; f <= 2500; f += 10) { const a = Math.floor(f / hz); let c = 0; for (let k = a - 2; k < a + w + 2; k++) c += avg[k]; c += Math.abs(f - 1500) * 0.0005 * w; if (c < low) { low = c; best = f; } }
     return best;
   });
+  // indice geomagnetico planetario: più è alto, più la propagazione in HF è disturbata
+  const kp = h('span', { class: 'kp hidden' });
+  async function drawKp() {
+    const k = await call('rig.kp').catch(() => null); if (disposed) return; kp.classList.toggle('hidden', !k); if (!k) return;
+    const g = k.kp >= 4.67 ? Math.min(5, Math.round(k.kp) - 4) : 0, n = k.kp.toFixed(2);
+    kp.className = 'kp ' + (g ? 'bad' : k.kp >= 3.67 ? 'mid' : 'good'); kp.title = `Indice geomagnetico stimato dal NOAA alle ${k.time} UTC`;
+    kp.replaceChildren('Kp ', h('b', null, n), ' ', h('small', null, g ? `tempesta G${g}` : k.kp >= 3.67 ? 'attivo' : 'calmo'));
+  }
+  const kpTimer = setInterval(drawKp, 300000); drawKp();
   const rx = rxPane();
   // la mappa si può nascondere: la scelta resta
   const MAPKEY = 'dxstation.rxmap.on', top = h('div', { class: 'rxtop' }, wf.el); let map = null;
   const mapBtn = h('button', { class: 'small', title: 'Mostra o nasconde la mappa', onclick: () => { try { localStorage.setItem(MAPKEY, map ? '0' : '1'); } catch { } showMap(!map); } }, 'Mappa');
   function showMap(on) { if (map) { map.close(); map.el.remove(); map = null; } if (on) { map = rxMap(); top.append(map.el); } mapBtn.classList.toggle('active', on); top.classList.toggle('withmap', on); }
-  wf.el.append(note);
-  view.append(h('div', { class: 'toolbar' }, run, dev, chan, modes, band, meter, level, info),
-    h('div', { class: 'rxhero' }, lamp, dial, h('span', { class: 'muted' }, 'MHz'), clock, per, mapBtn),
+  // anche il waterfall: senza, gli avvisi vanno in una riga a parte
+  const WFKEY = 'dxstation.rxwf.on';
+  const wfBtn = h('button', { class: 'small', title: 'Mostra o nasconde il waterfall', onclick: () => { const on = wf.el.classList.contains('hidden'); try { localStorage.setItem(WFKEY, on ? '1' : '0'); } catch { } showWf(on); } }, 'Waterfall');
+  function showWf(on) { wf.el.classList.toggle('hidden', !on); top.classList.toggle('nowf', !on); wfBtn.classList.toggle('active', on); if (on) { wf.el.append(note); wf.size(); } else top.before(note); }
+  view.append(h('div', { class: 'toolbar' }, kp, run, dev, chan, modes, band, meter, level, info),
+    h('div', { class: 'rxhero' }, lamp, dial, h('span', { class: 'muted' }, 'MHz'), clock, per, wfBtn, mapBtn),
     rig, h('div', { class: 'slotbar' }, prog, ptext), top,
     h('div', { class: 'rxcols' }, h('section', { class: 'rxcol' }, h('header', null, 'Attività di banda'), list), h('div', { class: 'rxside' }, rx.el, panel.el)));
-  const closeList = decodes(list); showMap(localStorage.getItem(MAPKEY) !== '0');
+  const closeList = decodes(list); showMap(localStorage.getItem(MAPKEY) !== '0'); showWf(localStorage.getItem(WFKEY) !== '0');
 
   async function loadDevices() {
     const r = await call('rx.devices').catch(e => ({ devices: [], error: e.message }));
@@ -136,5 +148,5 @@ export default function (view) {
   const poll = setInterval(async () => { if (st && st.running) { st = await call('rx.status').catch(() => st); draw(); } }, 1000);
   drawRig();
   call('rx.status').then(r => { st = r; bins = r.bins; maxHz = r.maxHz; wf.format(bins, maxHz); draw(); loadDevices(); }).catch(e => toast(e.message, 'error'));
-  return () => { disposed = true; clearInterval(tick); clearInterval(poll); wf.close(); showMap(false); offs.forEach(f => f()); document.removeEventListener('tx-changed', drawMark); panel.close(); rx.close(); closeList(); };
+  return () => { disposed = true; clearInterval(tick); clearInterval(poll); clearInterval(kpTimer); wf.close(); showMap(false); offs.forEach(f => f()); document.removeEventListener('tx-changed', drawMark); panel.close(); rx.close(); closeList(); };
 }

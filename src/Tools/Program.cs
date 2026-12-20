@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 using DxStation.Core;
 using DxStation.Core.Digital;
 
-Online.SolarUrl = ""; // nelle prove e in sviluppo nessuna richiesta vera
+Online.SolarUrl = Online.KpUrl = ""; // nelle prove e in sviluppo nessuna richiesta vera
 return args.FirstOrDefault() switch
 {
     "adif" => AdifCheck.Run(args[1], args[2]),
@@ -442,6 +442,8 @@ static class Tests
                 Eq(db.List(new Db.Filter(Search: "a@b.com"), 10, 0).Total, 1L, "ricerca in un campo aggiuntivo"); Check(Adif.Record(after).Contains("<SFI:3>134"), "esportazione con i campi aggiuntivi");
                 var a2 = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(db.Awards(), Backend.Json))!; Eq(a2["refs"]!["WAIP"]!["MN"]!.ToString(), "C", "riferimenti ai diplomi di Log4OM");
                 Eq(Geo.AdifLoc(45.2979, true) + Geo.AdifLoc(-10.7791, false), "N045 17.874W010 46.746", "coordinate ADIF"); Check(Geo.ParseLoc("N000 00.000", "E000 00.000") == null && Math.Abs(Geo.ParseLoc("S045 30.000", "W010 45.000")!.Value.Lat + 45.5) < 1e-6, "lettura delle coordinate");
+                var kp = """[{"time_tag":"2026-12-20T19:01:00","kp_index":0,"estimated_kp":0.33,"kp":"0P"},{"time_tag":"2026-12-20T19:02:00","kp_index":5,"estimated_kp":4.67,"kp":"5M"}]"""; var at = new DateTime(2026, 12, 20, 19, 5, 0, DateTimeKind.Utc);
+                Eq(Online.ParseKp(kp, at), new Online.KpData(4.67, "19:02"), "Kp attuale"); Check(Online.ParseKp(kp, at.AddHours(4)) == null && Online.ParseKp("[]", at) == null, "Kp vecchio o mancante non mostrato");
                 Eq(Online.ParseWwv("Solar flux 84 and estimated planetary A-index 5.\nThe estimated planetary K-index at 1500 UTC on 20 December was 0.67.\n"), new Online.SolarData("84", "5", "1"), "bollettino solare");
                 Eq(Backend.CardFields(new Dictionary<string, string> { ["address"] = "Via X 1", ["zip"] = "1", ["qth"] = "Y", ["state"] = "IL", ["county"] = "Will", ["qslmgr"] = "LOTW" }).Count, 5, "scheda QRZ in campi ADIF");
                 Eq(db.Count(), 3L, "conteggio");
@@ -598,8 +600,10 @@ static class Tests
         finally { try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(tmp, true); } catch { } }
 
         Console.WriteLine();
+        // seconda ondata: all'avvio toglierebbero tempo alle prove di trasmissione, che misurano decimi di secondo
+        var radio = new[] { Task.Run(StationTests.Panel), Task.Run(() => StationTests.Mox(resDir)) };
         await DxStation.Tools.DxTests.Run(resDir);
-        foreach (var l in live) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
+        foreach (var l in live.Concat(radio)) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
         Console.WriteLine($"RISULTATO: {_pass} superati, {_fail} falliti");
         return _fail == 0 ? 0 : 1;
     }

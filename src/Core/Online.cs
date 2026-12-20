@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Globalization;
 using System.Diagnostics;
 using System.Net;
@@ -401,6 +402,27 @@ public sealed class Online
         if ((DateTime.UtcNow - _solar.At).TotalMinutes < (_solar.Data == null ? 10 : 60)) return _solar.Data;
         _solar = (DateTime.UtcNow, null); // anche un errore vale qualche minuto: niente richieste a raffica
         return (_solar = (DateTime.UtcNow, ParseWwv(await _http.GetStringAsync(SolarUrl)))).Data;
+    }
+
+    /// <summary>Indice geomagnetico planetario stimato dal NOAA minuto per minuto (0-9).</summary>
+    public sealed record KpData(double Kp, string Time);
+    public static string KpUrl { get; set; } = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json";
+    private (DateTime At, KpData? Data) _kp;
+
+    public static KpData? ParseKp(string json, DateTime now)
+    {
+        foreach (var x in (JsonNode.Parse(json) as JsonArray ?? []).Reverse())
+            if (x?["estimated_kp"] is JsonValue k && Geo.ParseDouble(k.ToString()) is >= 0 and <= 9 and var v && DateTime.TryParse(x["time_tag"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t))
+                return (now - t).TotalHours < 3 ? new(v, t.ToString("HH:mm")) : null; // un dato vecchio non è il Kp attuale
+        return null;
+    }
+
+    public async Task<KpData?> KpNow()
+    {
+        if (KpUrl.Length == 0) return null;
+        if ((DateTime.UtcNow - _kp.At).TotalMinutes < 4.5) return _kp.Data;
+        _kp = (DateTime.UtcNow, null); // una richiesta ogni cinque minuti, anche se va male
+        return (_kp = (DateTime.UtcNow, ParseKp(await _http.GetStringAsync(KpUrl), DateTime.UtcNow))).Data;
     }
 
     public async Task<string> DownloadCty() =>

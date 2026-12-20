@@ -55,6 +55,8 @@ public sealed partial class Backend
         if (!_rig.Connected) return;
         _rig.NoteTx(true);
         if (!ModeOk) { double dial = RxDial(); _rig.SetMode(WantedMode).GetAwaiter().GetResult(); _rig.SetFreq(dial).GetAwaiter().GetResult(); } // cambiando modo la frequenza può spostarsi
+        // uno split acceso a mano (dalla pagina Radio o sulla radio) farebbe trasmettere sull'altro VFO
+        if (_rig.Yaesu != null && _rig.Split && !_splitOn && !(SplitActive && Cfg("rig.split") == "rig")) _rig.SetSplit(null).GetAwaiter().GetResult();
         if (!SplitActive) return;
         double rx = RxDial(); long tx = (long)Math.Round(rx * 1e6) + _shift;
         if (Cfg("rig.split") == "rig") { if (!_splitOn || _splitSet != tx) { _rig.SetSplit(tx / 1e6).GetAwaiter().GetResult(); _splitOn = true; _splitSet = tx; } }
@@ -145,8 +147,10 @@ public sealed partial class Backend
         {
             case "rig.status": return RigStatus();
             case "rig.ports": return ComPorts();
-            case "rig.setFreq": _tx.StopNow(); await _rig.SetFreq(Geo.ParseDouble(S(a, "mhz"))); return true;
-            case "rig.power": _tx.StopNow(); await _rig.Power(S(a, "on") == "true"); return true;
+            case "rig.kp": return await _online.KpNow();
+            case "rig.panel" or "rig.set" or "rig.mode" or "rig.band" or "rig.vfo" or "rig.vfoFreq" or "rig.tuner" or "rig.mox" or "rig.memories" or "rig.recall": return await HandlePanel(cmd, a);
+            case "rig.setFreq": if (_mox) throw new Exception("Ferma prima la trasmissione"); _tx.StopNow(); await _rig.SetFreq(Geo.ParseDouble(S(a, "mhz"))); return true;
+            case "rig.power": MoxOff(); _tx.StopNow(); await _rig.Power(S(a, "on") == "true"); return true;
             case "rig.test":
             {
                 if (!CfgBool("rig.enabled")) throw new Exception("Attiva prima il controllo della radio");

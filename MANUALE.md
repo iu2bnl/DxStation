@@ -44,7 +44,9 @@ La pagina **Ricevitore** decodifica direttamente l'audio della radio, senza WSJT
 4. Premi **Avvia la ricezione**. Il livello ideale sta a metà barra; se diventa rossa abbassa il volume d'ingresso.
 
 - I nominativi compaiono **già durante l'intervallo**: in FT8 dopo circa 11 secondi su 15, in FT4 dopo circa 5 su 7,5. DxStation decodifica prima l'audio arrivato fin lì, poi ripete alla fine con tutto il messaggio e aggiunge solo le stazioni mancanti, di solito le più deboli. In FT2 l'ascolto è già continuo.
+- In alto a sinistra c'è il **Kp attuale**, l'indice geomagnetico stimato dal NOAA (aggiornato ogni cinque minuti): verde calmo, giallo attivo, rosso tempesta da G1 a G5. Senza Internet non compare.
 - In alto c'è lo **spettro** in tempo reale (in ambra i picchi recenti); sotto, il **waterfall** da 0 a 3500 Hz, con una riga e l'ora a ogni intervallo e i nominativi sopra i segnali. Portando il mouse sul waterfall trovi **colori**, **luminosità**, **contrasto** e **Nomi**; trascinando il bordo inferiore ne cambi l'altezza (doppio clic: automatica).
+- I pulsanti **Waterfall** e **Mappa**, in alto a destra, li mostrano o li nascondono.
 - Accanto c'è la **mappa** della banda in uso. I punti pieni sono le stazioni ricevute negli ultimi 15 minuti, più vive se appena arrivate. Quelli con il bordo bianco sono le stazioni che **ti hanno sentito** nell'ultima ora secondo PSK Reporter. La stazione che stai collegando lampeggia ed è unita a te da una linea: rossa quando trasmetti, gialla quando ascolti. Le etichette in alto accendono e spengono i due gruppi; il doppio clic su una stazione ricevuta la chiama. Il pulsante **Mappa** nasconde il riquadro.
 - PSK Reporter si può interrogare al massimo ogni 5 minuti: «Mi sentono» si aggiorna con quel ritmo, e mostra qualcosa solo dopo che hai trasmesso.
 - A sinistra c'è **Attività di banda** con tutti i messaggi; a destra **Frequenza RX**, con quello che trasmetti, quello che è per te e ciò che arriva sulla frequenza che segui (riga verde, `Ctrl`+clic sul waterfall).
@@ -96,6 +98,17 @@ Non ci sono: modalità Fox/Hound e SuperFox, scambi da contest, testo libero e C
 - Una riga con ora, banda e numero di messaggi separa ogni intervallo da quello precedente. Si toglie in **Impostazioni → Generale**.
 
 DxStation non si collega a WSJT-X e JTDX: riceve, trasmette e registra da solo. Per portare nel log i QSO fatti con altri programmi importa il loro file ADIF dalla pagina **Log**.
+
+## Radio: i comandi della FT-710 dal PC
+
+La pagina **Stazione → Radio** comanda la radio con il cavo USB già usato per il CAT. Ogni valore mostrato è **riletto dalla radio**, quindi segue anche le manopole. Servono il collegamento diretto Yaesu (Impostazioni → Radio) e la radio accesa; con rigctld e OmniRig restano solo frequenza e modo.
+
+- **Frequenza**: rotella del mouse sopra una cifra, clic sulla metà alta o bassa della cifra, MHz scritti a mano, tasti di banda, oppure **Sintonia elastica** (tira dal centro, rilascia per fermarti).
+- **Pannelli**: Ricevitore, Riduzione del rumore, Filtri, VFO e split, Trasmissione, CW, Memorie, Schermo della radio. Si chiudono con la freccia e si spostano trascinando il titolo: la disposizione resta.
+- **Comandi in grigio**: la radio li ha rifiutati, di solito perché nel modo attuale non valgono.
+- **PTT**: trasmette **solo finché lo tieni premuto**. Si ferma anche se il programma si blocca o perde il primo piano, e comunque dopo tre minuti. PTT e **Accorda** non funzionano fuori dalle bande radioamatoriali.
+- **Schermo vero della radio**: via CAT non si può leggere. Per vederlo serve un acquisitore HDMI/USB collegato all'uscita video della radio: poi premi **Mostra lo schermo della radio**. Senza, il programma disegna un suo display e, a ricevitore acceso, il waterfall dell'audio.
+- Se cambi modo o accendi lo split e poi chiami in FT8, il programma rimette da solo DATA-U e toglie lo split prima di trasmettere.
 
 ## DXpedition, cluster e avvisi
 

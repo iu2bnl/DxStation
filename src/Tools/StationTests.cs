@@ -9,6 +9,20 @@ using DxStation.Core.Digital;
 /// <summary>FT-710 simulato: risponde ai comandi CAT come da manuale e ricorda il proprio stato.</summary>
 sealed class FakeYaesu
 {
+    /// <summary>Impostazioni: comando di lettura → valore. Le cifre sono quelle del manuale FTDX10, di Hamlib per la FT-710.</summary>
+    public readonly Dictionary<string, string> Set = new()
+    {
+        ["PA0"] = "0", ["RA0"] = "0", ["GT0"] = "5", ["AG0"] = "080", ["RG0"] = "255", ["SQ0"] = "000", ["NB0"] = "0", ["NL0"] = "005", ["NR0"] = "0", ["RL0"] = "05", ["BC0"] = "0", ["BP00"] = "000", ["BP01"] = "150", ["SH0"] = "020", ["IS0"] = "0+0000", ["NA0"] = "0",
+        ["CO00"] = "0000", ["CO01"] = "1500", ["CO02"] = "0000", ["CO03"] = "0025", ["CF000"] = "00000", ["CF001"] = "+0000", ["PC"] = "025", ["MG"] = "050", ["PR0"] = "1", ["PL"] = "030", ["VX"] = "0", ["VG"] = "040", ["ML0"] = "000", ["ML1"] = "020",
+        ["AC"] = "000", ["KR"] = "0", ["KS"] = "020", ["KP"] = "40", ["BI"] = "0", ["LK"] = "0", ["SS00"] = "20000", ["SS01"] = "00000", ["SS02"] = "10000", ["SS03"] = "00000", ["SS04"] = "+05.0", ["SS05"] = "60000", ["SS06"] = "40000", ["SS08"] = "00000",
+    };
+    public readonly HashSet<string> Refuse = []; public bool OnB; public int Tuned;
+    private string? Setting(string c)
+    {
+        var k = Set.Keys.Where(c.StartsWith).OrderByDescending(x => x.Length).FirstOrDefault(); if (k == null || Refuse.Contains(k)) return "?";
+        if (c == k) return k + Set[k]; if (c is "AC003") { Tuned++; return null; } if (c.Length != k.Length + Set[k].Length) return "?"; Set[k] = c[k.Length..]; return null;
+    }
+
     public static readonly FakeYaesu Shared = new();
     public int Baud = 38400; public string Id = "0800"; public long A = 14074000, B = 7074000; public char ModeA = '2', ModeB = '1'; public bool Tx, Split, On = true, Mute, IgnoreTx, StuckTx; public bool Rts, Dtr; public int Opened;
     /// <summary>Come la radio vera: ogni banda ricorda il suo modo, richiamato con un po' di ritardo, e il cambio di modo può spostare la frequenza.</summary>
@@ -50,12 +64,16 @@ sealed class FakeYaesu
             case "FB": if (c.Length == 2) return $"FB{B:000000000}"; if (c.Length != 11) return "?"; B = long.Parse(c[2..]); return null;
             case "MD": if (c.Length == 3) return c + (c[2] == '0' ? ModeA : ModeB); if (c[2] == '0') { if (BandMemory && ModeA != c[3]) A += 1000; ModeA = c[3]; } else ModeB = c[3]; return null;
             case "ST": if (c.Length == 2) return "ST" + (Split ? 1 : 0); Split = c[2] != '0'; return null;
-            case "VS": return c.Length == 2 ? "VS0" : null;
-            case "PC": return "PC025";
+            case "VS": if (c.Length == 2) return "VS" + (OnB ? 1 : 0); OnB = c[2] == '1'; return null;
+            case "AB": B = A; ModeB = ModeA; return null;
+            case "BA": A = B; ModeA = ModeB; return null;
+            case "SV": (A, B, ModeA, ModeB) = (B, A, ModeB, ModeA); return null;
+            case "BS": { long to = c[2..] switch { "03" => 7100000, "05" => 14200000, "09" => 28500000, "10" => 50313000, _ => 3700000 }; if (OnB) B = to; else { A = to; ModeA = to < 10_000_000 ? '1' : '2'; } return null; }
+            case "MT": return c switch { "MT001" => "MT001014195000+000000" + "2110000" + "DX 20m      ", "MT007" => "MT007007030000+000000" + "3110000" + "CW 40        ", _ => "?" };
             case "TX": if (c.Length == 2) return "TX" + (Tx ? 1 : 0); if (c[2] == '1' && IgnoreTx || c[2] == '0' && StuckTx) return null; Key(c[2] == '1'); return null;
             case "SM": return "SM0130";
             case "RM": return c[2] switch { '5' => "RM5094000", '6' => "RM6052000", '4' => "RM4000000", _ => "?" };
-            default: return "?";
+            default: return Setting(c);
         }
     }
 }
@@ -80,6 +98,44 @@ static class StationTests
         rig.Power(false).Wait(); Tests.Check(!r.On && !rig.Connected && rig.Error == "Radio spenta", "FT-710: spegnimento"); rig.Power(true).Wait(); Tests.Check(r.On && Wait(() => rig.Connected, 8), "FT-710: accensione con doppio comando");
         r.Mute = true; Tests.Check(Wait(() => !rig.Connected && rig.Error.Length > 0, 6), "FT-710: radio muta, lo si dice"); r.Mute = false;
         Tests.Check(YaesuCat.Probe(b => r.Port(b)) is ("FT-710", 4800), "ricerca della radio: modello e velocità"); r.Mute = true; Tests.Check(YaesuCat.Probe(b => r.Port(b)) == null, "ricerca: nessuna risposta, nessuna radio");
+    }
+
+    /// <summary>Comandi della pagina Radio.</summary>
+    public static void Panel()
+    {
+        var r = new FakeYaesu(); r.Refuse.Add("CO02"); using var rig = new RigClient(); rig.StartYaesu(b => r.Port(b), "COM7", 38400, 0.3); Tests.Check(Wait(() => rig.Connected, 5), "pagina Radio: collegata");
+        var y = rig.Yaesu!; y.Panel(); Tests.Check(Wait(() => y.Panel().Count == YaesuCat.Controls.Length, 12), $"pagina Radio: letti tutti i comandi ({y.Panel().Count} di {YaesuCat.Controls.Length})");
+        var v = y.Panel(); Tests.Check(v["agc"] == 4 && v["notchHz"] == 1500 && v["width"] == 20 && v["shift"] == 0 && v["pitch"] == 700 && v["scLevel"] == 5 && v["proc"] == 0 && v["scSpan"] == 6 && v["apfHz"] == 0, "pagina Radio: valori letti"); Tests.Check(v["apf"] == null, "pagina Radio: il comando rifiutato risulta non disponibile");
+        bool all = true; foreach (var c in YaesuCat.Controls.Where(c => c.Id != "apf")) foreach (var x in new[] { c.Min, c.Max, Math.Round((c.Min + c.Max) / 2 / c.Scale) * c.Scale }) { double got = double.NaN; var e = Err(() => got = y.Set(c.Id, x)); if (got != x) { all = false; Tests.Check(false, $"pagina Radio: {c.Id} = {x}, ottenuto {got} {e}"); } }
+        Tests.Check(all, "pagina Radio: ogni comando impostato a minimo, massimo e metà, e riletto");
+        y.Set("shift", -340); y.Set("scMode", 11); y.Set("rit", 1); y.Set("xit", 0); y.Set("clar", -120); y.Set("proc", 1); Tests.Check(r.Set["IS0"] == "0-0340" && r.Set["SS06"] == "B0000" && r.Set["CF000"] == "10000" && r.Set["CF001"] == "-0120" && r.Set["PR0"] == "2", "pagina Radio: formato dei comandi");
+        r.Set["PR0"] = "0"; Thread.Sleep(50); y.Set("proc", 1); Tests.Eq(r.Set["PR0"], "1", "pagina Radio: compressore con i codici 0/1"); Tests.Check(Err(() => y.Set("apf", 1)).Contains("non accetta"), "pagina Radio: errore per il comando rifiutato");
+        y.SetVfoFreq(true, 14074830); Tests.Check(r.B == 14074830 && r.A == 14074000, "pagina Radio: frequenza del VFO B"); y.SelectVfo(true); Tests.Check(r.OnB && Math.Abs(rig.FreqMHz - 14.07483) < 1e-9, "pagina Radio: ricezione sul VFO B"); y.SelectVfo(false);
+        y.VfoCopy("SV"); Tests.Check(r.A == 14074830 && r.B == 14074000, "pagina Radio: scambio A/B"); y.VfoCopy("AB"); Tests.Check(r.B == 14074830, "pagina Radio: copia A in B"); y.SetSplitOn(true); Tests.Check(r.Split && rig.Split, "pagina Radio: split"); y.SetSplitOn(false);
+        y.SelectBand("40m"); Tests.Check(rig.FreqMHz == 7.1 && rig.Mode == "LSB", "pagina Radio: tasto di banda"); y.StartTuner(); Tests.Eq(r.Tuned, 1, "pagina Radio: accordatore");
+        var m = y.Memories(); Tests.Check(m.Count == 2 && m[0] is { No: 1, MHz: 14.195, Mode: "USB", Tag: "DX 20m" } && m[1].Mode == "CW", "pagina Radio: memorie: " + string.Join(", ", m));
+        Thread.Sleep(5600); int n = r.Log.Count; Thread.Sleep(900); Tests.Check(r.Log.Count - n < 20, "pagina Radio: chiusa la pagina, la radio non viene più interrogata su tutto");
+    }
+
+    /// <summary>Trasmissione a pulsante premuto dalla pagina Radio.</summary>
+    public static void Mox(string res)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dxstation_mox_" + Guid.NewGuid().ToString("N")); var r = new FakeYaesu();
+        try
+        {
+            using (var b = new Backend(dir, res) { CatPort = (_, baud) => r.Port(baud) })
+            {
+                JsonNode? Do(string c, string a = "{}") => JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(b.Handle(c, JsonNode.Parse(a)).Result, Backend.Json));
+                Do("settings.save", """{"settings":{"callsign":"IK1ABC","grid":"JN45","rig":{"enabled":true,"type":"yaesu","serial":"COM7","baud":38400,"poll":0.3}}}"""); Tests.Check(Wait(() => Do("rig.status")!["connected"]!.GetValue<bool>(), 5), "PTT a mano: radio collegata");
+                Do("rig.mox", """{"on":true}"""); Tests.Check(r.Tx, "PTT a mano: in trasmissione"); for (int i = 0; i < 5; i++) { Thread.Sleep(400); Do("rig.mox", """{"keep":true}"""); } Tests.Check(r.Tx, "PTT a mano: resta finché la pagina conferma");
+                Tests.Check(Err(() => Do("rig.mode", """{"mode":"LSB"}""")).Contains("Ferma prima"), "PTT a mano: niente cambi in trasmissione"); Tests.Check(Wait(() => !r.Tx, 3), "PTT a mano: se la pagina tace la trasmissione finisce");
+                Do("rig.mox", """{"on":true}"""); Do("rig.mox", """{"on":false}"""); Tests.Check(!r.Tx, "PTT a mano: rilascio"); Do("rig.mox", """{"keep":true}"""); Thread.Sleep(100); Tests.Check(!r.Tx, "PTT a mano: una conferma in ritardo non rimette in trasmissione"); Do("rig.mox", """{"on":true}"""); b.PanicStop(); Tests.Check(!r.Tx, "PTT a mano: arresto alla chiusura");
+                r.A = 15000000; Tests.Check(Wait(() => Math.Abs(Do("rig.status")!["freq"]!.GetValue<double>() - 15) < 1e-6, 3) && Err(() => Do("rig.mox", """{"on":true}""")).Contains("fuori dalle bande") && Err(() => Do("rig.tuner")).Contains("fuori dalle bande") && !r.Tx && r.Tuned == 0, "PTT e accordatore bloccati fuori banda");
+                r.A = 14200000; r.B = 15000000; r.Split = true; Tests.Check(Err(() => Do("rig.mox", """{"on":true}""")).Contains("fuori dalle bande") && !r.Tx, "PTT a mano: con lo split conta la frequenza dell'altro VFO"); r.Split = false;
+                Do("rig.mode", """{"mode":"LSB"}"""); var p = Do("rig.recall", """{"mhz":7.03,"mode":"CW"}""")!; Tests.Check(r.A == 7030000 && r.ModeA == '3' && p["full"]!.GetValue<bool>(), "memoria richiamata");
+            }
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); try { Directory.Delete(dir, true); } catch { } }
     }
 
     /// <summary>Legge un datagramma IPFIX usando i modelli che contiene (o quelli già ricevuti).</summary>
@@ -184,6 +240,7 @@ static class StationTests
             // radio che a ogni banda richiama il suo modo e cambiando modo si sposta
             r.BandMemory = true; bool ok = true; foreach (var (d, hz) in new[] { ("7.052", 7052000L), ("3.578", 3578000L), ("14.084", 14084000L) }) { await J("rx.set", "{\"dial\":" + d + "}"); Thread.Sleep(200); ok &= r.A == hz && r.ModeA == 'C'; }
             Tests.Check(ok, "scelta della banda: radio in DATA-U sulla frequenza esatta"); r.ModeA = '2'; await Task.Delay(700); await J("rig.ptt"); Tests.Check(r.OnAir[^1] == (14084500, 'C'), "radio lasciata in USB: prima di trasmettere torna in DATA-U senza spostarsi"); await J("tx.stop"); Tests.Check(r.A == 14084000, "e il dial resta quello"); r.BandMemory = false;
+            await J("rig.vfo", """{"op":"split"}"""); Tests.Check(r.Split, "split acceso dalla pagina Radio"); await J("rig.ptt"); Tests.Check(r.Tx && !r.Split && r.OnAir[^1] == (14084500, 'C'), "FT8: uno split rimasto acceso si toglie prima di trasmettere"); await J("tx.stop");
             // chiamata richiesta da un altro programma, QSO completo, conferma a mano
             Thread.Sleep((int)(FtxMode.Ft2.Slot * 1000) + 100); // un intervallo intero con il dial fermo: prima, giustamente, non si segnala a PSK Reporter
             robot.Tx.CallCq(); WsjtxMessage? cq = null; Wait(() => { lock (got) cq = got.FirstOrDefault(m => m.Type == 2 && m.Message == "CQ K1XYZ FN42"); return cq != null; }, 20); Tests.Check(cq != null, "decodifiche inviate agli altri programmi");

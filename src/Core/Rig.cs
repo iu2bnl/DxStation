@@ -47,7 +47,7 @@ public sealed class SerialCatPort : ICatPort
 /// Yaesu collegato direttamente via USB o seriale: FT-710 e gli altri modelli con lo stesso protocollo a 9 cifre
 /// (FTDX10, FTDX101, FT-991A, FT-891). Ogni comando viene riletto: se la radio non l'ha eseguito si ottiene un errore.
 /// </summary>
-public sealed class YaesuCat : IDisposable
+public sealed partial class YaesuCat : IDisposable
 {
     public static readonly int[] Bauds = [38400, 4800, 115200, 19200, 9600];
     private static readonly Dictionary<string, string> Models = new()
@@ -120,7 +120,7 @@ public sealed class YaesuCat : IDisposable
                 if (_port != null && ex is TimeoutException && ++_misses < 3) ok = true;
                 else Drop(ex is TimeoutException ? "La radio non risponde più" : ex.Message);
             }
-            if (_stop.WaitOne(ok ? (_tx ? Math.Min(_poll, 500) : _poll) : 3000)) break;
+            if (WaitHandle.WaitAny([_stop, _wake], ok ? (_tx || Watched ? Math.Min(_poll, Watched ? 250 : 500) : _poll) : 3000) == 0) break;
         } while (true);
         lock (_io) { _port?.Dispose(); _port = null; }
     }
@@ -133,7 +133,7 @@ public sealed class YaesuCat : IDisposable
                 if (_stop.WaitOne(0)) return;
                 var p = _open(b);
                 if (Identify(p) is not { } id) { p.Dispose(); continue; }
-                _port = p; _lastBaud = b; Model = Models.GetValueOrDefault(id, "Yaesu " + id); Error = ""; _round = 0; _hasVs = true; _offByUs = false; return;
+                _port = p; _lastBaud = b; Model = Models.GetValueOrDefault(id, "Yaesu " + id); Error = ""; _round = 0; _hasVs = true; _offByUs = false; ForgetPanel(); return;
             }
         throw new Exception(_offByUs ? "Radio spenta" : "La radio non risponde: controlla che sia accesa, la porta (Enhanced COM Port) e la velocità CAT-1 nel menu");
     }
@@ -161,7 +161,7 @@ public sealed class YaesuCat : IDisposable
         lock (_io) Mode = Modes.GetValueOrDefault(Ask("MD" + _vfo)[3], "");
         if (_tx) Meters = Meters with { S = null, Watt = Meter("RM5", CalW), Swr = Meter("RM6", CalSwr), Alc = Meter("RM4", [(0, 0), (255, 1)]) };
         else Meters = Meters with { S = Meter("SM0", CalS), Watt = null, Swr = null, Alc = null };
-        Connected = FreqMHz > 0; Error = "";
+        Connected = FreqMHz > 0; Error = ""; PollPanel();
         if (old != (FreqMHz, Mode, Connected, Split, Meters, Model)) Changed?.Invoke();
     }
 
@@ -293,7 +293,7 @@ public sealed class YaesuCat : IDisposable
 }
 
 /// <summary>Controllo della radio: Yaesu diretto, Hamlib rigctld (rete) oppure OmniRig.</summary>
-public sealed class RigClient : IDisposable
+public sealed partial class RigClient : IDisposable
 {
     private CancellationTokenSource? _cts; private YaesuCat? _y; private bool _omni; private string _serial = "";
     private string _host = "127.0.0.1"; private int _port = 4532; private volatile int _gen; private volatile bool _tx; private bool _noMeters;

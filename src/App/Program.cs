@@ -176,6 +176,13 @@ public sealed class MainWindow : Window
             core.Settings.IsZoomControlEnabled = true;
             core.SetVirtualHostNameToFolderMapping("app.dxstation", Path.Combine(baseDir, "wwwroot"), CoreWebView2HostResourceAccessKind.Allow);
 
+            // La pagina Radio può mostrare il video di un acquisitore HDMI/USB: solo le nostre pagine, solo il video
+            core.PermissionRequested += (_, e) =>
+            {
+                e.State = e.PermissionKind == CoreWebView2PermissionKind.Camera && e.Uri.StartsWith("https://app.dxstation/", StringComparison.OrdinalIgnoreCase) ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+                e.Handled = true;
+            };
+
             core.WebMessageReceived += async (_, e) =>
             {
                 var backend = _backend;

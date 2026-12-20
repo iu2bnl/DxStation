@@ -3,6 +3,7 @@ import dashboard from './dashboard.js';
 import log from './log.js';
 import entry from './entry.js';
 import rx from './rx.js';
+import radio from './radio.js';
 import map from './map.js';
 import cluster, { onair } from './cluster.js';
 import { active, planned, dxmap } from './dxped.js';
@@ -21,9 +22,10 @@ const VIEWS = [
   ['dashboard', 'Dashboard', dashboard, '\uE80F', 'STAZIONE', 'riepilogo del log e del ricevitore'],
   ['log', 'Log', log, '\uE8A5', 'STAZIONE', 'tutti i collegamenti, con filtri, importazione ed esportazione'],
   ['entry', 'Nuovo QSO', entry, '\uE710', 'STAZIONE', 'inserimento manuale per fonia, CW e altri modi'],
-  ['rx', 'Ricevitore', rx, '\uE720', 'IN ARIA', 'ricezione e trasmissione in FT8, FT4 e FT2 direttamente dalla scheda audio'],
-  ['map', 'Mappa', map, '\uE909', 'IN ARIA', 'stazioni ricevute, QSO del log e dove ti sentono'],
-  ['cluster', 'DX Cluster', cluster, '\uE701', 'IN ARIA', 'tutti gli spot in tempo reale dai nodi scelti'],
+  ['rx', 'Ricevitore', rx, '\uE720', 'STAZIONE', 'ricezione e trasmissione in FT8, FT4 e FT2 direttamente dalla scheda audio'],
+  ['radio', 'Radio', radio, '\uE704', 'STAZIONE', 'comandi della radio dal PC'],
+  ['map', 'Mappa', map, '\uE909', 'STAZIONE', 'stazioni ricevute, QSO del log e dove ti sentono'],
+  ['cluster', 'DX Cluster', cluster, '\uE701', 'DX E CONTEST', 'tutti gli spot in tempo reale dai nodi scelti'],
   ['onair', 'On Air', onair, '\uE7F6', 'DX E CONTEST', 'DXpedition ascoltate adesso dai cluster'],
   ['active', 'Attive ora', active, '\uE768', 'DX E CONTEST', 'DXpedition in corso, con i giorni che restano'],
   ['planned', 'Pianificate', planned, '\uE787', 'DX E CONTEST', 'calendario delle prossime DXpedition'],

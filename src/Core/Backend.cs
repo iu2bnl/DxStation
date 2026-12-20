@@ -291,6 +291,7 @@ public sealed partial class Backend : IDisposable
     /// <summary>Motivo per cui adesso non si può trasmettere, oppure null.</summary>
     private string? TxForbidden()
     {
+        if (_mox) return "Stai già trasmettendo dalla pagina Radio";
         if (!TxReady) return "Configura prima la trasmissione: uscita audio e comando della radio";
         if (Cfg("callsign").Trim().Length == 0) return "Imposta prima il tuo nominativo nelle Impostazioni";
         double width = Cfg("rx.mode") == "FT8" ? 50e-6 : Cfg("rx.mode") == "FT4" ? 90e-6 : 180e-6;
@@ -1110,7 +1111,7 @@ public sealed partial class Backend : IDisposable
     public static string EventJson(string name, object? data) => JsonSerializer.Serialize(new { @event = name, data }, Json);
 
     /// <summary>Arresto d'emergenza della trasmissione, per quando il programma sta per chiudersi.</summary>
-    public void PanicStop() { try { _tx.StopNow(); } catch { } }
+    public void PanicStop() { try { MoxOff(); } catch { } try { _tx.StopNow(); } catch { } }
 
     public void Dispose()
     {
