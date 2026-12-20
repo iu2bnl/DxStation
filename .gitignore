@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+build/
+docs/
+devdata/
+*.db
+*.db-*
+*.adi
+*.log
+.claude/

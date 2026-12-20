@@ -1,0 +1,200 @@
+# DxStation — manuale rapido
+
+DxStation è un log di stazione per radioamatori: riceve e trasmette in FT8, FT4 e FT2 e registra da solo i QSO, permette l'inserimento manuale per fonia e CW, mostra su una mappa le stazioni ricevute e carica i QSO sui principali log online. Dalla versione 2.0 segue anche DXpedition, cluster e contest, ti avvisa quando una DXpedition va in aria e calcola i diplomi.
+
+## Installazione
+
+1. Avvia `DxStation_setup.exe` (Windows 10 o 11 a 64 bit).
+2. L'installer non è firmato: se Windows SmartScreen mostra un avviso, scegli **Ulteriori informazioni → Esegui comunque**.
+3. Al primo avvio inserisci nominativo e locatore.
+
+**Se usavi MyDxLog**: chiudilo e avvia l'installer. DxStation ne prende il posto e al primo avvio copia log, impostazioni e password. I dati di MyDxLog restano intatti in `%APPDATA%\MyDxLog`.
+
+**Se usavi DXAllert**: in **Impostazioni → DX e avvisi** premi **Riprendi da DXAllert** per portare qui nodi del cluster, preferiti, avvisi e accesso a QRZ.com. DXAllert non viene modificato.
+
+I tuoi dati stanno in `%APPDATA%\DxStation` (database, copie di sicurezza, log diagnostico) e non vengono toccati da aggiornamenti o disinstallazione.
+
+## Yaesu FT-710: collegamento passo per passo
+
+**Nella radio** (i nomi dei menu possono cambiare con il firmware: fa fede il manuale Yaesu)
+
+1. Installa sul PC il driver USB Yaesu e collega la radio con il cavo USB. In Gestione dispositivi compaiono due porte: **Enhanced COM Port** (CAT) e **Standard COM Port** (linee RTS/DTR). Compare anche la scheda audio **USB Audio CODEC**.
+2. Per il modo dati scegli come sorgente audio l'USB (voce *DATA MOD SOURCE* o equivalente). DxStation non cambia i menu della radio.
+3. Filtro largo (circa 3 kHz) e processore vocale spento.
+
+**In DxStation**
+
+1. Chiudi ogni altro programma che usa il CAT (anche JTDX o WSJT-X): **una porta COM la può usare un solo programma alla volta**.
+2. **Impostazioni → Radio → Configura per FT-710**: cerca la radio su tutte le porte COM, trova da solo la velocità e imposta modo DATA-U, split «Fake It» e PTT via CAT.
+3. **Prova CAT** deve mostrare modello e frequenza. **Prova PTT** manda la radio in trasmissione per tre secondi senza audio.
+4. **Impostazioni → Audio**: scegli «USB Audio CODEC» come ingresso e come uscita.
+5. Pagina **Ricevitore → Avvia la ricezione**, poi **Accorda** a bassa potenza e regola **Pwr** finché l'ALC resta a zero.
+
+Sotto la frequenza leggi S-meter in ricezione e potenza, ROS e ALC in trasmissione. I valori sono ricavati dalle tabelle di conversione note per questa serie di radio: considerali indicativi.
+
+Con lo stesso protocollo sono previste anche FTDX10, FTDX101, FT-991A e FT-891. Per le altre radio usa Hamlib `rigctld` oppure OmniRig.
+
+## Ricevitore: FT8, FT4 e FT2 senza altri programmi
+
+La pagina **Ricevitore** decodifica direttamente l'audio della radio, senza WSJT-X né JTDX.
+
+1. Collega l'uscita audio della radio al PC (interfaccia USB, cavo o scheda audio esterna) e metti la radio in **USB / DATA-U** con il filtro largo (3 kHz).
+2. Scegli l'**ingresso audio** e, se serve, il canale (molte radio escono solo sul sinistro). Nel gruppo «Audio riprodotto dal PC» trovi le uscite: servono a decodificare ciò che il computer sta suonando, per esempio un ricevitore sul web (WebSDR).
+3. Scegli modo (**FT8, FT4, FT2**) e banda. Con il CAT attivo la radio va da sola sulla frequenza esatta e in **DATA-U**, anche se per quella banda ricordava LSB o USB; altrimenti sintonizzala sulla frequenza indicata. FT8, FT4 e FT2 usano DATA-U su tutte le bande, comprese 160, 80 e 40 metri. Se sposti la radio su un altro modo compare il pulsante **Metti in DATA-U**. Il modo si sceglie in **Impostazioni → Radio**.
+4. Premi **Avvia la ricezione**. Il livello ideale sta a metà barra; se diventa rossa abbassa il volume d'ingresso.
+
+- I nominativi compaiono **già durante l'intervallo**: in FT8 dopo circa 11 secondi su 15, in FT4 dopo circa 5 su 7,5. DxStation decodifica prima l'audio arrivato fin lì, poi ripete alla fine con tutto il messaggio e aggiunge solo le stazioni mancanti, di solito le più deboli. In FT2 l'ascolto è già continuo.
+- In alto c'è lo **spettro** in tempo reale (in ambra i picchi recenti); sotto, il **waterfall** da 0 a 3500 Hz, con una riga e l'ora a ogni intervallo e i nominativi sopra i segnali. Portando il mouse sul waterfall trovi **colori**, **luminosità**, **contrasto** e **Nomi**; trascinando il bordo inferiore ne cambi l'altezza (doppio clic: automatica).
+- Accanto c'è la **mappa** della banda in uso. I punti pieni sono le stazioni ricevute negli ultimi 15 minuti, più vive se appena arrivate. Quelli con il bordo bianco sono le stazioni che **ti hanno sentito** nell'ultima ora secondo PSK Reporter. La stazione che stai collegando lampeggia ed è unita a te da una linea: rossa quando trasmetti, gialla quando ascolti. Le etichette in alto accendono e spengono i due gruppi; il doppio clic su una stazione ricevuta la chiama. Il pulsante **Mappa** nasconde il riquadro.
+- PSK Reporter si può interrogare al massimo ogni 5 minuti: «Mi sentono» si aggiorna con quel ritmo, e mostra qualcosa solo dopo che hai trasmesso.
+- A sinistra c'è **Attività di banda** con tutti i messaggi; a destra **Frequenza RX**, con quello che trasmetti, quello che è per te e ciò che arriva sulla frequenza che segui (riga verde, `Ctrl`+clic sul waterfall).
+- **Solo nuovi** nasconde chi hai già collegato sulla banda. In **Cercati** scrivi nominativi, prefissi o locatori da evidenziare.
+- I messaggi compaiono anche sulla Mappa. Il doppio clic chiama la stazione, se hai configurato la trasmissione; altrimenti prepara un nuovo QSO.
+- L'**ora di Windows** deve essere giusta entro circa un secondo: se non lo è, il programma te lo dice. FT2 è più tollerante perché viene cercato in modo continuo.
+- In **Impostazioni → Generale** puoi avviarlo insieme al programma, cambiare la fascia da decodificare, i caratteri e l'ordine dei messaggi. In **Impostazioni → Audio** puoi salvare l'audio in WAV e scrivere `ALL.TXT`.
+
+## Trasmettere in FT8, FT4 e FT2
+
+> **Prima volta:** fai la prova su un carico fittizio o a bassa potenza, e resta sempre vicino alla radio mentre trasmetti. Come per ogni programma digitale, se il PC si blocca del tutto la radio potrebbe restare in trasmissione: attiva il limite di tempo (TOT) della radio.
+
+**Configurazione** (pagina Ricevitore → **Configura…**):
+
+1. **Uscita audio verso la radio**: la scheda della radio, non gli altoparlanti. Non deve essere l'uscita predefinita di Windows, altrimenti i suoni di sistema vanno in aria.
+2. **Comando di trasmissione (PTT)**: *CAT* (attiva prima la radio in Impostazioni → Radio), *porta COM* con linea RTS o DTR, oppure *VOX* della radio. La porta COM può essere la stessa del CAT di DxStation, ma non può essere condivisa con un altro programma.
+3. **Livello**: premi **Accorda** (tono fisso, 10 secondi se non cambi la durata) e muovi il cursore finché l'ALC della radio resta a zero. Premi di nuovo per fermare.
+
+**Fare un QSO**
+
+- **Rispondere a un CQ**: doppio clic sul messaggio, in Ricevitore o Mappa. **La radio va in trasmissione subito**, anche se il tuo turno è già iniziato: DxStation salta la parte di messaggio già passata (fino a circa 4,7 s dall'inizio in FT8, 2 s in FT4, 1,2 s in FT2). Se è più tardi, o se sta trasmettendo l'altra stazione, parte al turno successivo e ti dice fra quanti secondi. La sequenza va avanti da sola: locatore, rapporto, RR73, 73.
+- **Chiamare CQ**: pulsante **Chiama CQ**, con un'eventuale indicazione (DX, EU, POTA…) e la scelta degli intervalli pari o dispari. Risponde da solo alla prima stazione che chiama; si può disattivare in Configura.
+- **Scrivere una stazione a mano**: inserisci DX Call (e, se vuoi, DX Grid e rapporto) e premi **Genera**: i messaggi sono pronti ma non parte nulla finché non premi **Abilita TX**. Se la stazione è stata sentita da poco, frequenza e intervalli si scelgono da soli.
+- **Cambiare messaggio**: clic su una riga da **Tx 1** a **Tx 6**. Verrà trasmesso nel prossimo intervallo.
+- **Intervalli**: il pulsante **TX 00/30 – 15/45** (pari/dispari in FT4 e FT2) dice quando trasmetti; un clic lo cambia.
+- **RRR** conferma con RRR invece che con RR73. **Salta Tx1** risponde a un CQ direttamente con il rapporto. **Anche già collegati** decide se rispondere da solo a chi è già nel log su quella banda.
+- **Registra QSO** apre la scheda già compilata, **Cancella** svuota «Frequenza RX», **Azzera DX** ferma tutto e dimentica la stazione.
+- **Frequenza**: clic sul waterfall (banda rossa), oppure **Libera** per cercarne una senza segnali. I pulsanti ▲ e ▼ copiano la frequenza RX sulla TX e viceversa. Con **Blocca TX** resta ferma anche quando rispondi a una stazione.
+- A QSO concluso il collegamento entra nel log con rapporti, locatore, frequenza e potenza, e la trasmissione si spegne. In **Impostazioni → Reporting** puoi chiedere una conferma prima del salvataggio.
+- **Split** (Impostazioni → Radio): *Fake It* sposta il dial solo mentre trasmetti, *VFO B* usa lo split della radio. In entrambi i casi la nota audio resta fra 1500 e 2000 Hz e le armoniche non escono.
+
+**Fermarsi**: tasto `Esc` o pulsante rosso **Ferma TX**, da qualsiasi pagina. La trasmissione si ferma da sola anche quando:
+
+- passano 6 minuti senza risposta (si cambia in Configura);
+- la stazione che chiami risponde a un altro;
+- cambi banda, modo o impostazioni, o si interrompe la ricezione;
+- la radio non risponde ai comandi;
+- un messaggio dura più del previsto.
+
+DxStation non trasmette fuori dalle bande radioamatoriali né, con il CAT attivo, se la radio è in LSB, CW, AM, FM o RTTY. Rispettare il piano di banda, i limiti di potenza e le regole del tuo Paese resta compito tuo.
+
+Non ci sono: modalità Fox/Hound e SuperFox, scambi da contest, testo libero e CQ continuo dopo ogni QSO: ogni collegamento lo avvii tu. Senza split, se il tono è sotto i 1000 Hz circa, tieni il livello basso per non trasmettere armoniche.
+
+## Attività di banda e Mappa
+
+- **Attività di banda**, nella pagina Ricevitore, elenca in tempo reale ciò che ricevi, colorando paesi, bande e locatori nuovi; la **Mappa** mostra le stazioni ricevute.
+- **Doppio clic** su una stazione, nell'elenco o sulla mappa: DxStation la chiama. **La radio va in trasmissione, subito se il turno è quello giusto.** La stazione deve essere stata sentita negli ultimi 5 minuti, sulla banda e nel modo attuali.
+- La colonna **Novità** dice che cosa ti manca: **Nuovo paese**, **Nuova banda** (paese mai collegato su quella banda), **Nuovo loc.**, oppure **Già a log** se hai già collegato quella stazione sulla banda.
+- Una riga con ora, banda e numero di messaggi separa ogni intervallo da quello precedente. Si toglie in **Impostazioni → Generale**.
+
+DxStation non si collega a WSJT-X e JTDX: riceve, trasmette e registra da solo. Per portare nel log i QSO fatti con altri programmi importa il loro file ADIF dalla pagina **Log**.
+
+## DXpedition, cluster e avvisi
+
+- **On Air**: le DXpedition ascoltate adesso dai cluster. Dopo 15 minuti senza spot una stazione scende sotto la riga «Oltre 15 minuti fa». Con **Mostra tutti gli spot** vedi anche le altre stazioni.
+- **Attive ora** e **Pianificate**: le DXpedition in corso, con i giorni che restano, e il calendario delle prossime. Gli elenchi vengono da DXZone, 425 DX News, NG3K e DX-World e si rileggono ogni 30 minuti; senza internet vale l'ultima copia.
+- Un clic su una riga apre i dettagli: date, bande, modi, QSL, che cosa hai già a log, distanza e azimut, ultimi spot, mappa della rotta. La **stella** la mette tra le preferite.
+- **Mappa DXpedition**: in rosso quelle in aria, in verde le attive, in azzurro le pianificate.
+- **DX Cluster**: tutti gli spot, con filtri per banda, modo, frequenza e novità. Puoi usare più nodi insieme (Impostazioni → DX e avvisi); DxStation si ricollega da solo. Se nessun nodo risponde usa gli spot di DXSummit. Ai nodi viene inviato solo il tuo nominativo.
+- **Avvisi**: quando una DXpedition va in aria compare una notifica di Windows, con un suono. Scegli bande, modi, solo preferite e il suono in **Impostazioni → DX e avvisi**.
+- Nella stessa scheda puoi avviare DxStation con Windows e tenerlo attivo vicino all'orologio quando chiudi la finestra. Chiudendo la finestra la trasmissione si ferma sempre.
+
+## Contest
+
+Calendario dei contest italiani, europei e mondiali, con filtri per area, modo e banda e il collegamento al regolamento. Gli orari della settimana vengono dal WA7BNM Contest Calendar; gli altri sono calcolati dalle regole abituali di ogni contest: **controlla sempre il regolamento**.
+
+## Diplomi
+
+La pagina **Diplomi** mostra tutti i diplomi che Log4OM riconosce nel tuo log, collegati e confermati. Premi un diploma per vedere i riferimenti, le bande, le conferme e i nominativi.
+
+- **Calcolati da soli, anche nei QSO nuovi**: DXCC, DXCC con QSL cartacea, WAZ, zone ITU, WAC, WPX, VUCC, FFMA, WAS, contee USA (USA-CA), WUST, WAE, IARU Regione 1, CDM, CCC, CQ Marathon, WAIP, WAJA, JCC, ELK, e IOTA, SOTA, POTA e WWFF quando il QSO ha il loro campo. Dove serve la provincia, lo stato o la contea, il QSO deve averli.
+- **Da indicare a mano**: castelli (WCA), fari, isole italiane, distretti polacchi, comuni norvegesi e simili non si ricavano dal nominativo. Scrivi il riferimento in **Log → Modifica → Diplomi**, per esempio `WCA:I-00001`.
+- I riferimenti già scritti da Log4OM non vengono cambiati. Quelli calcolati si aggiornano se correggi il QSO.
+- **Mappe dei diplomi**: contee USA, province italiane, prefetture giapponesi, province cinesi, e isole, fari, laghi, vette e parchi.
+- **CQ Marathon**: paesi e zone dell'anno.
+
+Sono un aiuto per seguire i progressi: per le richieste ufficiali valgono le regole di ciascun diploma.
+
+## Aggiornare i dati del log
+
+**Log → Aggiorna i dati** completa tutti i QSO con paese, zone, coordinate, distanza, prefisso e riferimenti dei diplomi. Prima salva una copia del log. I valori già presenti non vengono cambiati. Se vuoi puoi anche:
+
+- scaricare le conferme da LoTW ed eQSL;
+- cercare nome, città, locatore e contea su QRZ.com o HamQTH, una richiesta al secondo. Puoi interrompere quando vuoi: ciò che è già stato trovato resta.
+
+## Inserire un QSO a mano
+
+Apri **Nuovo QSO** (`Ctrl+N`). Scrivi il nominativo: a destra compaiono paese, zone, distanza, azimut e i collegamenti precedenti, con l'avviso se è un paese nuovo o un duplicato.
+
+- Sotto compare la **scheda QRZ.com** della stazione: nome, indirizzo, locatore, zone, email, foto, se usa LoTW/eQSL/QSL cartacea e il collegamento alla sua pagina. Serve aver attivato la ricerca nominativi in Impostazioni (QRZ.com XML con abbonamento, oppure HamQTH gratuito, che mostra dati analoghi).
+- `Tab` passa al campo successivo, `Invio` salva, `Esc` pulisce.
+- Data e ora sono UTC e si aggiornano da sole; **Blocca ora** ferma l'ora di inizio.
+- Banda, modo e frequenza restano quelli dell'ultimo QSO.
+
+Nel **Log** (`Ctrl+L`) il doppio clic apre la modifica di un QSO; `Canc` lo elimina. Con **Importa ADIF** carichi il log di un altro programma. I QSO già presenti non si duplicano: se il file contiene dati che nel log mancano, vengono completati.
+
+- **Tutti i campi**: DxStation conserva, mostra ed esporta tutti i campi ADIF del file, compresi quelli propri di Log4OM. La finestra **Modifica** li divide in Collegamento, Corrispondente, QSL e servizi, La mia stazione, Sole e contest, Altri campi.
+- **Colonne**: scegli quali campi vedere nell'elenco e in che ordine.
+- **Cerca…** guarda anche in note, QTH, IOTA, POTA, SOTA, indirizzo, email, contea e QSL manager.
+- I **QSO nuovi** prendono da soli i dati della tua stazione (Impostazioni → Stazione), distanza e coordinate, e flusso solare con indici A e K dal bollettino pubblico del NOAA. Quest'ultimo si può disattivare nella stessa pagina.
+- **Anteprima**: un clic su una riga apre a destra tutti i dati del QSO e la scheda QRZ.com di quella stazione, con il pulsante per iniziare un nuovo QSO con lei.
+- **Modifica multipla**: seleziona più righe con `Ctrl`+clic o `Maiusc`+clic e premi **Modifica**. Compili solo i campi da cambiare (banda, modo, potenza, commento, stato QSL…) e valgono per tutti i QSO selezionati.
+- **Esporta…**: ADIF, CSV oppure **Cabrillo** per i contest. Per il Cabrillo indichi nome del contest, categoria e date; lo scambio usa i campi STX/SRX se presenti, altrimenti la zona CQ. Controlla sempre il file prima di inviarlo agli organizzatori.
+
+## Profili di stazione
+
+In **Impostazioni → Stazione** puoi creare più profili (es. Casa, Portatile, Contest), ognuno con nominativo, locatore, potenza, antenna e radio. **Nuovo profilo** parte da una copia dei dati attuali; il menu **Profilo** cambia quello attivo. I nuovi QSO prendono i dati del profilo attivo, che compare anche in alto accanto al nominativo.
+
+## Servizi online
+
+Si configurano in **Impostazioni**; lo stato e i comandi sono in **Sincronizzazione**. Password e chiavi sono cifrate da Windows e non vengono mai mostrate.
+
+| Servizio | Cosa serve |
+|---|---|
+| **LoTW** | TQSL installato, con certificato e *Station Location* già creati. Scrivi il nome esatto della Station Location. Per scaricare le conferme servono utente e password del sito LoTW. |
+| **QRZ.com Logbook** | La chiave API del tuo logbook (su QRZ.com: Logbook → Settings). Richiede un abbonamento QRZ. |
+| **Club Log** | Email, una *app password* (Club Log → Settings → App Passwords) e una chiave API dell'applicazione, da richiedere a Club Log. |
+| **eQSL.cc** | Utente e password; il *QTH Nickname* solo se ne hai più di uno. |
+| **HRDLog.net** | Nominativo e codice di upload. |
+| **Lookup nominativi** | HamQTH (gratuito) oppure QRZ.com XML (abbonamento): compila nome, QTH e locatore. |
+
+Con **Carica ogni QSO in tempo reale** ogni nuovo QSO parte subito. Senza rete resta in coda e viene ritentato ogni 5 minuti. Se un servizio rifiuta le credenziali, DxStation si ferma per quel servizio finché non le correggi.
+
+Dopo aver importato un log già caricato in passato, usa **Segna come già inviati** per non ricaricare tutto.
+
+## Dove mi sentono (PSK Reporter)
+
+Nella **Mappa** attiva il livello **Dove mi sentono (PSK Reporter)**: compaiono, con il bordo bianco e il colore della banda, le stazioni che hanno ricevuto il tuo segnale nell'ultima ora, e una linea tratteggiata verso la più lontana. In alto leggi quante stazioni ti sentono e la distanza massima; un clic su un punto mostra orario, banda, segnale in dB, distanza e azimut. I filtri di banda e di tempo della mappa valgono anche qui.
+
+- I dati arrivano da pskreporter.info, a cui viene inviato il tuo nominativo: il livello è spento finché non lo attivi tu.
+- Il servizio chiede di non essere interrogato più di una volta ogni 5 minuti, quindi l'aggiornamento avviene con quella cadenza.
+- Compari su PSK Reporter solo se chi ti riceve invia i rapporti (WSJT-X e JTDX lo fanno, con «Enable PSK Reporter Spotting»), e un rapporto può impiegare qualche minuto ad arrivare.
+
+## Inviare a PSK Reporter le stazioni che ricevi
+
+**Impostazioni → Reporting → Invia a PSK Reporter le stazioni che ricevo.** È spento finché non lo attivi. Vengono pubblicati nominativo, locatore, antenna e le stazioni decodificate dal Ricevitore di DxStation, con frequenza, modo e segnale. L'invio avviene circa ogni cinque minuti; la stessa stazione viene ripetuta al massimo una volta all'ora per banda. In basso leggi quante ne sono state inviate.
+
+- Serve la frequenza giusta: con il CAT è automatica, altrimenti controlla quella scritta nel Ricevitore.
+- Non attivarlo quando decodifichi registrazioni o un WebSDR: risulterebbero ricevute da casa tua.
+
+Nella stessa scheda trovi:
+
+- **Spot** singolo a DXSummit o al DX cluster, sempre con conferma;
+- ADIF dei QSO verso un **server TCP** (DXKeeper, porta 52001) e un **server UDP secondario**;
+- **server UDP principale** con decodifiche, stato e QSO per GridTracker, JTAlert e simili. La porta predefinita è la 2237: nell'altro programma imposta la stessa. Attivando **Accetta richieste** un altro programma può farti chiamare una stazione.
+
+## Altre funzioni
+
+- **Mappa**: stazioni ricevute, QSO del log (colore = banda), linea giorno/notte, griglia dei locatori, spot del cluster, confini delle **zone CQ** e **ITU**. Il livello **Paesi DXCC** mette un segno su ognuna delle 340 entità: verde confermata, giallo collegata, vuoto mancante (anche per singola banda). Un clic su un punto disegna il percorso dalla tua stazione.
+- **Aggiornamenti**: DxStation controlla una volta al giorno se su GitHub (`iu2bnl/DxStation`) c'è una versione nuova e la installa solo se premi **Installa**.
+- **Radio**: Yaesu via USB, Hamlib `rigctld` oppure **OmniRig** (Impostazioni → Radio).
+- **Copie di sicurezza**: un file ADIF al giorno in `%APPDATA%\DxStation\backup` (ultime 14).
+- **Tema** scuro o chiaro e **lingua** italiana o inglese in Impostazioni → Aspetto e dati.

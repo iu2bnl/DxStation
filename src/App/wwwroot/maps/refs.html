@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>DxStation – Riferimenti</title>
+<link rel="stylesheet" href="../lib/leaflet.css">
+<style>
+  :root { --sea: #a9cfe0; --land: #f4f1ea; --cborder: #c9c1b3; --done: #2e9e5b; --worked: #f0a020;
+          --panel: #ffffff; --fg: #1f2328; --muted: #5f6b76; --line: #dde2e7; --accent: #1f6feb; --warn: #b45309; }
+  body.dark { --sea: #0a1226; --land: #1a2540; --cborder: #33446a; --done: #2fae66; --worked: #e0a030;
+              --panel: #121a2d; --fg: #e7ecf5; --muted: #8391ab; --line: #22304c; --accent: #3b82f6; --warn: #f0b45a; }
+  html, body { margin: 0; height: 100%; font: 13px "Segoe UI", sans-serif; color: var(--fg); background: var(--panel); }
+  #wrap { display: flex; height: 100%; }
+  #map { flex: 1; background: var(--sea); }
+  #side { width: 380px; overflow-y: auto; border-left: 1px solid var(--line); padding: 14px 16px; box-sizing: border-box; }
+  h1 { font-size: 17px; margin: 0; }
+  h2 { font-size: 13px; margin: 16px 0 6px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  .tabs button { font: 600 12px "Segoe UI", sans-serif; padding: 5px 9px; border-radius: 14px; border: 1px solid var(--line);
+                 background: transparent; color: var(--fg); cursor: pointer; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tabs button span { font-weight: 400; opacity: .8; margin-left: 4px; }
+  .total { margin-top: 10px; }
+  .total b { font-size: 30px; }
+  .legend div { margin: 3px 0; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+  input.q { width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px;
+            background: var(--panel); color: var(--fg); font: 13px "Segoe UI", sans-serif; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+  col.c1 { width: 68px; } col.c3 { width: 92px; }
+  td { overflow-wrap: anywhere; }
+  td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.r { font-weight: 600; white-space: nowrap; }
+  td.n { text-align: right; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--line); }
+  .ok { color: var(--done); }
+  .note { font-size: 11px; margin-top: 16px; }
+  a { color: var(--accent); }
+  .leaflet-tooltip { font: 12px "Segoe UI", sans-serif; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #8391ab88; border-radius: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  body.dark .leaflet-bar a { background: #121a2d; color: #e7ecf5; border-color: #22304c; }
+  body.dark .leaflet-bar a:hover { background: #1a2742; }
+  body.dark .leaflet-bar a.leaflet-disabled { color: #4a5a7a; }
+  body.dark .leaflet-control-attribution { background: #0b1120cc; color: #8391ab; }
+  body.dark .leaflet-control-attribution a { color: #4cc9f0; }
+  body.dark .leaflet-tooltip { background: #121a2d; color: #e7ecf5; border-color: #33446a; }
+</style>
+<script src="../lib/leaflet.js"></script>
+<script src="countries.js"></script>
+</head>
+<body>
+<div id="wrap">
+  <div id="map"></div>
+  <div id="side"><p class="muted">Caricamento…</p></div>
+</div>
+<script>
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const css = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+  const map = L.map('map', { minZoom: 2, maxZoom: 12, zoomSnap: 0.25, worldCopyJump: true }).setView([30, 10], 2);
+  map.attributionControl.setPrefix(false).addAttribution('Stati: Natural Earth · posizioni dai QSO del log');
+  const canvas = L.canvas({ padding: 0.5 });
+  const world = L.geoJSON({ type: 'FeatureCollection', features: (window.NE_COUNTRIES || []).map(c => ({ type: 'Feature', properties: {}, geometry: c.g })) },
+    { renderer: canvas, interactive: false }).addTo(map);
+  const dots = L.layerGroup().addTo(map);
+  let data = { awards: [] }, current = 'IOTA', filter = '';
+  const markerOf = new Map();
+
+  window.refsUpdate = function (d) {
+    data = d;
+    document.body.classList.toggle('dark', !!d.dark);
+    if (!d.awards.some(a => a.code === current)) current = (d.awards[0] || {}).code;
+    // All'apertura mostra il primo diploma che ha riferimenti nel log.
+    if (!window._chosen) { const first = d.awards.find(a => a.refs.length); if (first) current = first.code; }
+    render(true);
+  };
+
+  function render(fit) {
+    world.setStyle({ weight: 0.6, color: css('--cborder'), fillColor: css('--land'), fillOpacity: 1 });
+    const a = data.awards.find(x => x.code === current) || { refs: [], name: '' };
+    dots.clearLayers(); markerOf.clear();
+    const pts = [];
+    for (const r of a.refs) {
+      if (r.lat == null) continue;
+      const m = L.circleMarker([r.lat, r.lon], { renderer: canvas, radius: 6, weight: 1.5, color: '#fff', fillOpacity: 0.95,
+        fillColor: r.conf ? css('--done') : css('--worked') })
+        .bindTooltip('<b>' + esc(r.r) + '</b>' + (r.g ? ' · ' + esc(r.g) : '') + '<br>' + r.qsos + ' QSO · ' + esc(r.bands) +
+                     (r.last ? ' · ultimo ' + esc(r.last) : '') + '<br>' + esc(r.calls) + (r.conf ? '<br><b>Confermato</b>' : ''))
+        .addTo(dots);
+      markerOf.set(r.r, m); pts.push([r.lat, r.lon]);
+    }
+    if (fit && pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 6 });
+    renderSide(a);
+  }
+
+  function renderSide(a) {
+    let h = '<h1>Isole, fari, laghi, vette e parchi</h1><div class="tabs">' +
+      data.awards.map(x => '<button data-c="' + x.code + '" class="' + (x.code === current ? 'on' : '') + '">' + esc(x.code) +
+                           '<span>' + x.refs.length + '</span></button>').join('') + '</div>';
+    if (!data.logLoaded) h += '<p class="warn">Il log è vuoto: aggiungi i tuoi QSO o importa un file ADIF dalla pagina Log.</p>';
+    const conf = a.refs.filter(r => r.conf).length;
+    h += '<h2>' + esc(a.name) + '</h2>' + (a.url ? '<div class="muted"><a target="_blank" href="' + esc(a.url) + '">' + esc(a.url) + '</a></div>' : '') +
+         '<div class="total"><b>' + a.refs.length + '</b> <span class="muted">riferimenti collegati · ' + conf + ' confermati</span></div>' +
+         '<div class="legend" style="margin-top:8px"><div><i style="background:' + css('--done') + '"></i>Confermato (QSL, LoTW o eQSL)</div>' +
+         '<div><i style="background:' + css('--worked') + '"></i>Collegato, non ancora confermato</div></div>';
+    if (!a.refs.length) {
+      h += '<p class="warn">Nel log non ci sono riferimenti ' + esc(a.code) + '.</p><p class="muted">Aggiungi il riferimento quando salvi un QSO o modificandolo nel Log, scheda Diplomi: conta subito.</p>';
+    } else {
+      h += '<input class="q" placeholder="Cerca riferimento, gruppo o nominativo" value="' + esc(filter) + '">';
+      const f = filter.trim().toUpperCase();
+      const rows = a.refs.filter(r => !f || (r.r + ' ' + r.g + ' ' + r.calls).toUpperCase().includes(f));
+      h += '<table><colgroup><col class="c1"><col><col class="c3"></colgroup>' + rows.map(r => '<tr class="row" data-r="' + esc(r.r) + '"><td class="r' + (r.conf ? ' ok' : '') + '">' + esc(r.r) +
+           '</td><td>' + esc(r.g) + '<div class="muted">' + esc(r.calls) + '</div></td><td class="n">' + r.qsos + ' QSO<div class="muted">' +
+           esc(r.bands) + '</div></td></tr>').join('') + '</table>';
+      const noPos = a.refs.filter(r => r.lat == null).length;
+      if (noPos) h += '<p class="note muted">' + noPos + ' riferimenti senza posizione nel log (campi LAT/LON): sono nell\'elenco ma non sulla mappa.</p>';
+    }
+    h += '<p class="note muted">La posizione è quella della stazione collegata scritta nel log (LAT/LON), non quella ufficiale del riferimento. ' +
+         'Controlla sui siti dei diplomi quali riferimenti valgono e le regole per le conferme.</p>';
+    const side = document.getElementById('side');
+    side.innerHTML = h;
+    side.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { window._chosen = true; current = b.dataset.c; filter = ''; render(true); }));
+    side.querySelectorAll('tr.row').forEach(tr => tr.addEventListener('click', () => {
+      const m = markerOf.get(tr.dataset.r);
+      if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 7)); m.openTooltip(); }
+    }));
+    const q = side.querySelector('input.q');
+    if (q) q.addEventListener('input', () => { filter = q.value; const pos = q.selectionStart; renderSide(a);
+      const nq = document.querySelector('input.q'); nq.focus(); nq.setSelectionRange(pos, pos); });
+  }
+
+  render(false);
+</script>
+<script type="module">import { startEnglish } from "../js/i18n.js"; if (new URLSearchParams(location.search).get("lang") === "en") startEnglish(); window.mapReady = true; window.dispatchEvent(new Event("mapready"));</script>
+</body>
+</html>

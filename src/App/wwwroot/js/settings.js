@@ -1,0 +1,186 @@
+import { S, call, on, h, t, toast, openModal, closeModal, field, select, refreshInit } from './core.js';
+import { dxTab } from './dxsettings.js';
+import { generalTab, radioTab, audioTab, reportingTab } from './station.js';
+
+// Legge / scrive un valore annidato, es. "out.port"
+const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+function set(o, path, v) { const p = path.split('.'); const last = p.pop(); let a = o; for (const k of p) a = a[k] = a[k] || {}; a[last] = v; }
+
+function buildForm() {
+  const inputs = [], secrets = [];
+  const txt = (path, attrs = {}) => { const el = h('input', { value: get(S.settings, path) ?? '', ...attrs }); inputs.push([path, el, 'text']); return el; };
+  const numI = (path, attrs = {}) => { const el = h('input', { class: 'mono', type: 'number', value: get(S.settings, path) ?? '', ...attrs }); inputs.push([path, el, 'num']); return el; };
+  const area = (path, attrs = {}) => { const el = h('textarea', { rows: 3, class: 'mono', value: get(S.settings, path) ?? '', ...attrs }); inputs.push([path, el, 'text']); return el; };
+  const chk = (path, label) => { const el = h('input', { type: 'checkbox' }); el.checked = !!get(S.settings, path); inputs.push([path, el, 'bool']); return h('label', { class: 'chk' }, el, label); };
+  const sel = (path, options) => { const el = select(options, get(S.settings, path) ?? ''); inputs.push([path, el, 'text']); return el; };
+  const sec = (name) => { const el = h('input', { type: 'password', autocomplete: 'new-password', placeholder: S.secrets[name] ? '•••••••• (salvata)' : 'non impostata' }); secrets.push([name, el]); return el; };
+  const collect = () => {
+    const settings = JSON.parse(JSON.stringify(S.settings)), sc = {};
+    for (const [path, el, kind] of inputs) set(settings, path, kind === 'bool' ? el.checked : kind === 'num' ? Number(el.value) || 0 : el.value.trim());
+    // questi valori si cambiano nella pagina Ricevitore: qui non vanno riportati a quelli letti all'avvio
+    delete settings.tx; for (const k of ['mode', 'dial', 'device', 'channel']) if (settings.rx) delete settings.rx[k];
+    for (const [path, el, kind] of inputs) if (path.startsWith('tx.')) set(settings, path, kind === 'bool' ? el.checked : kind === 'num' ? Number(el.value) || 0 : el.value);
+    settings.callsign = (settings.callsign || '').toUpperCase();
+    for (const [name, el] of secrets) if (el.value) sc[name] = el.value;
+    return { settings, secrets: sc };
+  };
+  return { area, txt, numI, chk, sel, sec, collect };
+}
+
+// Campi che appartengono al profilo di stazione
+const PROFILE_FIELDS = ['callsign', 'grid', 'operator', 'power', 'antenna', 'rigName', 'myName', 'myStreet', 'myPostal', 'myCity', 'myCnty', 'myState'];
+function syncProfile(s) {
+  const p = (s.profiles || []).find(x => x.name === s.profile);
+  if (p) for (const k of PROFILE_FIELDS) p[k] = s[k] || '';
+}
+
+/** Salva alcuni dati di stazione (per esempio quelli trovati in un file importato), anche nel profilo attivo. */
+export async function saveStation(values) {
+  const s = { ...values }, profiles = S.settings.profiles || [];
+  if (S.settings.profile) s.profiles = profiles.map(p => p.name === S.settings.profile ? { ...p, ...values } : p);
+  await call('settings.save', { settings: s }); await refreshInit();
+}
+
+async function saveAll(F, extra = {}, mutate = null) {
+  const data = F.collect();
+  Object.assign(data.settings, extra);
+  syncProfile(data.settings);          // le modifiche ai campi valgono per il profilo attivo
+  if (mutate) mutate(data.settings);
+  const langChanged = data.settings.lang !== S.settings.lang;
+  await call('settings.save', data);
+  if (langChanged) { location.reload(); return; }
+  await refreshInit();
+  document.dispatchEvent(new CustomEvent('settings-changed'));
+}
+
+function profileBar(F) {
+  const profiles = S.settings.profiles || [];
+  const run = async (mutate, msg) => { try { await saveAll(F, {}, mutate); toast(msg, 'ok'); } catch (e) { toast(e.message, 'error'); } };
+  const sel = select(profiles.length ? profiles.map(p => p.name) : [['', '(profilo unico)']], S.settings.profile || '', {
+    disabled: !profiles.length,
+    onchange: () => run(s => {
+      const p = s.profiles.find(x => x.name === sel.value);
+      s.profile = sel.value;
+      for (const k of PROFILE_FIELDS) s[k] = p[k] || '';
+    }, `Profilo attivo: ${sel.value}`),
+  });
+  const add = () => {
+    const name = h('input', { placeholder: 'es. Casa, Portatile, Contest' });
+    const ok = () => {
+      const n = name.value.trim();
+      if (!n) { name.focus(); return; }
+      if (profiles.some(p => p.name.toLowerCase() === n.toLowerCase())) { toast('Esiste già un profilo con questo nome', 'warn'); return; }
+      closeModal();
+      run(s => {
+        s.profiles = s.profiles || [];
+        // il primo profilo creato conserva i dati attuali; i successivi partono da una copia da modificare
+        const p = { name: n }; for (const k of PROFILE_FIELDS) p[k] = s[k] || '';
+        s.profiles.push(p); s.profile = n;
+      }, `Profilo «${n}» creato: ora puoi modificarne i dati`);
+    };
+    openModal(h('div', { class: 'dialog narrow' }, h('header', null, 'Nuovo profilo di stazione'),
+      h('div', { class: 'body', onkeydown: e => { if (e.key === 'Enter') ok(); } }, field('Nome del profilo', name),
+        h('div', { class: 'hint', style: 'margin-top:10px' }, 'Il nuovo profilo parte dai dati attuali (nominativo, locatore, potenza, antenna, radio): modificali e salva.')),
+      h('footer', null, h('button', { onclick: closeModal }, t('Annulla')), h('button', { class: 'primary', onclick: ok }, 'Crea profilo'))));
+  };
+  const del = () => run(s => {
+    s.profiles = s.profiles.filter(x => x.name !== s.profile);
+    const p = s.profiles[0];
+    s.profile = p ? p.name : '';
+    if (p) for (const k of PROFILE_FIELDS) s[k] = p[k] || '';
+  }, 'Profilo eliminato');
+  return h('div', { class: 'row', style: 'margin-bottom:14px' }, h('span', { class: 'muted' }, 'Profilo:'), sel,
+    h('button', { class: 'small', onclick: add }, 'Nuovo profilo'),
+    profiles.length ? h('button', { class: 'small ghost danger', onclick: del }, 'Elimina profilo') : null,
+    h('span', { class: 'hint' }, 'Ogni profilo ha nominativo, locatore, potenza, antenna e radio propri. I nuovi QSO usano il profilo attivo.'));
+}
+
+// Schede della pagina
+const TABS = [['station', 'Stazione'], ['general', 'Generale'], ['radio', 'Radio'], ['audio', 'Audio'], ['reporting', 'Reporting'], ['online', 'Servizi online'], ['dx', 'DX e avvisi'], ['data', 'Aspetto e dati']];
+let tab = 'station';
+
+export default function (view, params) {
+  if (params && params.tab) { tab = params.tab; delete params.tab; }
+  const F = buildForm();
+  const section = (title, ...kids) => h('div', { class: 'card settings-section' }, h('h2', null, title), ...kids);
+  const pages = {}, page = (name, ...kids) => pages[name] = h('div', null, ...kids);
+  const radio = radioTab(F, section, () => saveAll(F)), rep = reportingTab(F, section);
+  const bar = h('div', { class: 'tabs', style: 'margin:0' }, TABS.map(([id, name]) => h('button', { 'data-tab': id, onclick: () => { tab = id; showTab(); view.scrollTop = 0; } }, name)));
+  const showTab = () => { for (const k in pages) pages[k].classList.toggle('hidden', k !== tab); for (const b of bar.children) b.classList.toggle('active', b.dataset.tab === tab); };
+  const test = (service, label = 'Prova connessione') => h('button', { class: 'small', onclick: async e => {
+    e.target.disabled = true;
+    try { await saveAll(F); const r = await call('sync.test', { service }); toast(r.message, r.ok ? 'ok' : 'error', 7000); }
+    catch (err) { toast(err.message, 'error'); }
+    e.target.disabled = false;
+  } }, label);
+  const svc = (id, name, ...fields) => section(name,
+    h('div', { class: 'row', style: 'margin-bottom:12px' }, F.chk(id + '.enabled', 'Attiva'), F.chk(id + '.realtime', 'Carica ogni QSO in tempo reale')),
+    h('div', { class: 'form' }, ...fields));
+
+  view.append(
+    h('div', { class: 'row', style: 'margin-bottom:10px;position:sticky;top:0;background:var(--bg);padding:2px 0 8px;z-index:5' },
+      h('button', { class: 'primary', onclick: async () => { try { await saveAll(F); toast('Impostazioni salvate', 'ok'); } catch (e) { toast(e.message, 'error'); } } }, 'Salva impostazioni'),
+      h('span', { class: 'hint' }, 'Password e chiavi vengono cifrate con Windows (DPAPI) e non sono mai mostrate.'), h('div', { style: 'flex-basis:100%' }, bar)),
+
+    page('general', ...generalTab(F, section)), page('radio', ...radio.els), page('audio', ...audioTab(F, section)), page('reporting', ...rep.els),
+
+    page('station', section(t('Stazione'), profileBar(F), h('div', { class: 'form' },
+      field(t('Nominativo'), F.txt('callsign', { class: 'mono', style: 'text-transform:uppercase' }), 'c3'), field(t('Locatore'), F.txt('grid', { class: 'mono' }), 'c3'),
+      field('Operatore (nome)', F.txt('operator'), 'c3'), field(t('Potenza (W)'), F.txt('power', { class: 'mono' }), 'c3'),
+      field('Antenna', F.txt('antenna'), 'c6'), field('Radio', F.txt('rigName'), 'c6'),
+      field('Nome e cognome', F.txt('myName'), 'c6'), field('Via', F.txt('myStreet'), 'c6'), field('CAP', F.txt('myPostal', { class: 'mono' }), 'c2'), field('Città', F.txt('myCity'), 'c4'), field('Provincia o stato (sigla)', F.txt('myState', { class: 'mono' }), 'c3'), field('Contea', F.txt('myCnty'), 'c3'),
+      h('div', { class: 'c12 hint' }, 'Nome, indirizzo e città vengono scritti in ogni nuovo QSO, nei campi ADIF MY_… Restano nel log e nei file che esporti: non vengono inviati ai servizi online.'),
+      h('div', { class: 'c12' }, F.chk('solar', 'Aggiungi ai nuovi QSO flusso solare e indici A e K (dal bollettino pubblico del NOAA)'))))),
+
+    page('online', section('Ricerca nominativi (lookup)', h('div', { class: 'form' },
+      field('Servizio', F.sel('lookup.provider', [['none', 'Nessuno (solo paese dal prefisso)'], ['hamqth', 'HamQTH (gratuito)'], ['qrz', 'QRZ.com XML (abbonamento)']]), 'c4'),
+      field('Utente QRZ.com', F.txt('lookup.qrzUser'), 'c4'), field('Password QRZ.com', F.sec('lookup.qrzPassword'), 'c4'),
+      h('div', { class: 'c4' }, test('lookup')), field('Utente HamQTH', F.txt('lookup.hamqthUser'), 'c4'), field('Password HamQTH', F.sec('lookup.hamqthPassword'), 'c4'))),
+
+    svc('lotw', 'LoTW (ARRL)',
+      field('Station Location di TQSL (nome esatto)', F.txt('lotw.location'), 'c4'), field('Utente LoTW (per le conferme)', F.txt('lotw.user'), 'c4'), field('Password LoTW', F.sec('lotw.password'), 'c4'),
+      field('Percorso di tqsl.exe (vuoto = automatico)', F.txt('lotw.tqslPath', { class: 'mono' }), 'c8'), h('div', { class: 'c4', style: 'align-self:end' }, test('lotw', 'Cerca TQSL'))),
+    svc('qrz', 'QRZ.com Logbook', field('Chiave API del logbook', F.sec('qrz.apiKey'), 'c8'), h('div', { class: 'c4', style: 'align-self:end' }, test('qrz'))),
+    svc('clublog', 'Club Log',
+      field('Email', F.txt('clublog.email'), 'c4'), field('App password', F.sec('clublog.password'), 'c4'), field('Nominativo (vuoto = il tuo)', F.txt('clublog.callsign', { class: 'mono' }), 'c4'),
+      field('Chiave API dell\'applicazione', F.sec('clublog.apiKey'), 'c8')),
+    svc('eqsl', 'eQSL.cc', field('Utente', F.txt('eqsl.user'), 'c4'), field('Password', F.sec('eqsl.password'), 'c4'), field('QTH Nickname (facoltativo)', F.txt('eqsl.qthNickname'), 'c4')),
+    svc('hrdlog', 'HRDLog.net', field('Nominativo (vuoto = il tuo)', F.txt('hrdlog.callsign', { class: 'mono' }), 'c4'), field('Codice di upload', F.sec('hrdlog.code'), 'c4'))),
+
+    page('dx', ...dxTab(F, section, () => saveAll(F))),
+    page('data', section(t('Aspetto'), h('div', { class: 'form' },
+      field(t('Tema'), F.sel('theme', [['dark', t('Scuro')], ['light', t('Chiaro')]]), 'c3'), field(t('Lingua'), F.sel('lang', [['it', 'Italiano'], ['en', 'English']]), 'c3'))),
+    section('Dati',
+      h('dl', { class: 'kv', style: 'margin-bottom:12px' },
+        h('dt', null, 'Cartella dei dati'), h('dd', null, S.dataDir), h('dt', null, 'File dei paesi (cty)'), h('dd', null, `${S.cty.version || '—'} · ${S.cty.entities} entità`),
+        h('dt', null, 'Versione'), h('dd', null, S.version)),
+      h('div', { class: 'row' },
+        h('button', { onclick: async e => { e.target.disabled = true; try { const r = await call('cty.update'); toast(`File dei paesi aggiornato: ${r.version} (${r.entities} entità)`, 'ok'); await refreshInit(); } catch (err) { toast('Aggiornamento non riuscito: ' + err.message, 'error'); } e.target.disabled = false; } }, 'Aggiorna il file dei paesi'),
+        h('button', { onclick: async () => { try { const r = await call('backup.now'); toast('Copia di sicurezza salvata in ' + r.file, 'ok', 8000); } catch (err) { toast(err.message, 'error'); } } }, 'Crea copia di sicurezza (ADIF)'),
+        h('span', { class: 'hint' }, 'Una copia ADIF viene creata automaticamente ogni giorno (ultime 14).')))));
+  showTab();
+  const offs = [on('rig', radio.onRig), on('psk', rep.onPsk)];
+  return () => offs.forEach(f => f());
+}
+
+/** Procedura guidata del primo avvio. */
+export function wizard() {
+  const F = buildForm();
+  const callEl = F.txt('callsign', { class: 'call', placeholder: 'IK1ABC' });
+  const gridEl = F.txt('grid', { class: 'mono', placeholder: 'JN45ol', maxlength: '8' });
+  const dlg = h('div', { class: 'dialog narrow', 'data-locked': true },
+    h('header', null, 'Benvenuto in DxStation'),
+    h('div', { class: 'body' }, h('div', { style: 'flex:1;min-width:0' },
+      h('p', { style: 'margin-top:0' }, 'Bastano due dati per cominciare. Potrai cambiare tutto in seguito dalle Impostazioni.'),
+      h('div', { class: 'form' },
+        field('Il tuo nominativo', callEl, 'c12'),
+        field('Il tuo locatore (Maidenhead)', gridEl, 'c12')),
+      h('div', { class: 'note', style: 'margin-top:14px' }, 'Per FT8, FT4 e FT2 non servono altri programmi: collega la radio in Impostazioni → Radio e Audio, poi apri il Ricevitore.'))),
+    h('footer', null, h('button', { class: 'primary', onclick: async () => {
+      if (!/^[A-Za-z0-9/]{3,}$/.test(callEl.value.trim())) { toast('Inserisci il tuo nominativo', 'warn'); callEl.focus(); return; }
+      if (gridEl.value.trim() && !/^[A-Ra-r]{2}\d{2}([A-Xa-x]{2})?(\d{2})?$/.test(gridEl.value.trim())) { toast('Locatore non valido (es. JN45 o JN45ol)', 'warn'); gridEl.focus(); return; }
+      try { await saveAll(F, { setupDone: true }); closeModal(); toast('Tutto pronto. Buoni DX!', 'ok'); }
+      catch (e) { toast(e.message, 'error'); }
+    } }, 'Comincia')));
+  openModal(dlg);
+}

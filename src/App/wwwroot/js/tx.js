@@ -1,0 +1,129 @@
+import { S, store, call, on, h, t, toast, nav, openModal, closeModal, field, select } from './core.js';
+import { callStation } from './callstation.js';
+
+// Trasmissione interna: pannello nella pagina Ricevitore e finestra di configurazione.
+const STEP = { 1: 'Locatore', 2: 'Rapporto', 3: 'R + rapporto', 4: 'RR73', 5: '73', 6: 'CQ' };
+const run = async (cmd, args) => { try { S.tx = await call(cmd, args); document.dispatchEvent(new CustomEvent('tx-changed')); return true; } catch (e) { toast(e.message, 'error', 7000); return false; } };
+export const stopTx = () => run('tx.stop');
+export const setTx = a => run('tx.set', a);
+
+/** Comandi di trasmissione. freeHz() propone una frequenza libera guardando il waterfall. */
+export function txPanel(freeHz) {
+  const btn = (label, title, onclick, cls = '') => h('button', { class: cls, title, onclick }, label);
+  const enable = btn('Abilita TX', 'Trasmette il messaggio scelto, oppure il CQ se non c\'è una stazione', () => !S.tx.ready ? configureTx() : S.tx.armed ? stopTx() : run('tx.step', { step: !S.tx.dx ? 6 : [1, 2, 3, 4, 5].includes(S.tx.step) ? S.tx.step : pick }), 'enable');
+  const cq = btn('Chiama CQ', 'Trasmette CQ nei tuoi intervalli', () => S.tx.ready ? run('tx.cq') : configureTx());
+  const stop = btn('Ferma TX', 'Ferma subito la trasmissione (Esc)', stopTx, 'txstop');
+  const tune = btn('Accorda', '', () => S.tx.ready ? run('tx.tune') : configureTx());
+  const log = btn('Registra QSO', 'Apre il QSO con la stazione scelta, già compilato', () => { const x = S.tx; if (!x.dx) { toast('Scegli prima una stazione', 'warn'); return; } nav('entry', { call: x.dx, grid: x.dxGrid, ...where(), rstS: sign(x.report), rstR: x.rcvd }); });
+  const erase = btn('Cancella', 'Svuota «Frequenza RX»', () => { erasedAt = Date.now(); run('tx.clear'); });
+  const clear = btn('Azzera DX', 'Ferma la trasmissione e dimentica la stazione', () => run('tx.clearDx'));
+  const cfg = btn('Configura…', 'Uscita audio, PTT, anticipo', configureTx);
+
+  const call_ = h('input', { class: 'mono dxcall', maxlength: '11', placeholder: 'DX Call', spellcheck: 'false' }), grid = h('input', { class: 'mono', maxlength: '6', placeholder: 'DX Grid', spellcheck: 'false' });
+  const rep = h('input', { class: 'mono', type: 'number', min: '-30', max: '49', value: '-10' });
+  const gen = () => run('tx.prepare', { call: call_.value, grid: grid.value, report: Math.round(+rep.value) || 0 });
+  for (const el of [call_, grid]) el.addEventListener('keydown', e => { if (e.key === 'Enter') gen(); });
+  rep.addEventListener('change', () => { if (S.tx.dx) gen(); });
+
+  const num = (key, title) => { const el = h('input', { class: 'mono', type: 'number', min: '200', max: key === 'freq' ? '3000' : '3500', step: '10', title, onchange: () => setTx({ [key]: Math.round(+el.value) || 1500 }) }); return el; };
+  const freq = num('freq', 'Frequenza audio di trasmissione: si sceglie anche con un clic sul waterfall'), rxf = num('rxFreq', 'Frequenza audio seguita in «Frequenza RX»: Ctrl+clic sul waterfall');
+  const free = btn('Libera', 'Sceglie una frequenza libera guardando il waterfall', () => { const f = freeHz(); f ? setTx({ freq: f }) : toast('Serve qualche secondo di ricezione per cercare una frequenza libera', 'warn'); }, 'small');
+  const up = btn('▲', 'Porta la TX sulla frequenza RX', () => setTx({ freq: S.tx.rxFreq }), 'small'), down = btn('▼', 'Porta la RX sulla frequenza TX', () => setTx({ rxFreq: S.tx.freq }), 'small');
+  const chk = (key, label, title) => { const i = h('input', { type: 'checkbox', onchange: () => setTx({ [key]: i.checked }) }); checks.push([key, i]); return h('label', { class: 'chk', title }, i, label); };
+  const checks = [];
+  const dir = h('input', { class: 'mono', style: 'width:64px', maxlength: '4', placeholder: 'DX…', title: 'CQ mirato: DX, EU, POTA… (facoltativo)', onchange: () => setTx({ cqDir: dir.value.trim().toUpperCase() }) });
+  const level = h('input', { type: 'range', min: '0', max: '100', title: 'Livello audio di trasmissione', oninput: () => { pct.textContent = level.value + '%'; setTx({ level: +level.value }); } });
+  const pct = h('span', { class: 'mono muted' });
+  const state = h('div', { class: 'txstate' }), msgs = h('div', { class: 'txmsgs' });
+  let pick = 1, lastDx = null;
+  const el = h('div', { class: 'txpanel' },
+    state,
+    h('div', { class: 'txgrid' },
+      h('div', { class: 'txbtns' }, enable, stop, cq, tune, log, erase, clear, cfg),
+      h('div', { class: 'txright' },
+        h('div', { class: 'txrow dx' }, call_, grid, h('label', null, 'Rapporto', rep), btn('Genera', 'Prepara i messaggi per questa stazione, senza trasmettere', gen)),
+        msgs,
+        h('div', { class: 'txrow' }, h('label', null, 'CQ', dir), chk('rrr', 'RRR', 'Conferma con RRR invece che con RR73'), chk('skipTx1', 'Salta Tx1', 'Rispondi a un CQ direttamente con il rapporto'),
+          chk('answer', 'Risposta automatica', 'Durante il CQ rispondi da solo alla prima stazione che chiama'), chk('ansB4', 'Anche già collegati', 'La risposta automatica vale anche per le stazioni già collegate su questa banda')))),
+    h('div', { class: 'txrow txfreq' }, h('label', null, 'TX', freq), up, down, h('label', null, 'RX', rxf), free, chk('hold', 'Blocca TX', 'Non spostare la frequenza di trasmissione quando chiami una stazione (split)'),
+      h('label', { class: 'pwr' }, 'Pwr', level, pct)));
+
+  function draw() {
+    const x = S.tx; if (!x) return;
+    const s = x.settings, put = (i, v) => { if (document.activeElement !== i) i.value = v; };
+    el.classList.toggle('onair', x.on);
+    enable.classList.toggle('on', x.armed); enable.textContent = x.armed ? 'TX abilitata' : 'Abilita TX';
+    stop.disabled = !x.armed && !x.on; cq.disabled = x.armed && x.step === 6; clear.disabled = !x.dx; log.disabled = !x.dx;
+    put(freq, x.freq); put(rxf, x.rxFreq); put(dir, s.cqDir); if (document.activeElement !== level) { level.value = x.level; pct.textContent = x.level + '%'; }
+    for (const [k, i] of checks) i.checked = s[k];
+    if (x.dx !== lastDx) { if (x.dx || lastDx) { call_.value = x.dx; grid.value = x.dxGrid; } if (x.dx !== lastDx) pick = 1; lastDx = x.dx; }
+    if (x.dx) { put(rep, x.report); if (x.dxGrid) put(grid, x.dxGrid); }
+    tune.title = `Trasmette un tono fisso per ${s.tuneSecs} secondi: regola il livello finché l'ALC della radio resta a zero`;
+    tune.classList.toggle('active', x.tuning);
+    state.className = 'txstate' + (x.on ? ' on' : x.armed ? ' armed' : '');
+    state.textContent = !x.ready ? 'Trasmissione non configurata' : x.tuning ? 'IN TRASMISSIONE · tono di accordo' : x.on ? 'IN TRASMISSIONE · ' + x.onAir
+      : x.armed ? (x.step === 6 ? 'CQ in corso, in ascolto' : `QSO con ${x.dx}, in ascolto`) : x.dx ? `Fermo · stazione scelta ${x.dx}` : 'Fermo · doppio clic su un messaggio per chiamare';
+    msgs.replaceChildren(...[1, 2, 3, 4, 5, 6].map(n => { const m = x.messages.find(m => m.step === n); return h('button', { class: x.armed && n === x.step ? 'active' : '', disabled: !m, title: 'Trasmetti questo messaggio nel prossimo intervallo', onclick: () => { pick = n; S.tx.ready ? run('tx.step', { step: n }) : configureTx(); } }, h('span', { class: 'mono' }, m ? m.text : ''), h('small', null, STEP[n]), h('b', null, 'Tx ' + n)); }));
+  }
+  const off = on('tx', draw); document.addEventListener('tx-changed', draw); draw();
+  return { el, draw, close: () => { off(); document.removeEventListener('tx-changed', draw); } };
+}
+
+const sign = n => (n < 0 ? '-' : '+') + String(Math.abs(n)).padStart(2, '0');
+const where = () => ({ band: S.own.band, mode: S.own.mode, freq: (S.own.dialMHz + S.tx.freq / 1e6).toFixed(4) });
+
+/** «Frequenza RX»: quello che trasmetti, quello che è per te e ciò che arriva sulla frequenza RX. */
+let erasedAt = 0;
+export function rxPane() {
+  const list = h('div', { class: 'vscroll declist rxpane' });
+  const el = h('section', { class: 'rxcol' }, h('header', null, 'Frequenza RX', h('span', { class: 'muted mono' })), list); const hz = el.querySelector('header span');
+  let raf = 0;
+  const secs = t => { let s = +t.slice(0, 2) * 3600 + +t.slice(2, 4) * 60 + +t.slice(4, 6); const n = Date.now() / 1000 % 86400; return s > n + 60 ? s - 86400 : s; };
+  function draw() {
+    raf = 0; const x = S.tx; if (!x) return; hz.textContent = x.rxFreq + ' Hz';
+    const me = (S.settings.callsign || '').toUpperCase(), from = erasedAt ? (erasedAt / 1000 % 86400) : -1e9, w = t => t.replace(/[<>]/g, '').split(' ');
+    const rows = [...store.decodes.slice(-600).filter(d => (Math.abs(d.df - x.rxFreq) <= 15 || (me && w(d.message).includes(me)) || (x.dx && d.call === x.dx))).map(d => ({ ...d, s: secs(d.time) })),
+      ...x.lines.filter(l => l.tx).map(l => ({ time: l.time, message: l.text, df: l.df, tx: true, partial: l.partial, s: secs(l.time) }))].filter(r => r.s >= from - 1).sort((a, b) => a.s - b.s).slice(-120);
+    const newBottom = (S.settings.ui || {}).newestBottom; if (!newBottom) rows.reverse();
+    if (!rows.length) { list.replaceChildren(h('div', { class: 'empty' }, 'Qui compaiono i tuoi messaggi, quelli per te e quelli sulla frequenza RX')); return; }
+    list.replaceChildren(...rows.map(r => h('div', { class: 'trow' + (r.tx ? ' tx' : me && w(r.message)[0] === me ? ' forme' : '') + (r.partial ? ' partial' : ''), title: r.partial ? 'Trasmesso solo in parte' : r.call ? 'Doppio clic: chiama ' + r.call : '', ondblclick: () => r.call && callStation({ id: r.id, call: r.call }) },
+      h('span', { class: 'utc' }, `${r.time.slice(0, 2)}:${r.time.slice(2, 4)}:${r.time.slice(4, 6)}`), h('span', null, r.tx ? 'TX' : (r.snr > 0 ? '+' : '') + r.snr), h('span', null, r.tx ? '' : r.dt.toFixed(1)), h('span', null, r.df), h('span', null, r.message))));
+    if (newBottom) list.scrollTop = list.scrollHeight;
+  }
+  const go = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  const offs = [on('decode', go), on('tx', go)]; document.addEventListener('tx-changed', go); draw();
+  return { el, close: () => { offs.forEach(f => f()); document.removeEventListener('tx-changed', go); } };
+}
+
+export async function configureTx() {
+  let o; try { o = await call('tx.options'); } catch (e) { toast(e.message, 'error'); return; }
+  const s = S.tx.settings;
+  const dev = select([['', 'Scegli l\'uscita verso la radio…'], ...o.devices.map(d => [d.id, d.name])], s.device);
+  if (s.device && !o.devices.some(d => d.id === s.device)) { dev.append(h('option', { value: s.device }, 'Dispositivo scelto (non collegato)')); dev.value = s.device; }
+  const ptt = select([['', 'Scegli…'], ['cat', 'CAT della radio'], ['rts', 'Porta COM, linea RTS'], ['dtr', 'Porta COM, linea DTR'], ['vox', 'VOX della radio']], s.ptt, { onchange: draw });
+  const ports = [...new Set([...o.ports, s.port].filter(Boolean))];
+  const port = select(ports.length ? ports : [['', 'Nessuna porta COM']], s.port || ports[0] || '');
+  const delay = h('input', { type: 'number', class: 'mono', min: '0', max: '500', step: '50', value: s.delay }), wd = h('input', { type: 'number', class: 'mono', min: '1', max: '30', value: s.watchdog });
+  const ans = h('input', { type: 'checkbox' }); ans.checked = s.answer;
+  const out = select([['both', 'Entrambi'], ['left', 'Sinistro'], ['right', 'Destro']], s.out);
+  const portF = field('Porta COM', port, 'c4'), hint = h('div', { class: 'hint', style: 'margin-top:10px' });
+  function draw() {
+    portF.classList.toggle('hidden', !['rts', 'dtr'].includes(ptt.value));
+    hint.textContent = ptt.value === 'cat' ? (o.rig ? `Collegata: ${o.rigModel}` : 'La radio non è collegata: attivala in Impostazioni → Radio.') : ptt.value === 'vox' ? 'Attiva il VOX nella radio: andrà in trasmissione quando sente l\'audio.'
+      : ['rts', 'dtr'].includes(ptt.value) ? (o.rigPort && o.rigPort === port.value) ? 'È la stessa porta del CAT: viene condivisa.' : 'La porta non deve essere già usata da un altro programma, compreso quello del CAT.' : '';
+  }
+  const save = async () => {
+    if (!dev.value) { toast('Scegli l\'uscita audio verso la radio', 'warn'); return; }
+    if (!ptt.value) { toast('Scegli come mandare la radio in trasmissione', 'warn'); return; }
+    if (await setTx({ device: dev.value, out: out.value, ptt: ptt.value, port: port.value, delay: +delay.value || 0, watchdog: +wd.value || 6, answer: ans.checked })) { closeModal(); toast('Trasmissione configurata: regola il livello con «Accorda»', 'ok', 6000); }
+  };
+  port.addEventListener('change', draw); draw();
+  openModal(h('div', { class: 'dialog narrow' }, h('header', null, 'Configura la trasmissione'), h('div', { class: 'body' }, h('div', { style: 'grid-column:1/-1;flex:1;min-width:0' },
+    h('div', { class: 'form' }, field('Uscita audio verso la radio', dev, 'c8'), field('Canale', out, 'c4'), field('Comando di trasmissione (PTT)', ptt, 'c8'), portF,
+      field('Anticipo del PTT sull\'audio (ms)', delay, 'c6'), field('Fermati dopo minuti senza risposta', wd, 'c6'),
+      h('label', { class: 'chk c12' }, ans, 'Durante il CQ rispondi da solo alla prima stazione che chiama')), hint,
+    h('div', { class: 'note', style: 'margin-top:12px' }, 'Scegli la scheda audio della radio, non gli altoparlanti, e non usarla come uscita predefinita di Windows: i suoni di sistema andrebbero in aria. Resta vicino alla radio mentre trasmetti e fai la prima prova su un carico fittizio o a bassa potenza.'))),
+  h('footer', null, h('button', { onclick: closeModal }, t('Annulla')), h('button', { class: 'primary', onclick: save }, t('Salva')))));
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.tx && (S.tx.armed || S.tx.on)) stopTx(); });
