@@ -14,7 +14,7 @@ sealed class FakeYaesu
     {
         ["PA0"] = "0", ["RA0"] = "0", ["GT0"] = "5", ["AG0"] = "080", ["RG0"] = "255", ["SQ0"] = "000", ["NB0"] = "0", ["NL0"] = "005", ["NR0"] = "0", ["RL0"] = "05", ["BC0"] = "0", ["BP00"] = "000", ["BP01"] = "150", ["SH0"] = "020", ["IS0"] = "0+0000", ["NA0"] = "0",
         ["CO00"] = "0000", ["CO01"] = "1500", ["CO02"] = "0000", ["CO03"] = "0025", ["CF000"] = "00000", ["CF001"] = "+0000", ["PC"] = "025", ["MG"] = "050", ["PR0"] = "1", ["PL"] = "030", ["VX"] = "0", ["VG"] = "040", ["ML0"] = "000", ["ML1"] = "020",
-        ["AC"] = "000", ["MS"] = "3", ["KR"] = "0", ["KS"] = "020", ["KP"] = "40", ["BI"] = "0", ["LK"] = "0", ["SS00"] = "20000", ["SS01"] = "00000", ["SS02"] = "10000", ["SS03"] = "00000", ["SS04"] = "+05.0", ["SS05"] = "60000", ["SS06"] = "40000", ["SS07"] = "00000", ["SS08"] = "00000",
+        ["AC"] = "000", ["MS"] = "3", ["KR"] = "0", ["KS"] = "020", ["KP"] = "40", ["BI"] = "0", ["LK"] = "0", ["SS00"] = "20000", ["SS01"] = "00000", ["SS02"] = "10000", ["SS03"] = "00000", ["SS04"] = "+05.0", ["SS05"] = "60000", ["SS06"] = "40000", ["SS08"] = "00000",
     };
     public readonly HashSet<string> Refuse = []; public bool OnB; public int Tuned;
     private string? Setting(string c)
@@ -231,6 +231,11 @@ static class StationTests
             "out":{"enabled":true,"port":{{Pt(gt)}},"accept":true,"adif":true,"tcp":true,"tcpPort":{{((IPEndPoint)tcp.LocalEndpoint).Port}},"udp2":true,"udp2Port":{{Pt(adif)}}} } }
             """);
             var st = await J("rig.test"); Tests.Eq(st["model"]!.ToString(), "FT-710", "prova del CAT"); await J("rx.start"); Tests.Check(Wait(() => r.A == 14084000 && r.ModeA == 'C', 4), "all'avvio: ultima frequenza e modo DATA-U");
+            // ascolto dalla pagina Radio e ricezione FT8: uno spegne l'altro
+            int Count(string n) { lock (ev) return ev.Count(x => x == n); }
+            var li = await J("rx.listen", """{"on":true}"""); Tests.Check(li["running"]!.ToString() == "true" && li["ft8"]!.ToString() == "false" && (await J("rx.status"))["running"]!.ToString() == "false", "l'ascolto radio spegne la ricezione FT8");
+            int n0 = Count("listen.line"); Tests.Check(Wait(() => Count("listen.line") > n0, 4), "ascolto radio: arriva il waterfall"); int f0 = Count("rx.line"); Thread.Sleep(300); Tests.Eq(Count("rx.line"), f0, "in ascolto radio il waterfall FT8 è fermo"); Tests.Check(Why("tx.cq").Length > 0, "in ascolto radio non si chiama CQ in FT8");
+            await J("rx.start"); Tests.Check((await J("rx.status"))["running"]!.ToString() == "true" && (await J("rx.listen"))["running"]!.ToString() == "false", "la ricezione FT8 spegne l'ascolto radio");
             int opened = r.Opened; await J("settings.save", """{"settings":{"antenna":"Dipolo"}}"""); Tests.Eq(r.Opened, opened, "salvare altre impostazioni non riapre la porta del CAT");
             await J("tx.set", """{"device":"x","ptt":"cat","level":90,"memTx":true,"memTune":true}""");
             // livelli per banda e modo

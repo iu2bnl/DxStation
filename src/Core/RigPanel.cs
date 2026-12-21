@@ -23,7 +23,7 @@ public sealed partial class YaesuCat
         new("power", "PC", 5, 100), new("mic", "MG", 0, 100), new("proc", "PR0", 0, 1, Kind: RigValue.Processor), new("procLevel", "PL", 0, 100), new("vox", "VX", 0, 1), new("voxGain", "VG", 0, 100), new("moni", "ML0", 0, 1), new("moniLevel", "ML1", 0, 100),
         new("tuner", "AC", 0, 1, 1), new("keyer", "KR", 0, 1), new("speed", "KS", 4, 60), new("pitch", "KP", 300, 1050, Scale: 10, Offset: 300), new("breakIn", "BI", 0, 1), new("lock", "LK", 0, 1),
         new("scSpeed", "SS00", 0, 4, Kind: RigValue.Digit), new("scPeak", "SS01", 0, 4, Kind: RigValue.Digit), new("scMarker", "SS02", 0, 1, Kind: RigValue.Digit), new("scColor", "SS03", 0, 10, Kind: RigValue.Digit), new("scLevel", "SS04", -30, 30, 5, Kind: RigValue.Decimal),
-        new("scSpan", "SS05", 0, 9, Kind: RigValue.Digit), new("scMode", "SS06", 0, 11, Kind: RigValue.Digit), new("scAf", "SS07", 0, 2, Kind: RigValue.Digit), new("scHold", "SS08", 0, 1, Kind: RigValue.Digit), new("meter", "MS", 0, 5, Kind: RigValue.Meter),
+        new("scSpan", "SS05", 0, 9, Kind: RigValue.Digit), new("scMode", "SS06", 0, 11, Kind: RigValue.Digit), new("scHold", "SS08", 0, 1, Kind: RigValue.Digit), new("meter", "MS", 0, 5, Kind: RigValue.Meter),
     ];
 
     // misuratore sullo schermo della radio, nell'ordine PO, COMP, ALC, VDD, ID, SWR. Con due cifre (FTDX10) il codice è quello; con una (FT-710 secondo Hamlib) cambia

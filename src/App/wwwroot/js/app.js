@@ -77,8 +77,8 @@ function drawNav() {
 
 function drawStatus() {
   const o = S.own, txt = `${o.dialMHz.toFixed(3)} MHz ${o.mode}`;
-  document.getElementById('topstatus').textContent = o.alive ? `${txt}${o.dxCall ? ' · DX ' + o.dxCall : ''}${o.tx ? ' · TX' : ''}` : 'Ricevitore fermo';
-  const items = [h('span', { class: 'item' }, h('span', { class: 'dot ' + (o.tx ? 'tx' : o.alive ? 'ok' : '') }), o.alive ? `Ricevitore: ${txt}${o.tx ? ' · TX' : ''}` : 'Ricevitore fermo')];
+  document.getElementById('topstatus').textContent = o.alive ? `${txt}${o.dxCall ? ' · DX ' + o.dxCall : ''}${o.tx ? ' · TX' : ''}` : o.listen ? 'Ascolto radio' : 'Ricevitore fermo';
+  const items = [h('span', { class: 'item' }, h('span', { class: 'dot ' + (o.tx ? 'tx' : o.alive || o.listen ? 'ok' : '') }), o.alive ? `Ricevitore: ${txt}${o.tx ? ' · TX' : ''}` : o.listen ? 'Ascolto radio' : 'Ricevitore fermo')];
   if (S.rig.enabled) items.push(h('span', { class: 'item' }, h('span', { class: 'dot ' + (S.rig.connected ? 'ok' : 'warn') }), S.rig.connected ? `Radio: ${S.rig.freq.toFixed(3)} MHz ${rigMode(S.rig.mode)}` : 'Radio: non collegata'));
   items.push(h('span', { class: 'item', title: store.cluster.message || '' }, h('span', { class: 'dot ' + (store.cluster.connected ? 'ok' : store.web || store.cluster.wanted ? 'warn' : '') }), store.web && !store.cluster.connected ? 'DX cluster: dal web' : 'DX cluster'));
   if (S.psk && S.psk.on) items.push(h('span', { class: 'item', title: S.psk.error || '' }, h('span', { class: 'dot ' + (S.psk.error ? 'err' : S.psk.sent ? 'ok' : 'warn') }), `PSK Reporter: ${S.psk.sent} inviate`));

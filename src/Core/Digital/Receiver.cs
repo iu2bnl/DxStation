@@ -143,6 +143,8 @@ public sealed class Receiver : IDisposable
     /// <summary>Finestre da non decodificare (inizio, fine): quelle in cui si sta trasmettendo.</summary>
     public Func<double, double, bool>? SkipWindow { get; set; }
     public bool Running => _src != null;
+    /// <summary>Falso: solo livello e waterfall, senza cercare messaggi (ascolto dalla pagina Radio).</summary>
+    public bool Decode { get; init; } = true;
     public double LevelDb { get; private set; } = -120;
     public bool Clipping { get; private set; }
     public int LastMs { get; private set; }
@@ -168,7 +170,7 @@ public sealed class Receiver : IDisposable
         src.Data += OnData; src.Failed += m => { Stop(); Failed?.Invoke(m); };
         _src = src; _lastData = DateTime.UtcNow;
         try { src.Start(); } catch { Stop(); throw; }
-        _timer = new Timer(_ => Tick(), null, 100, 50);
+        if (Decode) _timer = new Timer(_ => Tick(), null, 100, 50);
     }
 
     public void SetMode(FtxMode m) { lock (_sync) { Mode = m; _lastSlot = _partSlot = _seenSlot = long.MinValue; _partMs = 0; _recent.Clear(); _seen.Clear(); } }

@@ -122,7 +122,7 @@ export default function (view) {
     const p = st.running ? Math.max(0, Math.min(1, (st.level + 80) / 80)) : 0, m = meter.firstChild;
     m.style.width = p * 100 + '%'; m.className = st.clip ? 'bad' : st.level < -65 ? 'low' : '';
     level.textContent = st.running ? `${Math.round(st.level)} dB` : '';
-    note.textContent = !st.running ? (st.error || 'Scegli l\'ingresso audio della radio, il modo e la banda, poi premi «Avvia la ricezione».')
+    note.textContent = !st.running ? (st.error || (st.listen ? 'È attivo l\'ascolto della pagina Radio: avviando questa ricezione si ferma.' : '') || 'Scegli l\'ingresso audio della radio, il modo e la banda, poi premi «Avvia la ricezione».')
       : !st.audio ? 'La scheda audio non sta inviando segnale' : st.clip ? 'Segnale troppo forte: abbassa il livello audio' : '';
     note.classList.toggle('hidden', !note.textContent);
     note.classList.toggle('small', st.running && st.audio);
@@ -140,7 +140,11 @@ export default function (view) {
   }
   async function toggle() {
     run.disabled = true;
-    try { st = await call(st.running ? 'rx.stop' : 'rx.start'); } catch (e) { toast(e.message, 'error', 7000); }
+    try {
+      // dopo l'ascolto dalla pagina Radio si torna alla frequenza abituale della banda, non dove si ascoltava la fonia
+      const f = FREQS[st.mode][st.band]; if (!st.running && st.listen && f && Math.abs(f - st.dial) > 0.0006) await call('rx.set', { dial: f });
+      st = await call(st.running ? 'rx.stop' : 'rx.start');
+    } catch (e) { toast(e.message, 'error', 7000); }
     run.disabled = false; draw();
   }
 
@@ -155,7 +159,7 @@ export default function (view) {
   }, 100);
 
   const offs = [on('rx.line', line),
-    on('decode', wf.label), on('tx', drawMark), on('rx', r => { st = r; draw(); }), on('rig', async () => { drawRig(); st = await call('rx.status').catch(() => st); draw(); })];
+    on('decode', wf.label), on('tx', drawMark), on('rx', r => { st = r; draw(); }), on('listen', async () => { st = await call('rx.status').catch(() => st); draw(); }), on('rig', async () => { drawRig(); st = await call('rx.status').catch(() => st); draw(); })];
   document.addEventListener('tx-changed', drawMark);
   const poll = setInterval(async () => { if (st && st.running) { st = await call('rx.status').catch(() => st); draw(); } }, 1000);
   drawRig();

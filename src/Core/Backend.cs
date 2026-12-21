@@ -41,6 +41,7 @@ public sealed partial class Backend : IDisposable
     /// <summary>Nome con cui DxStation si presenta agli altri programmi.</summary>
     public const string OwnId = "DxStation";
     private readonly Receiver _rx = new();
+    private readonly Receiver _listen = new() { Decode = false }; private string _listenError = ""; private readonly object _rxGate = new(); // ascolto della pagina Radio: mai insieme al ricevitore FT8
     private readonly TxEngine _tx;
     private string _rxError = "";
     /// <summary>Sorgente audio: di norma la scheda del PC; le prove ne usano una finta.</summary>
@@ -102,6 +103,8 @@ public sealed partial class Backend : IDisposable
         _rx.KnownCall = c => _cty.EntityCount < 300 || _cty.Lookup(c) != null;
         _rx.Line += l => Emit("rx.line", Convert.ToBase64String(l));
         _rx.Decoded += OnOwnDecode;
+        _listen.Line += l => Emit("listen.line", Convert.ToBase64String(l));
+        _listen.Failed += m => { _listenError = m; Log("Ascolto radio: " + m); Emit("toast", new { kind = "error", text = "Ascolto radio: " + m }); EmitOwn(); Emit("listen", ListenStatus()); };
         _rx.SlotDone += () => Emit("rx", RxStatus());
         _rx.Failed += m => { _rxError = m; Log("Ricevitore: " + m); Emit("toast", new { kind = "error", text = "Ricevitore: " + m }); Emit("rx", RxStatus()); };
         _tx = new TxEngine(_rx)
@@ -204,12 +207,12 @@ public sealed partial class Backend : IDisposable
         EmitOwn();
     }
 
-    private void Tick5s() { EmitOwn(); if (_rx.Running) Emit("rx", RxStatus()); }
+    private void Tick5s() { EmitOwn(); if (_rx.Running) Emit("rx", RxStatus()); if (_listen.Running) Emit("listen", ListenStatus()); }
 
     private object OwnStatus()
     {
         var c = OwnClient();
-        return new { alive = c.Alive, mode = c.Mode, dialMHz = c.DialFreq / 1e6, band = Geo.BandFromMHz(c.DialFreq / 1e6), dxCall = c.DxCall, tx = c.Transmitting, txEnabled = c.TxEnabled };
+        return new { alive = c.Alive, mode = c.Mode, dialMHz = c.DialFreq / 1e6, band = Geo.BandFromMHz(c.DialFreq / 1e6), dxCall = c.DxCall, tx = c.Transmitting, txEnabled = c.TxEnabled, listen = _listen.Running };
     }
     private void EmitOwn() => Emit("own", OwnStatus());
 
@@ -260,23 +263,40 @@ public sealed partial class Backend : IDisposable
         running = _rx.Running, audio = _rx.HasAudio, level = Math.Round(_rx.LevelDb, 1), clip = _rx.Clipping, error = _rxError,
         mode = Cfg("rx.mode"), dial = RxDial(), band = Geo.BandFromMHz(RxDial()), fromRig = _rig.Connected, slot = FtxMode.ByName(Cfg("rx.mode")).Slot,
         lastMs = _rx.LastMs, lastCount = _rx.LastCount, device = Cfg("rx.device"), channel = Cfg("rx.channel"),
-        maxHz = Receiver.WfMaxHz, bins = Receiver.WfBins,
+        maxHz = Receiver.WfMaxHz, bins = Receiver.WfBins, listen = _listen.Running,
     };
+
+    /// <summary>Ascolto dalla pagina Radio: waterfall in qualunque modo, senza decodifica. Accenderlo spegne il ricevitore FT8 e viceversa.</summary>
+    private object ListenStatus() => new { running = _listen.Running, audio = _listen.HasAudio, error = _listenError, ft8 = _rx.Running, mode = Cfg("rx.mode"), maxHz = Receiver.WfMaxHz, bins = Receiver.WfBins };
+
+    private void Listen(bool on)
+    {
+        lock (_rxGate)
+        {
+            _listenError = "";
+            if (on) { if (_rx.Running) StopRx(); _listen.Start(AudioSource(Cfg("rx.device"), Cfg("rx.channel"))!, FtxMode.Ft8); } else _listen.Stop();
+        }
+        Log(on ? "Ascolto radio avviato" : "Ascolto radio fermato"); EmitOwn(); Emit("listen", ListenStatus());
+    }
 
     private void StartRx()
     {
+        lock (_rxGate)
+        {
+        if (_listen.Running) { _listen.Stop(); Emit("listen", ListenStatus()); }
         _rxError = "";
         _rx.MinFreq = CfgInt("rx.fmin", 200); _rx.MaxFreq = CfgInt("rx.fmax", 3500);
         _rx.Start(AudioSource(Cfg("rx.device"), Cfg("rx.channel")), FtxMode.ByName(Cfg("rx.mode")));
         EmitOwn(); _restoreDial = CfgBool("rx.restoreDial"); _ = Task.Run(PrepareRig);
-        Log($"Ricevitore avviato: {Cfg("rx.mode")}");
+        Log($"Ricevitore avviato: {Cfg("rx.mode")}"); Emit("listen", ListenStatus());
+        }
     }
 
     private void StopRx()
     {
         _tx.StopNow(); _ = EndSplit(); SaveDial();
         _rx.Stop();
-        EmitOwn(); Emit("rx", RxStatus());
+        EmitOwn(); Emit("rx", RxStatus()); Emit("listen", ListenStatus());
     }
 
     // ================= trasmettitore interno =================
@@ -970,6 +990,7 @@ public sealed partial class Backend : IDisposable
             case "rx.status": return RxStatus();
             case "rx.start": StartRx(); return RxStatus();
             case "rx.stop": StopRx(); return RxStatus();
+            case "rx.listen": if (S(a, "on").Length > 0) Listen(S(a, "on") == "true"); return ListenStatus();
             case "rx.set":
             {
                 // modo, frequenza, ingresso e canale: si salvano subito e valgono senza riavviare tutto
@@ -984,6 +1005,7 @@ public sealed partial class Backend : IDisposable
                     catch (Exception ex) { Log("Frequenza alla radio: " + ex.Message); Emit("toast", new { kind = "error", text = "Radio: " + ex.Message }); }
                 ApplyLevels(); SendStatus();
                 if (_rx.Running) { if (restart) StartRx(); else { _rx.SetMode(FtxMode.ByName(Cfg("rx.mode"))); EmitOwn(); } }
+                else if (_listen.Running && restart) Listen(true);
                 return RxStatus();
             }
 
@@ -1118,7 +1140,7 @@ public sealed partial class Backend : IDisposable
     public void Dispose()
     {
         ClosingStep = "trasmettitore"; _tx.Dispose(); ClosingStep = "radio"; try { EndSplit().Wait(2000); SaveDial(); } catch { }
-        ClosingStep = "ricevitore"; _rx.Dispose(); ClosingStep = "uscite"; _psk?.Dispose(); _outUdp?.Dispose(); _timer5s.Dispose(); _timerQueue.Dispose();
+        ClosingStep = "ricevitore"; _rx.Dispose(); _listen.Dispose(); ClosingStep = "uscite"; _psk?.Dispose(); _outUdp?.Dispose(); _timer5s.Dispose(); _timerQueue.Dispose();
         ClosingStep = "cluster"; _dxTimer?.Dispose(); _refresh?.Cancel(); _cluster.Dispose(); ClosingStep = "CAT"; _rig.Dispose(); ClosingStep = "log"; _db.Dispose(); ClosingStep = "fine";
     }
 

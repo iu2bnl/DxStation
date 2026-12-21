@@ -221,7 +221,7 @@ static class Tests
     {
         var air = new Air(-6, 0.05); var me = new Air.Station("io"); using var dx = new AirStation(air, "K1XYZ", "FN42", m, 1700); using var rx = new Receiver();
         var got = new List<(double El, string Msg)>(); rx.Decoded += (d, t, _) => { lock (got) got.Add((TxEngine.Now() - (t - DateTime.UnixEpoch).TotalSeconds, d.Message)); };
-        rx.Start(air.Source(me), m); double n = TxEngine.Now(); Thread.Sleep((int)((m.Slot - n % m.Slot - 0.5) * 1000)); dx.Tx.Parity = (int)(Math.Floor(TxEngine.Now() / m.Slot) + 1) % 2; dx.Tx.CallCq();
+        rx.Start(air.Source(me), m); double n = TxEngine.Now(); Thread.Sleep((int)(((m.Slot * 2 - n % m.Slot - 0.5) % m.Slot) * 1000)); dx.Tx.Parity = (int)(Math.Floor(TxEngine.Now() / m.Slot) + 1) % 2; dx.Tx.CallCq();
         Thread.Sleep((int)(m.Slot * 1000) + 1000); bool counted = Wait(() => rx.LastCount == 1, 4); dx.Tx.StopNow(); Thread.Sleep(200);
         List<(double El, string Msg)> g; lock (got) g = got.Where(x => x.Msg == "CQ K1XYZ FN42").ToList();
         Check(g.Count == 1 && g[0].El < before, $"{m.Name}: nome mostrato prima della fine dell'intervallo, una volta sola ({string.Join(" e ", g.Select(x => $"{x.El:0.0} s"))} su {m.Slot})"); Check(counted, $"{m.Name}: messaggi contati nell'intervallo"); Console.WriteLine($"{m.Name}: nome dopo {(g.Count > 0 ? g[0].El : 0):0.0} s su {m.Slot}");
