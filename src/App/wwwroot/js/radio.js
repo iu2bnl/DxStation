@@ -12,15 +12,14 @@ const METERS = ['PO', 'COMP', 'ALC', 'VDD', 'ID', 'SWR'], SPEEDS = ['Lenta 1', '
 const POS = ['CENTER', 'CURSOR', 'FIX'], SPD = ['SLOW1', 'SLOW2', 'FAST1', 'FAST2', 'FAST3'];
 // scMode della radio: 0-2 3DSS, poi waterfall per posizione e grandezza
 const parts = m => m < 3 ? [true, m, 0] : [false, Math.floor((m - 3) / 3), (m - 3) % 3];
-// frequenze abituali (MHz) per i pulsanti in alto; per RTTY la zona più usata
+// frequenze abituali (MHz) dei modi digitali, per il pulsante AUTO
 const FT8 = { '160m': 1.840, '80m': 3.573, '60m': 5.357, '40m': 7.074, '30m': 10.136, '20m': 14.074, '17m': 18.100, '15m': 21.074, '12m': 24.915, '10m': 28.074, '6m': 50.313 };
 const JS8 = { '160m': 1.842, '80m': 3.578, '40m': 7.078, '30m': 10.130, '20m': 14.078, '17m': 18.104, '15m': 21.078, '12m': 24.922, '10m': 28.078, '6m': 50.318 };
-const RTTY = { '80m': 3.590, '40m': 7.045, '20m': 14.085, '15m': 21.085, '10m': 28.085 };
 const CWEND = { '160m': 1.838, '80m': 3.570, '40m': 7.040, '30m': 10.130, '20m': 14.070, '17m': 18.095, '15m': 21.070, '12m': 24.915, '10m': 28.070, '6m': 50.100 };
 /** Modo abituale per una frequenza. */
 const autoMode = f => { const b = bandOf(f), near = t => t[b] && f >= t[b] - .0005 && f <= t[b] + .003; return near(FT8) || near(JS8) ? 'PKTUSB' : CWEND[b] && f < CWEND[b] ? 'CW' : b !== '60m' && f < 10 ? 'LSB' : 'USB'; };
 const STEPS = [1, 10, 100, 500, 1000, 2500, 5000, 10000];
-const KEY = 'dxstation.radio3';
+const KEY = 'dxstation.radio4';
 const opt = Object.assign({ order: [], shut: ['mem', 'filter', 'scope', 'clar', 'tx', 'cw'], step: 100, video: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch { } };
 const dots = mhz => { const s = String(Math.round(mhz * 1e6)).padStart(7, '0'); return [s.slice(0, -6), s.slice(-6, -3), s.slice(-3)]; };
@@ -192,14 +191,7 @@ export default function (view) {
   // ---------- testata ----------
   const dot = h('span', { class: 'catdot' }), model = h('h1');
   const offBtn = h('button', { class: 'off', onclick: async () => { const on = rig.connected; if (on && !await confirmDialog('Spegnere la radio?', 'Se è accesa anche la trasmissione, si ferma.', 'Spegni', true)) return; await run('rig.power', { on: !on }); refresh(); } });
-  const near = f => !!f && Math.abs(rig.freq - f) < .0006, bnow = () => bandOf(rig.freq);
-  // i pulsanti preparano la radio (frequenza e modo): FT8 si decodifica qui, gli altri con il loro programma
-  const preset = (name, mode, table, title, on) => { const b = h('button', { title, onclick: () => run('rig.recall', { mhz: table ? table[bnow()] || table['20m'] : rig.freq, mode }) }, name); updates.push(() => { b.disabled = !rig.connected; b.classList.toggle('on', !!rig.connected && on()); }); return b; };
   const head = h('div', { class: 'rhead' }, h('div', null, h('small', null, 'STAZIONE REMOTA'), model), h('div', { class: 'rbtn' }, h('div', null,
-    preset('FT8', 'PKTUSB', FT8, 'Frequenza FT8 della banda, in DATA-U', () => rig.mode === 'PKTUSB' && near(FT8[bnow()])),
-    preset('JS8', 'PKTUSB', JS8, 'Frequenza JS8 della banda, in DATA-U. Per decodificare serve JS8Call', () => rig.mode === 'PKTUSB' && near(JS8[bnow()])),
-    preset('RTTY', 'RTTY', RTTY, 'Zona RTTY della banda, in RTTY-L. Per decodificare serve un programma RTTY', () => rig.mode === 'RTTY'),
-    preset('Winlink', 'PKTUSB', null, 'Mette in DATA-U senza cambiare frequenza: quella dipende dal gateway. Serve Winlink Express', () => rig.mode === 'PKTUSB' && !near(FT8[bnow()]) && !near(JS8[bnow()])),
     h('button', { title: 'Impostazioni', class: 'gear', onclick: () => nav('settings') }, '⚙'), offBtn), dot));
   const warn = h('div', { class: 'rwarn hidden' });
 
@@ -240,23 +232,23 @@ export default function (view) {
   const freq = h('section', { class: 'rpanel freqp' }, h('div', { class: 'pbody' }, h('div', { class: 'fhead' }, h('span', { class: 'lab' }, 'Frequenza attiva'), actVfo), h('div', { class: 'fmain' }, big, h('span', { class: 'muted' }, 'MHz'), freqIn('', () => want || rig.freq || 0), auto),
     h('hr'), h('div', { class: 'fhead' }, h('span', { class: 'lab' }, 'Sintonia elastica'), elState), h('div', { class: 'elrow' }, h('span', null, 'Giù'), el, h('span', null, 'Su')), h('p', null, 'Tira dal centro: più ti allontani, più corre. Rilascia per fermarti.'),
     h('hr'), h('div', { class: 'bands' }, bandBtns), h('div', { class: 'row' }, h('button', { title: 'Giù di un passo', onclick: () => nudge(-opt.step) }, '−'), stepSel, h('button', { title: 'Su di un passo', onclick: () => nudge(opt.step) }, '+'), h('span', { class: 'grow' }), tuneBtn, ptt)));
-  const cols = [h('div', { class: 'rcol' }), h('div', { class: 'rcol' }), h('div', { class: 'rcol' })];
+  const cols = [h('div', { class: 'rcol' }, freq), h('div', { class: 'rcol' })];
   const qsoBox = h('div', { class: 'qsobox' }), qso = entry(qsoBox, { embed: true }), qsoP = h('section', { class: 'rpanel qsop' }, h('header', null, h('b', null, 'Nuovo QSO')), h('div', { class: 'pbody' }, qsoBox));
-  const build = [
-    [panel('rx', 'Ricevitore', two(modeRow, pick('agc', 'AGC', ['OFF', 'FAST', 'MID', 'SLOW', 'AUTO'])), two(pick('preamp', 'Ampl. RF / IPO', ['IPO', 'AMP1', 'AMP2']), pick('att', 'Attenuatore', ['OFF', '6 dB', '12 dB', '18 dB'])), two(row('Manopola RF/SQL', knob), h('div', null, rfS, sqS)), slider('af', 'Volume')),
-      panel('filter', 'Filtri', widthRow, slider('shift', 'Spostamento IF', signed, [-1200, 1200, 20]), toggle('narrow', 'Filtro stretto'), toggle('notch', 'Notch manuale'), slider('notchHz', 'Frequenza notch', x => x + ' Hz'), toggle('contour', 'Contour'), slider('contourHz', 'Frequenza contour', x => x + ' Hz', [10, 3200, 10]), toggle('apf', 'APF (CW)'), slider('apfHz', 'Frequenza APF', signed))],
-    [panel('vfo', 'Controllo VFO', vfoRow('A', () => st ? st.a : 0, () => st ? st.modeA : ''), vfoRow('B', () => st ? st.b : 0, () => st ? st.modeB : ''), row('Percorso RX / TX', splitSel), splitTxt, h('div', { class: 'three' }, op('AB', 'A → B'), op('SV', 'Scambia A/B'), op('BA', 'B → A'))),
-      withTag(memN, () => panel('mem', 'Memorie', h('div', { class: 'row' }, memBtn), mems)),
-      panel('scope', 'Display della radio', pick('meter', 'Misuratore mostrato sulla radio', METERS), pick('scMode', 'Scope / waterfall', SCOPES), two(pick('scSpan', 'Span', SPANS), pick('scSpeed', 'Velocità scope', SPEEDS)), slider('scLevel', 'Livello', x => (x > 0 ? '+' : '') + x + ' dB'), toggle('scHold', 'Fermo immagine'), h('hr'), h('div', { class: 'row vrow' }, vbtn, vsel), vhelp)],
-    [panel('noise', 'Riduzione del rumore', toggle('nr', 'Riduzione digitale (DNR)'), slider('nrLevel', 'Livello DNR'), h('hr'), toggle('nb', 'Noise blanker'), slider('nbLevel', 'Livello NB'), h('hr'), toggle('dnf', 'Notch automatico (DNF)')),
-      panel('clar', 'Clarifier', toggle('rit', 'Clarifier RX'), toggle('xit', 'Clarifier TX'), slider('clar', 'Scostamento', signed, [-9990, 9990, 10]), toggle('lock', 'Blocco manopola')),
-      panel('tx', 'Trasmissione', slider('power', 'Potenza', x => x + ' W'), slider('mic', 'Guadagno microfono'), toggle('proc', 'Compressore'), slider('procLevel', 'Livello compressore'), toggle('vox', 'VOX'), slider('voxGain', 'Guadagno VOX'), toggle('moni', 'Monitor'), slider('moniLevel', 'Livello monitor'), toggle('tuner', 'Accordatore')),
-      panel('cw', 'CW', toggle('keyer', 'Keyer'), slider('speed', 'Velocità CW', x => x + ' WPM'), slider('pitch', 'Nota CW', x => x + ' Hz'), toggle('breakIn', 'Break-in'))],
-  ];
+  // ---------- opzioni ----------
+  panel('rx', 'Ricevitore', two(modeRow, pick('agc', 'AGC', ['OFF', 'FAST', 'MID', 'SLOW', 'AUTO'])), two(pick('preamp', 'Ampl. RF / IPO', ['IPO', 'AMP1', 'AMP2']), pick('att', 'Attenuatore', ['OFF', '6 dB', '12 dB', '18 dB'])), two(row('Manopola RF/SQL', knob), h('div', null, rfS, sqS)), slider('af', 'Volume'));
+  panel('filter', 'Filtri', widthRow, slider('shift', 'Spostamento IF', signed, [-1200, 1200, 20]), toggle('narrow', 'Filtro stretto'), toggle('notch', 'Notch manuale'), slider('notchHz', 'Frequenza notch', x => x + ' Hz'), toggle('contour', 'Contour'), slider('contourHz', 'Frequenza contour', x => x + ' Hz', [10, 3200, 10]), toggle('apf', 'APF (CW)'), slider('apfHz', 'Frequenza APF', signed));
+  panel('vfo', 'Controllo VFO', vfoRow('A', () => st ? st.a : 0, () => st ? st.modeA : ''), vfoRow('B', () => st ? st.b : 0, () => st ? st.modeB : ''), row('Percorso RX / TX', splitSel), splitTxt, h('div', { class: 'three' }, op('AB', 'A → B'), op('SV', 'Scambia A/B'), op('BA', 'B → A')));
+  withTag(memN, () => panel('mem', 'Memorie', h('div', { class: 'row' }, memBtn), mems));
+  panel('scope', 'Display della radio', pick('meter', 'Misuratore mostrato sulla radio', METERS), pick('scMode', 'Scope / waterfall', SCOPES), two(pick('scSpan', 'Span', SPANS), pick('scSpeed', 'Velocità scope', SPEEDS)), slider('scLevel', 'Livello', x => (x > 0 ? '+' : '') + x + ' dB'), toggle('scHold', 'Fermo immagine'), h('hr'), h('div', { class: 'row vrow' }, vbtn, vsel), vhelp);
+  panel('noise', 'Riduzione del rumore', toggle('nr', 'Riduzione digitale (DNR)'), slider('nrLevel', 'Livello DNR'), h('hr'), toggle('nb', 'Noise blanker'), slider('nbLevel', 'Livello NB'), h('hr'), toggle('dnf', 'Notch automatico (DNF)'));
+  panel('clar', 'Clarifier', toggle('rit', 'Clarifier RX'), toggle('xit', 'Clarifier TX'), slider('clar', 'Scostamento', signed, [-9990, 9990, 10]), toggle('lock', 'Blocco manopola'));
+  panel('tx', 'Trasmissione', slider('power', 'Potenza', x => x + ' W'), slider('mic', 'Guadagno microfono'), toggle('proc', 'Compressore'), slider('procLevel', 'Livello compressore'), toggle('vox', 'VOX'), slider('voxGain', 'Guadagno VOX'), toggle('moni', 'Monitor'), slider('moniLevel', 'Livello monitor'), toggle('tuner', 'Accordatore'));
+  panel('cw', 'CW', toggle('keyer', 'Keyer'), slider('speed', 'Velocità CW', x => x + ' WPM'), slider('pitch', 'Nota CW', x => x + ' Hz'), toggle('breakIn', 'Break-in'));
   // disposizione scelta dall'utente; un pannello nuovo finisce al suo posto predefinito
-  const placed = new Set(); if (Array.isArray(opt.order) && opt.order.length === 3) opt.order.forEach((ids, i) => ids.forEach(id => { if (panels[id] && !placed.has(id)) { cols[i].append(panels[id]); placed.add(id); } }));
-  build.forEach((ps, i) => ps.forEach(p => { if (!placed.has(p.dataset.id)) cols[i].append(p); }));
-  const body = h('div', { class: 'rgrid' }, h('div', { class: 'rtop' }, disp, qsoP), h('div', { class: 'ropts' }, freq, cols));
+  const placed = new Set(); if (Array.isArray(opt.order) && opt.order.length === 2) opt.order.forEach((ids, i) => ids.forEach(id => { if (panels[id] && !placed.has(id)) { cols[i].append(panels[id]); placed.add(id); } }));
+  // sotto la frequenza il VFO, sotto il ricevitore la riduzione del rumore; poi i pannelli che partono chiusi
+  [['vfo', 'mem', 'filter', 'scope'], ['rx', 'noise', 'clar', 'tx', 'cw']].forEach((ids, i) => ids.forEach(id => { if (!placed.has(id)) cols[i].append(panels[id]); }));
+  const body = h('div', { class: 'rgrid' }, h('div', { class: 'rleft' }, disp, h('div', { class: 'ropts' }, cols)), qsoP);
   const none = h('div', { class: 'empty hidden' }, h('b', null, 'La radio non è configurata'), h('p', null, 'Collega la FT-710 con il cavo USB e attivala nelle impostazioni: il programma la trova da solo.'), h('button', { class: 'primary', onclick: () => nav('settings') }, 'Apri le impostazioni'));
   view.append(h('div', { class: 'remote' }, head, warn, none, body));
 
