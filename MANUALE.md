@@ -28,7 +28,7 @@ I tuoi dati stanno in `%APPDATA%\DxStation` (database, copie di sicurezza, log d
 2. **Impostazioni → Radio → Configura per FT-710**: cerca la radio su tutte le porte COM, trova da solo la velocità e imposta modo DATA-U, split «Fake It» e PTT via CAT.
 3. **Prova CAT** deve mostrare modello e frequenza. **Prova PTT** manda la radio in trasmissione per tre secondi senza audio.
 4. **Impostazioni → Audio**: scegli «USB Audio CODEC» come ingresso e come uscita.
-5. Pagina **FT8-FT4-FT2 → Avvia la ricezione**, poi **Accorda** a bassa potenza e regola **Pwr** finché l'ALC resta a zero.
+5. Pagina **FT8-FT4-FT2 → Avvia la ricezione**, poi **Accorda** a bassa potenza per qualche secondo: con **Auto** acceso, accanto a **Pwr**, il livello si regola da solo.
 
 Sotto la frequenza leggi S-meter in ricezione e potenza, ROS e ALC in trasmissione. I valori sono ricavati dalle tabelle di conversione note per questa serie di radio: considerali indicativi.
 
@@ -63,7 +63,8 @@ La pagina **FT8-FT4-FT2** decodifica direttamente l'audio della radio, senza WSJ
 
 1. **Uscita audio verso la radio**: la scheda della radio, non gli altoparlanti. Non deve essere l'uscita predefinita di Windows, altrimenti i suoni di sistema vanno in aria.
 2. **Comando di trasmissione (PTT)**: *CAT* (attiva prima la radio in Impostazioni → Radio), *porta COM* con linea RTS o DTR, oppure *VOX* della radio. La porta COM può essere la stessa del CAT di DxStation, ma non può essere condivisa con un altro programma.
-3. **Livello**: premi **Accorda** (tono fisso, 10 secondi se non cambi la durata) e muovi il cursore finché l'ALC della radio resta a zero. Premi di nuovo per fermare.
+3. **Livello**: con **Auto** acceso (accanto a **Pwr**, lo è già in partenza) il programma legge potenza e ALC dalla radio durante ogni trasmissione FT8, FT4 e FT2 e corregge il livello: sale fino alla potenza impostata sulla radio e scende appena l'ALC si muove. Il valore trovato si ricorda per ogni banda e modo. Per partire già a posto premi **Accorda** per qualche secondo. Se muovi il cursore a mano, Auto si spegne; premilo per riaccenderlo. Se diventa giallo, passa il mouse sopra per sapere perché: di solito il volume di Windows dell'uscita è troppo basso, il ROS è alto o la radio non fornisce i misuratori via CAT.
+   Senza Auto: premi **Accorda** (tono fisso, 10 secondi se non cambi la durata) e muovi il cursore finché l'ALC della radio resta a zero. Premi di nuovo per fermare.
 
 **Fare un QSO**
 
@@ -115,6 +116,28 @@ La pagina **Stazione → Radio** comanda la radio con il cavo USB già usato per
 - **PTT**: trasmette **solo finché lo tieni premuto**. Si ferma anche se il programma si blocca o perde il primo piano, e comunque dopo tre minuti. PTT e **Accorda** non funzionano fuori dalle bande radioamatoriali.
 - **Schermo vero della radio**: via CAT non si può leggere. Per vederlo serve un acquisitore HDMI/USB collegato all'uscita video della radio: poi premi **Mostra lo schermo della radio**. Senza, il programma disegna un suo display e, a ricezione avviata, spettro e waterfall dell'**audio** (circa 3,5 kHz), non lo scope a 100 kHz della radio.
 - Se cambi modo o accendi lo split e poi chiami in FT8, il programma rimette da solo DATA-U e toglie lo split prima di trasmettere.
+
+## CW: leggere e trasmettere da tastiera
+
+La pagina **Stazione → CW** è la pagina Radio con in più la lettura del CW e la trasmissione dalla tastiera del PC. La striscia del cluster mostra solo gli spot CW.
+
+**Leggere.** Metti la radio in CW e premi **Avvia la ricezione**. Il programma segue da solo la nota più forte e la velocità. Ogni stazione ha una lettera e un colore (A, B…): cambiano quando cambiano nota o velocità. In grigio ci sono le ultime lettere, che possono ancora cambiare.
+
+- **Clic sul waterfall**: legge la nota in quel punto, utile con più segnali vicini. **Nota automatica** torna a seguire la più forte. La fascia verde è la zona in cui cerca la nota.
+- **Clic su un nominativo**: va nel Nuovo QSO. **Clic su un rapporto** (599, 5NN): va in RST ricevuto.
+- **Copia**, **Cancella** e **Salva…** (file di testo) riguardano la lettura.
+- La lettura è affidabile con segnali che a orecchio si sentono bene. Con segnali al limite, forte evanescenza, o una mano molto irregolare, le lettere sbagliate aumentano.
+
+**Preparare la trasmissione** (pulsante **☰**):
+
+1. **Porta COM del tasto**: la FT-710 crea due porte sul cavo USB. Il CAT usa quella «Enhanced»; per il tasto scegli la «Standard».
+2. **Tasto** linea RTS e **PTT** linea DTR sono i valori di partenza. Il PTT può passare anche dal CAT, oppure essere lasciato al break-in della radio.
+3. Nel menu CW della radio imposta **PC KEYING** sulla stessa linea del tasto (RTS). Se vuoi il PTT su DTR, controlla nel menu anche la linea scelta per il PTT da USB.
+4. Fai la prima prova a bassa potenza o su un carico fittizio.
+
+**Trasmettere.** Scrivi il testo e premi **Invio**. Puoi aggiungere altro testo mentre trasmette. **WPM** cambia la velocità anche a metà. **Esc** o **Ferma** interrompono subito. I tasti **F1-F12** inviano i testi pronti, che si cambiano con **☰**: {CALL}, {RST} e {NAME} vengono dal Nuovo QSO; {MYCALL}, {MYNAME}, {MYQTH} e {MYGRID} dalle impostazioni di stazione. Se manca un dato, il programma lo dice e non trasmette.
+
+La trasmissione non parte fuori dal CW o fuori dalle bande radioamatoriali, si ferma se la radio lascia il CW, se esci dalla pagina, se avvii FT8, e comunque dopo tre minuti.
 
 ## DXpedition, cluster e avvisi
 

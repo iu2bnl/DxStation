@@ -23,6 +23,8 @@ sealed class FakeYaesu
         if (c == k) return k + Set[k]; if (c is "AC003") { Tuned++; return null; } if (c.Length != k.Length + Set[k].Length) return "?"; Set[k] = c[k.Length..]; return null;
     }
 
+    /// <summary>Potenza e ALC (0-255) letti dai misuratori in trasmissione; senza, 25 W e ALC fermo.</summary>
+    public Func<(int Po, int Alc)>? Meter;
     public static readonly FakeYaesu Shared = new();
     public int Baud = 38400; public string Id = "0800"; public long A = 14074000, B = 7074000; public char ModeA = '2', ModeB = '1'; public bool Tx, Split, On = true, Mute, IgnoreTx, StuckTx; public bool Rts, Dtr; public int Opened;
     /// <summary>Come la radio vera: ogni banda ricorda il suo modo, richiamato con un po' di ritardo, e il cambio di modo può spostare la frequenza.</summary>
@@ -72,7 +74,7 @@ sealed class FakeYaesu
             case "MT": return c switch { "MT001" => "MT001014195000+000000" + "2110000" + "DX 20m      ", "MT007" => "MT007007030000+000000" + "3110000" + "CW 40        ", _ => "?" };
             case "TX": if (c.Length == 2) return "TX" + (Tx ? 1 : 0); if (c[2] == '1' && IgnoreTx || c[2] == '0' && StuckTx) return null; Key(c[2] == '1'); return null;
             case "SM": return "SM0130";
-            case "RM": return c[2] switch { '5' => "RM5094000", '6' => "RM6052000", '4' => "RM4000000", _ => "?" };
+            case "RM": return c[2] switch { '5' => $"RM5{Meter?.Invoke().Po ?? 94:000}000", '6' => "RM6052000", '4' => $"RM4{Meter?.Invoke().Alc ?? 0:000}000", _ => "?" };
             default: return Setting(c);
         }
     }
@@ -81,7 +83,7 @@ sealed class FakeYaesu
 static class StationTests
 {
     private static bool Wait(Func<bool> f, double s) { var t = DateTime.UtcNow.AddSeconds(s); while (DateTime.UtcNow < t) { if (f()) return true; Thread.Sleep(20); } return f(); }
-    private static string Err(Action a) { try { a(); return ""; } catch (Exception ex) { return (ex as AggregateException)?.InnerException?.Message ?? ex.Message; } }
+    internal static string Err(Action a) { try { a(); return ""; } catch (Exception ex) { return (ex as AggregateException)?.InnerException?.Message ?? ex.Message; } }
 
     public static void Cat()
     {

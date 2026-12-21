@@ -33,6 +33,7 @@ export function txPanel(freeHz) {
   const checks = [];
   const dir = h('input', { class: 'mono', style: 'width:64px', maxlength: '4', placeholder: 'DX…', title: 'CQ mirato: DX, EU, POTA… (facoltativo)', onchange: () => setTx({ cqDir: dir.value.trim().toUpperCase() }) });
   const level = h('input', { type: 'range', min: '0', max: '100', title: 'Livello audio di trasmissione', oninput: () => { pct.textContent = level.value + '%'; setTx({ level: +level.value }); } });
+  const auto = h('button', { class: 'small', onclick: () => setTx({ auto: !S.tx.settings.auto }) }, 'Auto');
   const pct = h('span', { class: 'mono muted' });
   const state = h('div', { class: 'txstate' }), msgs = h('div', { class: 'txmsgs' });
   let pick = 1, lastDx = null;
@@ -46,7 +47,7 @@ export function txPanel(freeHz) {
         h('div', { class: 'txrow' }, h('label', null, 'CQ', dir), chk('rrr', 'RRR', 'Conferma con RRR invece che con RR73'), chk('skipTx1', 'Salta Tx1', 'Rispondi a un CQ direttamente con il rapporto'),
           chk('answer', 'Risposta automatica', 'Durante il CQ rispondi da solo alla prima stazione che chiama'), chk('ansB4', 'Anche già collegati', 'La risposta automatica vale anche per le stazioni già collegate su questa banda')))),
     h('div', { class: 'txrow txfreq' }, h('label', null, 'TX', freq), up, down, h('label', null, 'RX', rxf), free, chk('hold', 'Blocca TX', 'Non spostare la frequenza di trasmissione quando chiami una stazione (split)'),
-      h('label', { class: 'pwr' }, 'Pwr', level, pct)));
+      h('label', { class: 'pwr' }, 'Pwr', level, pct), auto));
 
   function draw() {
     const x = S.tx; if (!x) return;
@@ -56,9 +57,11 @@ export function txPanel(freeHz) {
     stop.disabled = !x.armed && !x.on; cq.disabled = x.armed && x.step === 6; clear.disabled = !x.dx; log.disabled = !x.dx;
     put(freq, x.freq); put(rxf, x.rxFreq); put(dir, s.cqDir); if (document.activeElement !== level) { level.value = x.level; pct.textContent = x.level + '%'; }
     for (const [k, i] of checks) i.checked = s[k];
+    auto.classList.toggle('active', !!s.auto); auto.classList.toggle('warn', !!s.auto && ['limit', 'swr', 'none'].includes(x.autoState));
+    auto.title = !s.auto ? 'A ogni trasmissione regola da solo il livello: potenza piena con l\'ALC al minimo' : { ok: 'Automatico: potenza piena, ALC al minimo', up: 'Automatico: sta alzando il livello', down: 'Automatico: sta abbassando il livello per togliere l\'ALC', limit: 'Automatico: la potenza non arriva a quella impostata. Controlla il volume di Windows dell\'uscita verso la radio e il livello audio nel menu della radio', swr: 'Automatico: ROS alto, il livello non viene alzato', none: 'Automatico fermo: la radio non fornisce potenza e ALC via CAT' }[x.autoState] || 'Automatico: regola alla prossima trasmissione';
     if (x.dx !== lastDx) { if (x.dx || lastDx) { call_.value = x.dx; grid.value = x.dxGrid; } if (x.dx !== lastDx) pick = 1; lastDx = x.dx; }
     if (x.dx) { put(rep, x.report); if (x.dxGrid) put(grid, x.dxGrid); }
-    tune.title = `Trasmette un tono fisso per ${s.tuneSecs} secondi: regola il livello finché l'ALC della radio resta a zero`;
+    tune.title = `Trasmette un tono fisso per ${s.tuneSecs} secondi${s.auto ? '' : ': regola il livello finché l\'ALC della radio resta a zero'}`;
     tune.classList.toggle('active', x.tuning);
     state.className = 'txstate' + (x.on ? ' on' : x.armed ? ' armed' : '');
     state.textContent = !x.ready ? 'Trasmissione non configurata' : x.tuning ? 'IN TRASMISSIONE · tono di accordo' : x.on ? 'IN TRASMISSIONE · ' + x.onAir

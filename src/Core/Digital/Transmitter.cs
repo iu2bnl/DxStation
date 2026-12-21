@@ -106,19 +106,13 @@ public sealed class SharedLinePtt : IPtt
 /// <summary>Nominativo in telegrafia, in coda a un messaggio.</summary>
 public static class CwId
 {
-    private static readonly Dictionary<char, string> Code = new()
-    {
-        ['A'] = ".-", ['B'] = "-...", ['C'] = "-.-.", ['D'] = "-..", ['E'] = ".", ['F'] = "..-.", ['G'] = "--.", ['H'] = "....", ['I'] = "..", ['J'] = ".---", ['K'] = "-.-", ['L'] = ".-..", ['M'] = "--",
-        ['N'] = "-.", ['O'] = "---", ['P'] = ".--.", ['Q'] = "--.-", ['R'] = ".-.", ['S'] = "...", ['T'] = "-", ['U'] = "..-", ['V'] = "...-", ['W'] = ".--", ['X'] = "-..-", ['Y'] = "-.--", ['Z'] = "--..",
-        ['0'] = "-----", ['1'] = ".----", ['2'] = "..---", ['3'] = "...--", ['4'] = "....-", ['5'] = ".....", ['6'] = "-....", ['7'] = "--...", ['8'] = "---..", ['9'] = "----.", ['/'] = "-..-.",
-    };
     /// <summary>Punti (1) e silenzi (0), un elemento per unità di tempo.</summary>
     public static List<bool> Units(string call)
     {
         var u = new List<bool>();
         foreach (var c in call.ToUpperInvariant())
         {
-            if (!Code.TryGetValue(c, out var m)) continue;
+            if (!CwCode.Table.TryGetValue(c, out var m)) continue;
             if (u.Count > 0) u.AddRange([false, false]);
             foreach (var e in m) { u.AddRange(Enumerable.Repeat(true, e == '-' ? 3 : 1)); u.Add(false); }
         }
@@ -176,6 +170,8 @@ public sealed class TxEngine : IDisposable
     public double WatchdogMinutes { get; set; } = 6;
     /// <summary>0 = intervalli pari (inizio al secondo 00 in FT8), 1 = dispari.</summary>
     public int Parity { get; set; }
+    /// <summary>Inizio e fine previsti dell'ultimo audio trasmesso.</summary>
+    public (double From, double To) Air => (_lastFrom, _lastTo);
     public bool Armed => _armed;
     public bool Transmitting => _keyed;
     public bool Tuning => _keyed && _tune;

@@ -35,7 +35,7 @@ const MAX_HZ = 3500, ROWS = 200;
 /** Spettro e waterfall disegnati come sulla radio, ma dall'audio del ricevitore: via CAT lo scope RF non esce. */
 export function scope() {
   const cv = h('canvas', { class: 'lcdscope' }), g = cv.getContext('2d'), off = document.createElement('canvas'), og = off.getContext('2d'), fcv = h('canvas', { class: 'lcdfilter' }), fg = fcv.getContext('2d');
-  let floor = 0, hist = new Uint32Array(256), n = 0, prev = null, spec = null, row = 0, raf = 0, closed = false; const st = { dial: 0, lsb: false, mark: 1500, width: 3000, shift: 0, live: false, base: 0 };
+  let floor = 0, hist = new Uint32Array(256), n = 0, prev = null, spec = null, row = 0, raf = 0, closed = false; const st = { dial: 0, lsb: false, mark: 1500, width: 3000, shift: 0, live: false, base: 0, band: null, tone: 0, hold: false };
   function clear() { og.fillStyle = '#000'; og.fillRect(0, 0, off.width, ROWS); if (spec) { spec.fill(0); prev.fill(0); } row = 0; floor = 0; }
   function format(bins, maxHz) { const k = Math.round(bins * MAX_HZ / maxHz); if (k === n) return; n = k; prev = new Float32Array(n); spec = new Float32Array(n); off.width = n; off.height = ROWS; clear(); }
   function push(b) {
@@ -61,6 +61,8 @@ export function scope() {
     g.fillStyle = '#d8d8d8'; g.fillRect(0, top, w, 1); g.fillRect(0, bot, w, 1); g.font = '11px Arial'; g.textBaseline = 'middle';
     const f0 = Math.round(st.dial * 1e6), p3 = x => String(x % 1000).padStart(3, '0'), lab = f0 ? `${Math.floor(f0 / 1e6)}.${p3(Math.floor(f0 / 1000))}.${p3(f0)}` : '';
     for (let f = 0; f <= 2; f++) { const mid = f || st.base; g.textAlign = mid ? 'center' : st.lsb ? 'right' : 'left'; g.fillText(f ? (st.lsb ? '−' : '+') + f + 'k' : lab, X(st.base + f * 1000) + (mid ? 0 : st.lsb ? -2 : 2), bot + 10); }
+    if (st.band) { const [a, b] = st.band.map(X); g.fillStyle = 'rgba(52,170,100,.75)'; g.fillRect(Math.min(a, b), bot - 5, Math.abs(b - a), 5); }
+    if (st.tone) { const x = X(st.tone); g.strokeStyle = 'rgba(52,211,153,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 18); g.lineTo(x, bot); g.stroke(); g.beginPath(); g.arc(x, 10, 7, 0, 7); g.fillStyle = st.hold ? '#34d399' : '#04140d'; g.fill(); g.strokeStyle = '#34d399'; g.lineWidth = 1.5; g.stroke(); g.fillStyle = st.hold ? '#04140d' : '#34d399'; g.font = 'bold 10px Arial'; g.textAlign = 'center'; g.fillText('1', x, 10.5); }
     if (st.mark != null) { const x = X(st.mark); g.fillStyle = '#ff2a2a'; g.fillRect(x - .5, 0, 1.5, top); g.beginPath(); g.moveTo(x - 6, 2); g.lineTo(x + 6, 2); g.lineTo(x, 12); g.fill(); }
     // forma del filtro
     const [a, b] = fitTo(fcv, fg); if (!a) return; fg.clearRect(0, 0, a, b); const half = Math.max(.1, Math.min(1, st.width / 4000)) * a * .42, c = a / 2 + st.shift / 1200 * a * .2, gr = fg.createLinearGradient(0, 6, 0, b);
@@ -71,6 +73,8 @@ export function scope() {
   const ro = new ResizeObserver(later); ro.observe(cv); ro.observe(fcv);
   return {
     el: cv, filter: fcv, format, push,
+    /** Nota audio sotto un punto dello schermo. */
+    hz(x) { const r = cv.getBoundingClientRect(), p = (x - r.left) / r.width; return (st.lsb ? 1 - p : p) * MAX_HZ; },
     set(x) { if ((x.live === false && st.live) || (x.lsb !== undefined && x.lsb !== st.lsb)) clear(); Object.assign(st, x); later(); },
     close() { closed = true; cancelAnimationFrame(raf); ro.disconnect(); },
   };
@@ -78,10 +82,10 @@ export function scope() {
 
 const LANES = 4, OLD = 30 * 60;
 /** Nominativi SSB e CW del cluster: una striscia larga intorno alla frequenza, e sopra il waterfall quelli che cadono nei suoi 3,5 kHz. */
-export function spotLabels({ span, onSpan, onPick }) {
+export function spotLabels({ span, onSpan, onPick, modes = ['SSB', 'CW'] }) {
   const marks = h('div', { class: 'smarks' }), over = h('div', { class: 'sover' }), note = h('span', { class: 'snote' }); let last = null, key = '';
   const sel = select([10, 25, 50, 100].map(x => [String(x), '± ' + x + ' kHz']), String(span), { title: 'Quanto cluster mostrare intorno alla frequenza', onchange: () => { span = +sel.value; onSpan(span); key = ''; if (last) draw(last); } });
-  const strip = h('div', { class: 'sstrip' }, h('div', { class: 'shead' }, h('span', null, 'Cluster SSB e CW'), note, sel), marks);
+  const strip = h('div', { class: 'sstrip' }, h('div', { class: 'shead' }, h('span', null, modes.length > 1 ? 'Cluster SSB e CW' : 'Cluster CW'), note, sel), marks);
   const chip = (s, x, y) => {
     const m = Math.max(0, Math.round((Date.now() / 1000 - s.ts) / 60));
     return h('button', { class: `schip ${s.mode === 'CW' ? 'cw' : 'ssb'}${s.newDxcc ? ' new' : s.newBand ? ' band' : s.worked ? ' old' : ''}`, style: `left:${x.toFixed(2)}%;top:${y}px`, title: `${s.call} · ${s.freq.toFixed(1)} kHz · ${s.mode} · ${s.country} · ${m} min · de ${s.spotter}${s.comment ? ' · ' + s.comment : ''}`, onclick: () => onPick(s) }, s.call);
@@ -96,7 +100,7 @@ export function spotLabels({ span, onSpan, onPick }) {
     return [out, lost];
   }
   function draw(o) {
-    last = o; const f = o.f * 1000, now = Date.now() / 1000, all = f ? o.spots.filter(s => (s.mode === 'SSB' || s.mode === 'CW') && now - s.ts < OLD) : [], near = all.filter(s => Math.abs(s.freq - f) <= span);
+    last = o; const f = o.f * 1000, now = Date.now() / 1000, all = f ? o.spots.filter(s => modes.includes(s.mode) && now - s.ts < OLD) : [], near = all.filter(s => Math.abs(s.freq - f) <= span);
     const audio = s => o.base + (o.lsb ? -1 : 1) * (s.freq - f) * 1000, inside = all.filter(s => audio(s) >= -60 && audio(s) <= MAX_HZ), w = strip.clientWidth;
     const k = [f.toFixed(2), span, w, o.lsb, o.base, o.on, Math.floor(now / 60), near.map(s => s.id).join()].join('|'); if (k === key || !w) return; key = k; // niente ridisegno se non cambia nulla: il clic non deve perdersi
     const [chips, lost] = lay(near, s => (s.freq - f + span) / (2 * span) * 100, w, LANES, 0), ticks = []; const step = span <= 10 ? 5 : span <= 25 ? 10 : span <= 50 ? 20 : 50;

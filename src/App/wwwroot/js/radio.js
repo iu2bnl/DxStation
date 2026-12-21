@@ -26,7 +26,7 @@ const dots = mhz => { const s = String(Math.round(mhz * 1e6)).padStart(7, '0'); 
 const sUnits = s => s >= 0 ? `S9${s > 0 ? '+' + Math.round(s) : ''}` : `S${Math.max(0, Math.round(9 + s / 6))}`;
 
 /** Comando della radio dal PC: ogni valore mostrato è quello riletto dalla radio. */
-export default function (view) {
+export default function (view, _params, addon) {
   view.classList.add('radiopage');
   let st = null, disposed = false, busy = 0, rig = S.rig || {};
   const updates = [], v = id => st && st.values ? st.values[id] : undefined;
@@ -146,7 +146,7 @@ export default function (view) {
   const listen = async on => { rxBtn.disabled = goBtn.disabled = true; try { wfFormat(await call('rx.listen', { on })); } catch (e) { toast(e.message, 'error', 7000); } rxBtn.disabled = goBtn.disabled = false; };
   const rxBtn = h('button', { class: 'small', onclick: () => listen(!(lst && lst.running)) }), goBtn = h('button', { class: 'small', onclick: () => listen(true) }, 'Avvia la ricezione'), wfNote = h('div', { class: 'schint' }, rxText, goBtn);
   // stazioni SSB e CW dal cluster: clic per andarci e preparare il QSO
-  const lab = spotLabels({ span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); } });
+  const lab = spotLabels({ modes: addon ? ['CW'] : ['SSB', 'CW'], span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); } });
   const lcd = h('div', { class: 'lcd' }, h('div', { class: 'ltop' }, hand.el, h('div', { class: 'lbadge' }, txt('tag grn', 'RX'), rxMode), rxF, h('div', { class: 'ltx' }, h('div', { class: 'lbadge' }, txt('tag red', 'TX'), txMode), txF, power)),
     cells, h('div', { class: 'lline' }, tuneL, scopeL), lab.strip, h('div', { class: 'scwrap' }, sc.el, txt('sclab', 'Audio del ricevitore'), lab.over, wfNote));
   const wfFormat = r => {
@@ -248,7 +248,9 @@ export default function (view) {
   const placed = new Set(); if (Array.isArray(opt.order) && opt.order.length === 2) opt.order.forEach((ids, i) => ids.forEach(id => { if (panels[id] && !placed.has(id)) { cols[i].append(panels[id]); placed.add(id); } }));
   // sotto la frequenza il VFO, sotto il ricevitore la riduzione del rumore; poi i pannelli che partono chiusi
   [['vfo', 'mem', 'filter', 'scope'], ['rx', 'noise', 'clar', 'tx', 'cw']].forEach((ids, i) => ids.forEach(id => { if (!placed.has(id)) cols[i].append(panels[id]); }));
-  const body = h('div', { class: 'rgrid' }, h('div', { class: 'rleft' }, disp, h('div', { class: 'ropts' }, cols)), qsoP);
+  // la pagina CW aggiunge qui la lettura e la trasmissione da tastiera
+  const more = addon ? addon({ scope: sc, qso, inCw: () => rig.connected ? ['CW', 'CWR'].includes(rig.mode) : null, toCw: () => run('rig.mode', { mode: 'CW' }).then(refresh) }) : null; if (more) view.classList.add('cwpage');
+  const body = h('div', { class: 'rgrid' }, h('div', { class: 'rleft' }, disp, more && more.el, h('div', { class: 'ropts' }, cols)), qsoP);
   const none = h('div', { class: 'empty hidden' }, h('b', null, 'La radio non è configurata'), h('p', null, 'Collega la FT-710 con il cavo USB e attivala nelle impostazioni: il programma la trova da solo.'), h('button', { class: 'primary', onclick: () => nav('settings') }, 'Apri le impostazioni'));
   view.append(h('div', { class: 'remote' }, head, warn, none, body));
 
@@ -271,7 +273,7 @@ export default function (view) {
     // in CW la frequenza indicata corrisponde alla nota, non a 0 Hz
     const base = ['CW', 'CWR'].includes(rig.mode) ? v('pitch') || 700 : 0; lab.draw({ f: rig.connected ? want || rig.freq : 0, lsb, base, spots: store.spots, on: store.cluster.connected || store.web });
     sc.set({ base, dial: rig.freq || 0, lsb, mark: ['PKTUSB', 'PKTLSB'].includes(rig.mode) && S.tx ? S.tx.freq : null, shift: v('shift') || 0, width: (ssb ? W_SSB : W_CW)[w || 0] || 3000 });
-    for (const f of updates) f();
+    for (const f of updates) f(); if (more) more.draw();
   }
 
   let loading = false;
@@ -280,5 +282,5 @@ export default function (view) {
   const rxPoll = () => call('rx.listen').then(r => { if (!disposed) wfFormat(r); }).catch(() => {}), rxTimer = setInterval(rxPoll, 3000);
   const offs = [on('rig', r => { rig = r; draw(); }), on('listen.line', line), on('listen', wfFormat), on('spot', () => draw()), on('tx', () => draw()), on('rig.mox', m => { if (st) st.mox = m.on; if (!m.on && moxDown) { moxDown = false; clearInterval(moxTimer); ptt.classList.remove('active'); } draw(); })];
   draw(); drawVideo(); refresh(); rxPoll(); if (opt.video) startVideo(opt.video, true);
-  return () => { pttOff(); stopElastic(); disposed = true; clearInterval(timer); clearInterval(rxTimer); removeEventListener('blur', pttOff); offs.forEach(f => f()); qso(); hand.close(); sc.close(); dropStream(); };
+  return () => { pttOff(); stopElastic(); disposed = true; clearInterval(timer); clearInterval(rxTimer); removeEventListener('blur', pttOff); offs.forEach(f => f()); if (more) more.close(); qso(); hand.close(); sc.close(); dropStream(); };
 }

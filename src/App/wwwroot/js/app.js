@@ -4,6 +4,7 @@ import log from './log.js';
 import entry from './entry.js';
 import rx from './rx.js';
 import radio from './radio.js';
+import cw from './cw.js';
 import map from './map.js';
 import cluster, { onair } from './cluster.js';
 import { active, planned, dxmap } from './dxped.js';
@@ -24,6 +25,7 @@ const VIEWS = [
   ['entry', 'Nuovo QSO', entry, '\uE710', 'STAZIONE', 'inserimento manuale per fonia, CW e altri modi'],
   ['rx', 'FT8-FT4-FT2', rx, '\uE720', 'STAZIONE', 'ricezione e trasmissione in FT8, FT4 e FT2 direttamente dalla scheda audio'],
   ['radio', 'Radio', radio, '\uE704', 'STAZIONE', 'comandi della radio dal PC'],
+  ['cw', 'CW', cw, '\uE765', 'STAZIONE', 'lettura del CW e trasmissione da tastiera, con i comandi della radio'],
   ['map', 'Mappa', map, '\uE909', 'STAZIONE', 'stazioni ricevute, QSO del log e dove ti sentono'],
   ['cluster', 'DX Cluster', cluster, '\uE701', 'DX E CONTEST', 'tutti gli spot in tempo reale dai nodi scelti'],
   ['onair', 'On Air', onair, '\uE7F6', 'DX E CONTEST', 'DXpedition ascoltate adesso dai cluster'],

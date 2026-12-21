@@ -53,7 +53,7 @@ public sealed partial class Backend
     private void BeforeTx()
     {
         if (!_rig.Connected) return;
-        _rig.NoteTx(true);
+        _rig.NoteTx(true); if (CfgBool("tx.auto")) { double t = TxEngine.Now(); _ = Task.Run(() => AutoLevels(t)); }
         if (!ModeOk) { double dial = RxDial(); _rig.SetMode(WantedMode).GetAwaiter().GetResult(); _rig.SetFreq(dial).GetAwaiter().GetResult(); } // cambiando modo la frequenza può spostarsi
         // uno split acceso a mano (dalla pagina Radio o sulla radio) farebbe trasmettere sull'altro VFO
         if (_rig.Yaesu != null && _rig.Split && !_splitOn && !(SplitActive && Cfg("rig.split") == "rig")) _rig.SetSplit(null).GetAwaiter().GetResult();
@@ -86,7 +86,7 @@ public sealed partial class Backend
     {
         // se i dati del collegamento non sono cambiati la porta resta aperta; modo e split valgono subito
         var key = string.Join("|", new[] { "enabled", "type", "host", "port", "omniRig", "serial", "baud", "dataBits", "stopBits", "handshake", "dtr", "rts", "poll" }.Select(k => Cfg("rig." + k)));
-        if (!force && key == _rigKey) { if (_rig.Connected) _ = Task.Run(PrepareRig); return; }
+        if (!force && key == _rigKey) { if (_rig.Connected && _rx.Running) _ = Task.Run(PrepareRig); return; }
         _rigKey = key; _splitOn = false; _wasConnected = false;
         double poll = Math.Max(0.3, Geo.ParseDouble(Cfg("rig.poll")));
         if (!CfgBool("rig.enabled")) _rig.Stop();
@@ -149,8 +149,8 @@ public sealed partial class Backend
             case "rig.ports": return ComPorts();
             case "rig.kp": return await _online.KpNow();
             case "rig.panel" or "rig.set" or "rig.mode" or "rig.band" or "rig.vfo" or "rig.vfoFreq" or "rig.tuner" or "rig.mox" or "rig.memories" or "rig.recall": return await HandlePanel(cmd, a);
-            case "rig.setFreq": if (_mox) throw new Exception("Ferma prima la trasmissione"); _tx.StopNow(); await _rig.SetFreq(Geo.ParseDouble(S(a, "mhz"))); return true;
-            case "rig.power": MoxOff(); _tx.StopNow(); await _rig.Power(S(a, "on") == "true"); return true;
+            case "rig.setFreq": if (_mox || _cwKey.Active) throw new Exception("Ferma prima la trasmissione"); _tx.StopNow(); await _rig.SetFreq(Geo.ParseDouble(S(a, "mhz"))); return true;
+            case "rig.power": MoxOff(); await Task.Run(() => _cwKey.Stop()); _tx.StopNow(); await _rig.Power(S(a, "on") == "true"); return true;
             case "rig.test":
             {
                 if (!CfgBool("rig.enabled")) throw new Exception("Attiva prima il controllo della radio");
@@ -162,7 +162,7 @@ public sealed partial class Backend
             case "rig.find":
             {
                 // si interroga ogni porta COM con la sola richiesta di identificazione; quella già in uso si libera prima
-                _tx.StopNow(); _rig.Stop(); await Task.Delay(300);
+                _tx.StopNow(); await Task.Run(() => _cwKey.Stop()); _rig.Stop(); await Task.Delay(300);
                 try
                 {
                     var o = SerialCfg(); var ports = ComPorts(); var notes = new List<string>();
@@ -185,13 +185,46 @@ public sealed partial class Backend
 
     private void ApplyLevels()
     {
-        int Of(string map, int def) => (_settings["tx"]?[map] as JsonObject)?[LevelKey] is JsonValue v && int.TryParse(v.ToString(), out var i) ? i : def;
-        int lv = CfgInt("tx.level", 30), tx = CfgBool("tx.memTx") ? Of("levels", lv) : lv;
-        _tx.Gain = Math.Clamp(tx, 0, 100) / 100f;
-        _tx.TuneGain = CfgBool("tx.memTune") ? Math.Clamp(Of("tuneLevels", tx), 0, 100) / 100f : null;
+        double Of(string map, double def) => (_settings["tx"]?[map] as JsonObject)?[LevelKey] is JsonValue v && double.TryParse(v.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var i) ? i : def;
+        double lv = CfgInt("tx.level", 30), tx = CfgBool("tx.memTx") || CfgBool("tx.auto") ? Of("levels", lv) : lv;
+        _tx.Gain = (float)(Math.Clamp(tx, 0, 100) / 100);
+        _tx.TuneGain = CfgBool("tx.memTune") ? (float)(Math.Clamp(Of("tuneLevels", tx), 0, 100) / 100) : null;
     }
 
     private int CurrentLevel => (int)Math.Round((_tx.Tuning ? _tx.TuneGain ?? _tx.Gain : _tx.Gain) * 100);
+
+    // ================= livello automatico =================
+    private readonly Dictionary<string, AutoLevel> _auto = new(); private int _autoRun; private volatile string _autoState = "";
+
+    /// <summary>Durante ogni trasmissione FT8, FT4 e FT2 legge potenza e ALC e corregge il livello, fino a potenza piena con ALC fermo.</summary>
+    private async Task AutoLevels(double t0)
+    {
+        int run = Interlocked.Increment(ref _autoRun); string key = LevelKey; AutoLevel al; lock (_auto) { if (!_auto.TryGetValue(key, out al!)) _auto[key] = al = new(); }
+        bool Mine() => run == Volatile.Read(ref _autoRun); bool seen = false, moved = false; RigMeters? last = null; double quiet = 0;
+        try
+        {
+            while (Mine() && _tx.Air.From <= t0) { if (TxEngine.Now() > t0 + 8) return; await Task.Delay(30); }
+            al.Begin(); quiet = _tx.Air.From + 0.6; // il primo mezzo secondo i misuratori stanno ancora salendo
+            while (Mine() && _tx.Transmitting && CfgBool("tx.auto"))
+            {
+                await Task.Delay(30); var m = _rig.Meters; double now = TxEngine.Now(); if (ReferenceEquals(m, last)) continue; last = m;
+                if (now < quiet || now > _tx.Air.To - 0.3 || m.Alc is not { } alc) continue;
+                bool tune = _tx.Tuning && _tx.TuneGain != null; double g = tune ? _tx.TuneGain!.Value : _tx.Gain, x = al.Step(g, alc, m.Watt, m.PowerSet, m.Swr); seen = true; bool ch = Math.Abs(x - g) > 1e-4;
+                if (ch) { if (tune) _tx.TuneGain = (float)x; else _tx.Gain = (float)x; KeepLevel(key, x, tune); moved = true; quiet = now + 0.5; }
+                if (ch || _autoState != al.State) { _autoState = al.State; Emit("tx", TxStatus()); }
+            }
+            if (!Mine()) return;
+            if (!seen && TxEngine.Now() - t0 > 3) { _autoState = "none"; Emit("tx", TxStatus()); }
+            if (moved) { _db.SetSetting("settings", _settings.ToJsonString()); Log($"Livello automatico {key}: {CurrentLevel}% ({al.State})"); }
+        }
+        catch (Exception ex) { Log("Livello automatico: " + ex.Message); }
+    }
+
+    private void KeepLevel(string key, double gain, bool tune)
+    {
+        var tx = _settings["tx"]!.AsObject(); var map = tune ? "tuneLevels" : "levels"; if (tx[map] is not JsonObject) tx[map] = new JsonObject();
+        tx[map]![key] = Math.Round(gain * 100, 1); if (!tune) tx["level"] = (int)Math.Round(gain * 100);
+    }
 
     private void StoreLevel(int v)
     {

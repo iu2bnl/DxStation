@@ -120,7 +120,7 @@ public sealed partial class YaesuCat : IDisposable
                 if (_port != null && ex is TimeoutException && ++_misses < 3) ok = true;
                 else Drop(ex is TimeoutException ? "La radio non risponde più" : ex.Message);
             }
-            if (WaitHandle.WaitAny([_stop, _wake], ok ? (_tx || Watched ? Math.Min(_poll, Watched ? 250 : 500) : _poll) : 3000) == 0) break;
+            if (WaitHandle.WaitAny([_stop, _wake], ok ? (_tx || Watched ? Math.Min(_poll, 250) : _poll) : 3000) == 0) break;
         } while (true);
         lock (_io) { _port?.Dispose(); _port = null; }
     }
@@ -273,6 +273,9 @@ public sealed partial class YaesuCat : IDisposable
     /// <summary>Linea RTS o DTR della stessa porta del CAT.</summary>
     public void Line(bool dtr, bool on) { lock (_io) { (_port ?? throw new Exception("La radio non è collegata")).Line(dtr, on); _tx = on; } }
 
+    /// <summary>Tasto CW sulla porta del CAT: non aspetta le risposte della radio, o i segni verrebbero storti.</summary>
+    public void KeyLine(bool dtr, bool on) => (_port ?? throw new Exception("La radio non è collegata")).Line(dtr, on);
+
     /// <summary>Dice che si sta trasmettendo anche se il PTT passa da un'altra porta: serve a leggere i misuratori giusti.</summary>
     public void NoteTx(bool on) => _tx = on;
 
@@ -424,6 +427,7 @@ public sealed partial class RigClient : IDisposable
     }
 
     public void NoteTx(bool on) { _tx = on; _y?.NoteTx(on); }
+    public void KeyLine(bool dtr, bool on) => (_y ?? throw new Exception("La radio non è collegata")).KeyLine(dtr, on);
     public void Line(bool dtr, bool on) => (_y ?? throw new Exception("La radio non è collegata")).Line(dtr, on);
 
     public async Task Power(bool on)

@@ -61,8 +61,9 @@ public sealed partial class Backend : IDisposable
     { "callsign":"", "grid":"", "operator":"", "power":"100", "antenna":"", "rigName":"", "myName":"", "myStreet":"", "myPostal":"", "myCity":"", "myCnty":"", "myState":"", "solar":true, "profile":"", "profiles":[],
       "lang":"it", "theme":"dark", "setupDone":false,
       "rx": {"device":"","channel":"left","mode":"FT8","dial":14.074,"autoStart":false,"fmin":200,"fmax":3500,"restoreDial":false,"saveWav":"none","wavDir":"","allTxt":"none"},
-      "tx": {"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
+      "tx": {"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
              "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true},
+      "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"grey":true,"macros":[]},
       "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true},
       "log": {"how":"auto","rtty":false,"reports":false,"distance":false,"clearDx":false,"myCall":false,"myGrid":false,"sinceOn":false,"since":""},
       "psk": {"send":false},
@@ -114,7 +115,7 @@ public sealed partial class Backend : IDisposable
         _tx.Changed += () => { EmitOwn(); Emit("tx", TxStatus()); SendStatus(); LogTx(); };
         _tx.Notice += (kind, text) => { Log("Trasmissione: " + text); Emit("toast", new { kind, text }); };
         _tx.Seq.Completed += q => Task.Run(() => LogOwnQso(q));
-        ApplyTx();
+        ApplyTx(); StartCw();
         StartListeners();
         if (CfgBool("rx.autoStart"))
             try { StartRx(); } catch (Exception ex) { _rxError = ex.Message; Log("Avvio del ricevitore non riuscito: " + ex.Message); }
@@ -274,13 +275,14 @@ public sealed partial class Backend : IDisposable
         lock (_rxGate)
         {
             _listenError = "";
-            if (on) { if (_rx.Running) StopRx(); _listen.Start(AudioSource(Cfg("rx.device"), Cfg("rx.channel"))!, FtxMode.Ft8); } else _listen.Stop();
+            if (on) { if (_rx.Running) StopRx(); lock (_cwDec) _cwDec.Reset(); _listen.Start(AudioSource(Cfg("rx.device"), Cfg("rx.channel"))!, FtxMode.Ft8); } else _listen.Stop();
         }
         Log(on ? "Ascolto radio avviato" : "Ascolto radio fermato"); EmitOwn(); Emit("listen", ListenStatus());
     }
 
     private void StartRx()
     {
+        _cwKey.Stop(); // la radio sta per cambiare modo
         lock (_rxGate)
         {
         if (_listen.Running) { _listen.Stop(); Emit("listen", ListenStatus()); }
@@ -314,6 +316,7 @@ public sealed partial class Backend : IDisposable
     private string? TxForbidden()
     {
         if (_mox) return "Stai già trasmettendo dalla pagina Radio";
+        if (_cwKey.Active) return "Stai già trasmettendo dalla pagina CW";
         if (!TxReady) return "Configura prima la trasmissione: uscita audio e comando della radio";
         if (Cfg("callsign").Trim().Length == 0) return "Imposta prima il tuo nominativo nelle Impostazioni";
         double width = Cfg("rx.mode") == "FT8" ? 50e-6 : Cfg("rx.mode") == "FT4" ? 90e-6 : 180e-6;
@@ -332,7 +335,7 @@ public sealed partial class Backend : IDisposable
             ready = TxReady, armed = _tx.Armed, on = _tx.Transmitting, tuning = _tx.Tuning, onAir = _tx.OnAir, step = (int)s.Step, dx = s.DxCall, dxGrid = s.DxGrid, report = s.Report, rcvd = s.Rcvd, qsoStart = s.Start, rxFreq = CfgInt("tx.rxFreq", 1500), parity = _tx.Parity, freq = (int)_tx.Freq, level = CurrentLevel,
             messages = s.MyCall.Length == 0 ? [] : new[] { TxStep.Call, TxStep.Report, TxStep.RReport, TxStep.Rr73, TxStep.Final, TxStep.Cq }.Select(x => new { step = (int)x, text = s.MessageFor(x) }).Where(x => x.text.Length > 0).ToList(),
             lines = _tx.Lines.Where(l => (!l.Tx || CfgBool("ui.txToQso")) && !(l.Partial && CfgBool("ui.hidePartial"))).Select(l => new { partial = l.Partial, time = l.Time.ToString("HHmmss"), tx = l.Tx, text = l.Message, snr = l.Snr, df = (int)l.Freq }).ToList(),
-            settings = _settings["tx"],
+            settings = _settings["tx"], autoState = !_rig.Connected ? "none" : _autoState,
         };
     }
 
@@ -789,7 +792,7 @@ public sealed partial class Backend : IDisposable
 
             case "settings.save":
             {
-                _tx.StopNow(); await EndSplit();
+                _tx.StopNow(); await Task.Run(() => _cwKey.Stop()); await EndSplit();
                 if ((a as JsonObject)?["settings"] is JsonObject incoming)
                 {
                     var s = JsonNode.Parse(DefaultSettings)!.AsObject();
@@ -994,7 +997,7 @@ public sealed partial class Backend : IDisposable
             case "rx.set":
             {
                 // modo, frequenza, ingresso e canale: si salvano subito e valgono senza riavviare tutto
-                _tx.StopNow();
+                _tx.StopNow(); await Task.Run(() => _cwKey.Stop());
                 var rx = _settings["rx"]!.AsObject(); bool restart = false;
                 foreach (var k in new[] { "mode", "dial", "device", "channel" })
                     if ((a as JsonObject)?[k] is JsonValue v) { if (k is "device" or "channel") restart |= rx[k]?.ToString() != v.ToString(); rx[k] = v.DeepClone(); }
@@ -1019,7 +1022,7 @@ public sealed partial class Backend : IDisposable
                 if (!CfgBool("tx.qsyTx") && _tx.Transmitting && (a as JsonObject)?["freq"] != null) throw new Exception("Frequenza bloccata durante la trasmissione: si cambia in Impostazioni → Generale");
                 foreach (var k in tx.Select(p => p.Key).ToList())
                     if (k != "level" && (a as JsonObject)?[k] is JsonValue v) tx[k] = v.DeepClone();
-                if ((a as JsonObject)?["level"] is JsonValue lv && int.TryParse(lv.ToString(), out var lvn)) StoreLevel(Math.Clamp(lvn, 0, 100));
+                if ((a as JsonObject)?["level"] is JsonValue lv && int.TryParse(lv.ToString(), out var lvn)) { if ((a as JsonObject)!["auto"] == null) tx["auto"] = false; StoreLevel(Math.Clamp(lvn, 0, 100)); } // regolato a mano: l'automatico si spegne
                 tx["freq"] = Math.Clamp(CfgInt("tx.freq", 1500), 200, 3000); tx["rxFreq"] = Math.Clamp(CfgInt("tx.rxFreq", 1500), 200, 3500);
                 _db.SetSetting("settings", _settings.ToJsonString());
                 ApplyTx(); if ((a as JsonObject)?["parity"] != null) _tx.Parity = CfgInt("tx.parity", 0);
@@ -1052,6 +1055,7 @@ public sealed partial class Backend : IDisposable
 
             case "spot.send": return await SendSpot(a);
             case "psk.status": return PskStatus();
+            case { } when cmd.StartsWith("cw."): return await HandleCw(cmd, a);
             case { } when cmd.StartsWith("rig."): return await HandleRig(cmd, a);
             case { } when cmd.StartsWith("pending."): return HandlePending(cmd, a);
 
@@ -1135,11 +1139,11 @@ public sealed partial class Backend : IDisposable
     public static string EventJson(string name, object? data) => JsonSerializer.Serialize(new { @event = name, data }, Json);
 
     /// <summary>Arresto d'emergenza della trasmissione, per quando il programma sta per chiudersi.</summary>
-    public void PanicStop() { try { MoxOff(); } catch { } try { _tx.StopNow(); } catch { } }
+    public void PanicStop() { try { _cwKey.Stop(); } catch { } try { MoxOff(); } catch { } try { _tx.StopNow(); } catch { } }
 
     public void Dispose()
     {
-        ClosingStep = "trasmettitore"; _tx.Dispose(); ClosingStep = "radio"; try { EndSplit().Wait(2000); SaveDial(); } catch { }
+        ClosingStep = "trasmettitore"; _cwKey.Stop(); _tx.Dispose(); ClosingStep = "radio"; try { EndSplit().Wait(2000); SaveDial(); } catch { }
         ClosingStep = "ricevitore"; _rx.Dispose(); _listen.Dispose(); ClosingStep = "uscite"; _psk?.Dispose(); _outUdp?.Dispose(); _timer5s.Dispose(); _timerQueue.Dispose();
         ClosingStep = "cluster"; _dxTimer?.Dispose(); _refresh?.Cancel(); _cluster.Dispose(); ClosingStep = "CAT"; _rig.Dispose(); ClosingStep = "log"; _db.Dispose(); ClosingStep = "fine";
     }

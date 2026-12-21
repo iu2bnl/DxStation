@@ -193,5 +193,8 @@ export default function (view, params = {}) {
   const close = () => { checkSeq++; clearInterval(clock); clearTimeout(tm); clearTimeout(cardTm); offRig(); };
   /** Stazione scelta dal waterfall della pagina Radio. */
   close.pick = c => { if (f.call.value.trim().toUpperCase() !== c) { for (const k of ['name', 'qth', 'grid', 'comment']) f[k].value = ''; f.call.value = c; check(); } };
+  /** Per la pagina CW: scrive il rapporto letto e fornisce i dati ai testi pronti. */
+  close.put = (k, x) => { f[k].value = x; };
+  close.get = () => ({ call: f.call.value.trim().toUpperCase(), rst: f.rstS.value.trim(), name: f.name.value.trim() });
   return close;
 }

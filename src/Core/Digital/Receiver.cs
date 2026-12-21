@@ -152,6 +152,8 @@ public sealed class Receiver : IDisposable
     /// <summary>L'audio arriva davvero (falso se la scheda tace da più di 2 secondi).</summary>
     public bool HasAudio => Running && (DateTime.UtcNow - _lastData).TotalSeconds < 2;
 
+    /// <summary>Tutto l'audio ricevuto, a 12 kHz.</summary>
+    public event Action<float[]>? Audio;
     /// <summary>Una riga di waterfall: un byte per punto (0 = rumore di fondo).</summary>
     public event Action<byte[]>? Line;
     /// <summary>Messaggio decodificato, con l'ora UTC di inizio dell'intervallo.</summary>
@@ -209,6 +211,7 @@ public sealed class Receiver : IDisposable
             while (_wfNext <= _count) { (lines ??= []).Add(Spectrum(_wfNext)); _wfNext += WfHop; }
         }
         if (lines != null) foreach (var l in lines) Line?.Invoke(l);
+        Audio?.Invoke(x);
     }
 
     private static readonly float[] Hann = Enumerable.Range(0, WfWin).Select(i => (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / WfWin))).ToArray();

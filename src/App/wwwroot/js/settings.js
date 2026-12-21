@@ -18,7 +18,7 @@ function buildForm() {
     const settings = JSON.parse(JSON.stringify(S.settings)), sc = {};
     for (const [path, el, kind] of inputs) set(settings, path, kind === 'bool' ? el.checked : kind === 'num' ? Number(el.value) || 0 : el.value.trim());
     // questi valori si cambiano nella pagina FT8-FT4-FT2: qui non vanno riportati a quelli letti all'avvio
-    delete settings.tx; for (const k of ['mode', 'dial', 'device', 'channel']) if (settings.rx) delete settings.rx[k];
+    delete settings.tx; delete settings.cw; for (const k of ['mode', 'dial', 'device', 'channel']) if (settings.rx) delete settings.rx[k];
     for (const [path, el, kind] of inputs) if (path.startsWith('tx.')) set(settings, path, kind === 'bool' ? el.checked : kind === 'num' ? Number(el.value) || 0 : el.value);
     settings.callsign = (settings.callsign || '').toUpperCase();
     for (const [name, el] of secrets) if (el.value) sc[name] = el.value;

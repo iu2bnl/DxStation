@@ -15,6 +15,7 @@ return args.FirstOrDefault() switch
     "test" => await Tests.Run(args.ElementAtOrDefault(1) ?? "."),
     "serve" => await DevServer.Run(args),
     "ftx" => FtxTools.Run(args),
+    "cw" => args.Length > 1 ? CwTests.Only(args[1]) : CwTests.Bench(),
     _ => Usage(),
 };
 
@@ -82,6 +83,7 @@ static class DevServer
             _ = Task.Run(async () => { while (true) { await Task.Delay((int)(mode.Slot * 3000)); if (!robot.Tx.Armed) try { robot.Tx.Parity = 0; robot.Tx.CallCq(); } catch (Exception ex) { Console.WriteLine(ex.Message); } } });
             robot.Rx.Decoded += (d, t, _) => { Console.WriteLine($"robot riceve: {d.Message}"); if (d.Message.StartsWith("CQ ") && robot.Tx.Seq.Step is DxStation.Core.Digital.TxStep.Cq or DxStation.Core.Digital.TxStep.None) { var p = DxStation.Core.Digital.Sequencer.Parse(d.Message); if (p.Count > 0) robot.Tx.Call(d.Message, p[0].From, d.Snr, (t - DateTime.UnixEpoch).TotalSeconds); } };
         }
+        if (args.Contains("--fake-cw")) { backend.AudioSource = (_, _) => new CwTests.Loop([.. CwTests.Two(), .. new float[24000]]); backend.CwPort = p => new CwTests.Wire { Port = p }; }
         var clients = new List<HttpListenerResponse>();
         backend.Event += (name, data) =>
         {
@@ -604,9 +606,11 @@ static class Tests
 
         Console.WriteLine();
         // seconda ondata: all'avvio toglierebbero tempo alle prove di trasmissione, che misurano decimi di secondo
-        var radio = new[] { Task.Run(StationTests.Panel), Task.Run(() => StationTests.Mox(resDir)) };
+        var radio = new[] { Task.Run(StationTests.Panel), Task.Run(() => StationTests.Mox(resDir)), Task.Run(() => CwTests.Station(resDir)), Task.Run(() => LevelTests.Run(resDir)) };
         await DxStation.Tools.DxTests.Run(resDir);
         foreach (var l in live.Concat(radio)) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
+        // dopo le prove che misurano i tempi: la decodifica CW occupa il processore, il manipolatore misura i millisecondi
+        CwTests.Decoder(); LevelTests.Rule(); CwTests.Keyer();
         Console.WriteLine($"RISULTATO: {_pass} superati, {_fail} falliti");
         return _fail == 0 ? 0 : 1;
     }
