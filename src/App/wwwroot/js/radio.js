@@ -1,5 +1,6 @@
-import { S, call, on, h, toast, select, bandOf, rigMode, nav, confirmDialog } from './core.js';
-import { waterfall } from './waterfall.js';
+import { S, store, call, on, h, toast, select, bandOf, rigMode, nav, confirmDialog } from './core.js';
+import { needle, scope, spotLabels } from './lcd.js';
+import entry from './entry.js';
 
 const MODES = [['LSB', 'LSB'], ['USB', 'USB'], ['CW', 'CW-U'], ['CWR', 'CW-L'], ['PKTUSB', 'DATA-U'], ['PKTLSB', 'DATA-L'], ['RTTY', 'RTTY-L'], ['RTTYR', 'RTTY-U'], ['AM', 'AM'], ['AMN', 'AM-N'], ['FM', 'FM'], ['FMN', 'FM-N'], ['PKTFM', 'DATA-FM']];
 const BANDS = ['160m', '80m', '60m', '40m', '30m', '20m', '17m', '15m', '12m', '10m', '6m'];
@@ -7,9 +8,20 @@ const W_SSB = [0, 300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 
 const W_CW = [0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 1400, 1700, 2000, 2400, 3000, 3200, 3500, 4000];
 const SPANS = ['1 kHz', '2 kHz', '5 kHz', '10 kHz', '20 kHz', '50 kHz', '100 kHz', '200 kHz', '500 kHz', '1 MHz'];
 const SCOPES = ['3DSS · centro', '3DSS · cursore', '3DSS · fisso', 'Waterfall · centro', 'Waterfall · centro, medio', 'Waterfall · centro, piccolo', 'Waterfall · cursore', 'Waterfall · cursore, medio', 'Waterfall · cursore, piccolo', 'Waterfall · fisso', 'Waterfall · fisso, medio', 'Waterfall · fisso, piccolo'];
+const METERS = ['PO', 'COMP', 'ALC', 'VDD', 'ID', 'SWR'], SPEEDS = ['Lenta 1', 'Lenta 2', 'Veloce 1', 'Veloce 2', 'Veloce 3'];
+const POS = ['CENTER', 'CURSOR', 'FIX'], SPD = ['SLOW1', 'SLOW2', 'FAST1', 'FAST2', 'FAST3'];
+// scMode della radio: 0-2 3DSS, poi waterfall per posizione e grandezza
+const modeFor = (three, pos, size) => three ? pos : 3 + pos * 3 + size, parts = m => m < 3 ? [true, m, 0] : [false, Math.floor((m - 3) / 3), (m - 3) % 3];
+// frequenze abituali (MHz) per i pulsanti in alto; per RTTY la zona più usata
+const FT8 = { '160m': 1.840, '80m': 3.573, '60m': 5.357, '40m': 7.074, '30m': 10.136, '20m': 14.074, '17m': 18.100, '15m': 21.074, '12m': 24.915, '10m': 28.074, '6m': 50.313 };
+const JS8 = { '160m': 1.842, '80m': 3.578, '40m': 7.078, '30m': 10.130, '20m': 14.078, '17m': 18.104, '15m': 21.078, '12m': 24.922, '10m': 28.078, '6m': 50.318 };
+const RTTY = { '80m': 3.590, '40m': 7.045, '20m': 14.085, '15m': 21.085, '10m': 28.085 };
+const CWEND = { '160m': 1.838, '80m': 3.570, '40m': 7.040, '30m': 10.130, '20m': 14.070, '17m': 18.095, '15m': 21.070, '12m': 24.915, '10m': 28.070, '6m': 50.100 };
+/** Modo abituale per una frequenza. */
+const autoMode = f => { const b = bandOf(f), near = t => t[b] && f >= t[b] - .0005 && f <= t[b] + .003; return near(FT8) || near(JS8) ? 'PKTUSB' : CWEND[b] && f < CWEND[b] ? 'CW' : b !== '60m' && f < 10 ? 'LSB' : 'USB'; };
 const STEPS = [1, 10, 100, 500, 1000, 2500, 5000, 10000];
-const KEY = 'dxstation.radio';
-const opt = Object.assign({ order: [], shut: [], step: 100, video: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const KEY = 'dxstation.radio2';
+const opt = Object.assign({ order: [], shut: ['mem', 'filter', 'tx', 'cw'], step: 100, video: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch { } };
 const dots = mhz => { const s = String(Math.round(mhz * 1e6)).padStart(7, '0'); return [s.slice(0, -6), s.slice(-6, -3), s.slice(-3)]; };
 const sUnits = s => s >= 0 ? `S9${s > 0 ? '+' + Math.round(s) : ''}` : `S${Math.max(0, Math.round(9 + s / 6))}`;
@@ -41,15 +53,11 @@ export default function (view) {
   const usable = id => v(id) != null;
   const mark = (el, id) => { const no = st && st.full && id in st.values && st.values[id] == null; el.classList.toggle('na', !!no); el.title = no ? 'La radio non accetta questo comando, almeno nel modo attuale' : ''; };
   const row = (label, ...kids) => h('div', { class: 'ctl' }, h('span', { class: 'lab' }, label), ...kids);
+  const two = (...x) => h('div', { class: 'two' }, x);
 
-  function toggle(id, label, onText = 'Acceso', offText = 'Spento') {
-    const b = h('button', { class: 'sw', onclick: () => set(id, v(id) ? 0 : 1) }), el = row(label, b);
-    updates.push(() => { mark(el, id); b.disabled = !usable(id); b.classList.toggle('active', !!v(id)); b.textContent = !usable(id) ? '—' : v(id) ? onText : offText; });
-    return el;
-  }
-  function choice(id, label, names) {
-    const bs = names.map((n, i) => h('button', { onclick: () => set(id, i) }, n)), el = row(label, h('div', { class: 'seg' }, bs));
-    updates.push(() => { mark(el, id); bs.forEach((b, i) => { b.disabled = !usable(id); b.classList.toggle('active', v(id) === i); }); });
+  function toggle(id, label) {
+    const b = h('input', { type: 'checkbox', onchange: () => set(id, b.checked ? 1 : 0) }), el = h('label', { class: 'ctl tog' }, h('span', { class: 'lab' }, label), b);
+    updates.push(() => { mark(el, id); b.disabled = !usable(id); if (!pending[id]) b.checked = !!v(id); });
     return el;
   }
   function pick(id, label, names) {
@@ -58,21 +66,21 @@ export default function (view) {
     return el;
   }
   function slider(id, label, fmt = x => x, scale) {
-    const r = h('input', { type: 'range', oninput: () => { out.textContent = fmt(+r.value); set(id, +r.value); } }), out = h('b', { class: 'mono' }), el = row(label, r, out); let ready = false;
+    const r = h('input', { type: 'range', oninput: () => { out.textContent = fmt(+r.value); set(id, +r.value); } }), out = h('b'), el = h('div', { class: 'ctl' }, h('span', { class: 'lab' }, label, ' ', out), r); let ready = false;
     updates.push(() => {
       const g = st && st.ranges[id]; if (g && !ready) { [r.min, r.max, r.step] = scale || g; ready = true; }
       mark(el, id); r.disabled = !usable(id); if (usable(id) && !pending[id]) { r.value = v(id); out.textContent = fmt(v(id)); } else if (!usable(id)) out.textContent = '—';
     });
     return el;
   }
-  const pct = x => Math.round(x / 255 * 100) + '%';
 
   // ---------- pannelli: si chiudono e si spostano, e la disposizione resta ----------
   const panels = {};
+  let extra = null; // etichetta accanto al titolo del pannello che si sta creando
   function panel(id, title, ...kids) {
     const body = h('div', { class: 'pbody' }, ...kids), chev = h('button', { class: 'chev', title: 'Apre o chiude il pannello', onclick: () => { opt.shut = opt.shut.includes(id) ? opt.shut.filter(x => x !== id) : [...opt.shut, id]; keep(); shut(); } });
-    const el = h('section', { class: 'rpanel', 'data-id': id }, h('header', null, h('span', { class: 'grip', title: 'Trascina per spostare il pannello' }, '⠿'), h('b', null, title), chev), body);
-    const shut = () => { const c = opt.shut.includes(id); el.classList.toggle('shut', c); chev.textContent = c ? '▸' : '▾'; }; shut();
+    const el = h('section', { class: 'rpanel', 'data-id': id }, h('header', null, h('b', null, title), extra || null, h('span', { class: 'grip', title: 'Trascina per spostare il pannello' }, '⠿'), chev), body);
+    const shut = () => { const c = opt.shut.includes(id); el.classList.toggle('shut', c); chev.textContent = c ? '❯' : '⌄'; }; shut();
     const head = el.firstChild; head.draggable = true;
     head.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; el.classList.add('drag'); });
     head.addEventListener('dragend', () => el.classList.remove('drag'));
@@ -80,7 +88,7 @@ export default function (view) {
     el.addEventListener('drop', e => {
       e.preventDefault(); const from = panels[e.dataTransfer.getData('text/plain')]; if (!from || from === el) return;
       const r = el.getBoundingClientRect(); el.parentNode.insertBefore(from, e.clientY < r.top + r.height / 2 ? el : el.nextSibling);
-      opt.order = cols.map(c => [...c.children].map(x => x.dataset.id)); keep();
+      opt.order = cols.map(c => [...c.children].map(x => x.dataset.id).filter(Boolean)); keep();
     });
     return panels[id] = el;
   }
@@ -114,10 +122,11 @@ export default function (view) {
   };
   const stepSel = select(STEPS.map(s => [String(s), s >= 1000 ? s / 1000 + ' kHz' : s + ' Hz']), String(opt.step), { title: 'Passo di sintonia', onchange: () => { opt.step = +stepSel.value; keep(); } });
   // sintonia elastica: più si tira, più corre; al rilascio si ferma
+  const elState = h('b', { class: 'elstate' }, 'Ferma');
   const el = h('input', { type: 'range', min: '-100', max: '100', value: '0', class: 'elastic' }); let elTimer = 0, elAcc = 0;
-  const stopElastic = () => { clearInterval(elTimer); elTimer = 0; elAcc = 0; el.value = 0; };
+  const stopElastic = () => { clearInterval(elTimer); elTimer = 0; elAcc = 0; el.value = 0; elState.textContent = 'Ferma'; };
   el.addEventListener('input', () => { if (!elTimer) elTimer = setInterval(() => {
-    const x = +el.value / 100; if (Math.abs(x) < .04) return; elAcc += Math.sign(x) * 10 ** (1 + Math.abs(x) * 3.7) * .1; // da una decina di Hz a circa 50 kHz al secondo
+    const x = +el.value / 100; elState.textContent = Math.abs(x) < .04 ? 'Ferma' : x > 0 ? 'Su ▲' : 'Giù ▼'; if (Math.abs(x) < .04) return; elAcc += Math.sign(x) * 10 ** (1 + Math.abs(x) * 3.7) * .1; // da una decina di Hz a circa 50 kHz al secondo
     const hz = Math.trunc(elAcc / 10) * 10; if (hz) { elAcc -= hz; nudge(hz); }
   }, 100); });
   for (const ev of ['pointerup', 'pointercancel', 'change', 'blur']) el.addEventListener(ev, stopElastic);
@@ -126,22 +135,37 @@ export default function (view) {
   updates.push(() => bandBtns.forEach((b, i) => { b.disabled = !st || !st.full || !rig.connected; b.classList.toggle('active', bandOf(rig.freq) === BANDS[i]); }));
 
   // ---------- display ----------
-  const ms = h('div', { class: 'smeter' }, h('i'), h('div', { class: 'scale' }, ['1', '3', '5', '7', '9', '+20', '+40', '+60'].map(x => h('span', null, x)))), msText = h('b', { class: 'mono' }), boxes = h('div', { class: 'boxes' });
-  const lcd = h('div', { class: 'lcd' }), txInfo = h('div', { class: 'txinfo mono' }), lcdMode = h('b', { class: 'lmode' }), lcdVfo = h('span', { class: 'lvfo' });
-  const meters = h('div', { class: 'tmeters' });
-  const wfHost = h('div', { class: 'radiowf' }), wfNote = h('div', { class: 'wfhint' });
-  let wf = null, bins = 0;
-  const wfFormat = r => { rxst = r; if (wf) { if (bins !== r.bins) { bins = r.bins; wf.format(r.bins, r.maxHz); } wf.slot(r.slot); } wfHost.classList.toggle('hidden', !r.running || !!stream); drawHint(); if (wf && r.running) wf.size(); };
-  const drawHint = () => { wfNote.classList.toggle('hidden', !!stream || !!(rxst && rxst.running)); };
-  wfNote.append('Il waterfall dell\'audio compare qui quando il ricevitore è acceso. ', h('button', { class: 'small', onclick: async () => { try { wfFormat(await call('rx.start')); } catch (e) { toast(e.message, 'error', 7000); } } }, 'Avvia la ricezione'));
-  wf = waterfall(() => {}); wfHost.append(wf.el);
-  const line = d => { const raw = atob(d), b = new Uint8Array(raw.length); for (let k = 0; k < b.length; k++) b[k] = raw.charCodeAt(k); wf.push(b, Date.now()); };
+  const hand = needle(), sc = scope(), txt = (c, t = '') => h('span', { class: c }, t);
+  const rxMode = txt('tag org'), txMode = txt('tag org'), txF = txt('txf'), power = txt('rfp', 'RF POWER'), rxF = txt('rxf'), tuneL = txt('ltune'), scopeL = txt('lscope');
+  const cell = (name, id, f, next) => {
+    const b = h('b'), e = h('button', { class: 'cell', onclick: () => usable(id) && set(id, next(v(id))) }, h('small', null, name), b);
+    updates.push(() => { mark(e, id); if (!e.classList.contains('na')) e.title = 'Clic per cambiare'; e.disabled = !usable(id); b.textContent = usable(id) ? f(v(id)) : '—'; }); return e;
+  };
+  const cells = h('div', { class: 'cells' }, cell('ATT', 'att', a => a ? a * 6 + 'dB' : 'OFF', a => (a + 1) % 4), cell('IPO', 'preamp', a => ['IPO', 'AMP1', 'AMP2'][a], a => (a + 1) % 3), cell('DNF', 'dnf', a => a ? 'ON' : 'OFF', a => a ? 0 : 1), cell('AGC', 'agc', a => ['OFF', 'FAST', 'MID', 'SLOW', 'AUTO'][a], a => a % 4 + 1), h('div', { class: 'fbox' }, sc.filter));
+  // tasti sotto lo schermo: comandano lo scope vero della radio
+  const soft = (name, id, title, act, on) => {
+    const b = h('button', { onclick: () => usable(id) && act(v(id)) }, name);
+    updates.push(() => { mark(b, id); if (!b.classList.contains('na')) b.title = title; b.disabled = !usable(id); b.classList.toggle('on', usable(id) && !!on && on(v(id))); if (name === 'CENTER' && usable(id)) b.textContent = POS[parts(v(id))[1]]; }); return b;
+  };
+  const softkeys = h('div', { class: 'soft' },
+    soft('CENTER', 'scMode', 'Scope della radio: centro, cursore o fisso', m => { const [t3, p, z] = parts(m); set('scMode', modeFor(t3, (p + 1) % 3, z)); }),
+    soft('3DSS', 'scMode', 'Scope della radio: 3DSS o waterfall', m => { const [t3, p] = parts(m); set('scMode', modeFor(!t3, p, 0)); }, m => m < 3),
+    soft('MULTI', 'scAf', 'Radio: attenuazione dello spettro audio (AF-FFT)', a => set('scAf', (a + 1) % 3)),
+    soft('EXPAND', 'scMode', 'Scope della radio: grande o normale', m => { const [t3, p, z] = parts(m); if (!t3) set('scMode', modeFor(false, p, z ? 0 : 1)); }, m => m > 2 && (m - 3) % 3 === 0),
+    soft('SPAN', 'scSpan', 'Scope della radio: larghezza', a => set('scSpan', (a + 1) % 10)), soft('SPEED', 'scSpeed', 'Scope della radio: velocità', a => set('scSpeed', (a + 1) % 5)));
+  const wfNote = h('div', { class: 'schint' }, 'Il waterfall dell\'audio compare qui quando il ricevitore è acceso. ', h('button', { class: 'small', onclick: async () => { try { wfFormat(await call('rx.start')); } catch (e) { toast(e.message, 'error', 7000); } } }, 'Avvia la ricezione'));
+  // stazioni SSB e CW dal cluster: clic per andarci e preparare il QSO
+  const lab = spotLabels({ span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); } });
+  const lcd = h('div', { class: 'lcd' }, h('div', { class: 'ltop' }, hand.el, h('div', { class: 'lbadge' }, txt('tag grn', 'RX'), rxMode), rxF, h('div', { class: 'ltx' }, h('div', { class: 'lbadge' }, txt('tag red', 'TX'), txMode), txF, power)),
+    cells, h('div', { class: 'lline' }, tuneL, scopeL), lab.strip, h('div', { class: 'scwrap' }, sc.el, txt('sclab', 'Audio del ricevitore'), lab.over, wfNote), softkeys);
+  const wfFormat = r => { rxst = r; sc.format(r.bins, r.maxHz); sc.set({ live: !!r.running }); wfNote.classList.toggle('hidden', !!r.running); };
+  const line = d => { const raw = atob(d), b = new Uint8Array(raw.length); for (let k = 0; k < b.length; k++) b[k] = raw.charCodeAt(k); sc.push(b); };
 
   // schermo vero della radio: uscita video della FT-710 collegata a un acquisitore HDMI/USB
   const video = h('video', { class: 'rvideo hidden', autoplay: true, muted: true, playsinline: true }); let stream = null;
   const vsel = h('select', { title: 'Acquisitore video', onchange: () => startVideo(vsel.value) }), vbtn = h('button', { class: 'small', onclick: () => stream ? stopVideo(true) : startVideo(opt.video) });
   const vhelp = h('div', { class: 'muted vhelp' }, 'Per vedere lo schermo vero della radio collega la sua uscita video a un acquisitore HDMI/USB, poi premi il pulsante. Via CAT lo schermo non si può leggere.');
-  function drawVideo() { video.classList.toggle('hidden', !stream); lcd.classList.toggle('hidden', !!stream); vsel.classList.toggle('hidden', !stream); vhelp.classList.toggle('hidden', !!stream); vbtn.textContent = stream ? 'Torna al display del programma' : 'Mostra lo schermo della radio'; wfHost.classList.toggle('hidden', !!stream || !(rxst && rxst.running)); drawHint(); }
+  function drawVideo() { video.classList.toggle('hidden', !stream); lcd.classList.toggle('hidden', !!stream); vsel.classList.toggle('hidden', !stream); vbtn.textContent = stream ? 'Torna al display del programma' : 'Mostra lo schermo della radio'; }
   function dropStream() { if (stream) for (const x of stream.getTracks()) x.stop(); stream = null; video.srcObject = null; }
   function stopVideo(forget) { dropStream(); if (forget) { opt.video = ''; keep(); } drawVideo(); }
   async function startVideo(id, quiet) {
@@ -155,7 +179,6 @@ export default function (view) {
     } catch (e) { if (!quiet) toast(e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'Nessun acquisitore video collegato' : e.name === 'NotAllowedError' ? 'Windows non permette l\'accesso al video: controlla Privacy e sicurezza → Fotocamera' : e.name === 'NotReadableError' ? 'L\'acquisitore video è usato da un altro programma' : e.message, 'error', 7000); }
     drawVideo();
   }
-  lcd.append(h('div', { class: 'lrow' }, ms, msText), h('div', { class: 'lmain' }, h('div', { class: 'lleft' }, lcdVfo, lcdMode), big, txInfo), boxes, meters);
 
   // ---------- trasmissione: solo finché si tiene premuto ----------
   let moxTimer = 0, moxDown = false;
@@ -171,21 +194,32 @@ export default function (view) {
   const tuneBtn = h('button', { title: 'La radio trasmette per qualche secondo', onclick: () => run('rig.tuner') }, 'Accorda');
 
   // ---------- testata ----------
-  const dot = h('span', { class: 'catdot' }), model = h('b', { class: 'rmodel' });
-  const offBtn = h('button', { onclick: async () => { const on = rig.connected; if (on && !await confirmDialog('Spegnere la radio?', 'Se è accesa anche la trasmissione, si ferma.', 'Spegni', true)) return; await run('rig.power', { on: !on }); refresh(); } });
-  const head = h('div', { class: 'toolbar rhead' }, model, dot, h('span', { class: 'grow' }), ptt, offBtn, h('button', { onclick: () => nav('settings') }, 'Impostazioni'));
+  const dot = h('span', { class: 'catdot' }), model = h('h1');
+  const offBtn = h('button', { class: 'off', onclick: async () => { const on = rig.connected; if (on && !await confirmDialog('Spegnere la radio?', 'Se è accesa anche la trasmissione, si ferma.', 'Spegni', true)) return; await run('rig.power', { on: !on }); refresh(); } });
+  const near = f => !!f && Math.abs(rig.freq - f) < .0006, bnow = () => bandOf(rig.freq);
+  // i pulsanti preparano la radio (frequenza e modo): FT8 si decodifica qui, gli altri con il loro programma
+  const preset = (name, mode, table, title, on) => { const b = h('button', { title, onclick: () => run('rig.recall', { mhz: table ? table[bnow()] || table['20m'] : rig.freq, mode }) }, name); updates.push(() => { b.disabled = !rig.connected; b.classList.toggle('on', !!rig.connected && on()); }); return b; };
+  const head = h('div', { class: 'rhead' }, h('div', null, h('small', null, 'STAZIONE REMOTA'), model), h('div', { class: 'rbtn' }, h('div', null,
+    preset('FT8', 'PKTUSB', FT8, 'Frequenza FT8 della banda, in DATA-U', () => rig.mode === 'PKTUSB' && near(FT8[bnow()])),
+    preset('JS8', 'PKTUSB', JS8, 'Frequenza JS8 della banda, in DATA-U. Per decodificare serve JS8Call', () => rig.mode === 'PKTUSB' && near(JS8[bnow()])),
+    preset('RTTY', 'RTTY', RTTY, 'Zona RTTY della banda, in RTTY-L. Per decodificare serve un programma RTTY', () => rig.mode === 'RTTY'),
+    preset('Winlink', 'PKTUSB', null, 'Mette in DATA-U senza cambiare frequenza: quella dipende dal gateway. Serve Winlink Express', () => rig.mode === 'PKTUSB' && !near(FT8[bnow()]) && !near(JS8[bnow()])),
+    h('button', { title: 'Impostazioni', class: 'gear', onclick: () => nav('settings') }, '⚙'), offBtn), dot));
   const warn = h('div', { class: 'rwarn hidden' });
 
   // ---------- VFO ----------
-  const vfoRow = (n, f, m) => { const i = freqIn(n, f), mode = h('span', { class: 'mono muted' }), b = h('button', { onclick: () => run('rig.vfo', { op: n }) }, 'RX su ' + n); updates.push(() => { mode.textContent = rigMode(m()); b.disabled = !rig.connected; b.classList.toggle('active', !!st && st.onB === (n === 'B')); }); return h('div', { class: 'vfo' }, h('b', null, 'VFO ' + n), i, mode, b); };
-  const splitSel = select([['simplex', 'Stesso VFO'], ['split', 'Split']], 'simplex', { title: 'VFO usato per trasmettere', onchange: () => run('rig.vfo', { op: splitSel.value }) });
-  updates.push(() => { splitSel.disabled = !rig.connected; splitSel.value = rig.split ? 'split' : 'simplex'; const b = st && st.onB; splitSel.options[0].textContent = `Stesso VFO · ${b ? 'B' : 'A'}`; splitSel.options[1].textContent = `Split · RX ${b ? 'B' : 'A'} → TX ${b ? 'A' : 'B'}`; });
+  const vfoRow = (n, f, m) => {
+    const i = freqIn(n, f), mode = h('span'), b = h('button', { onclick: () => run('rig.vfo', { op: n }) }, 'RX su ' + n), el = h('div', { class: 'vfo' }, h('div', null, h('b', null, 'VFO ' + n), mode), i, b);
+    updates.push(() => { const rx = !!st && st.onB === (n === 'B'), tx = !!rig.split !== rx; mode.textContent = [rigMode(m()), [rx && 'RX', tx && 'TX'].filter(Boolean).join('+')].filter(Boolean).join(' · '); b.disabled = !rig.connected; el.classList.toggle('active', rx); }); return el;
+  };
+  const splitSel = select([['simplex', 'Stesso VFO'], ['split', 'Split']], 'simplex', { title: 'VFO usato per trasmettere', onchange: () => run('rig.vfo', { op: splitSel.value }) }), splitTxt = h('div', { class: 'lab' });
+  updates.push(() => { splitSel.disabled = !rig.connected; splitSel.value = rig.split ? 'split' : 'simplex'; const b = st && st.onB, x = b ? 'B' : 'A', y = b ? 'A' : 'B'; splitSel.options[0].textContent = `Stesso VFO · ${x}`; splitSel.options[1].textContent = `Split · RX ${x} → TX ${y}`; splitTxt.textContent = rig.split ? `SPLIT ON · RX VFO ${x} · TX VFO ${y}` : `SPLIT OFF · VFO ${x}`; });
   const op = (o, text) => { const b = h('button', { onclick: () => run('rig.vfo', { op: o }) }, text); updates.push(() => { b.disabled = !rig.connected; }); return b; };
 
   // ---------- memorie ----------
-  const mems = h('div', { class: 'mems' }, h('p', { class: 'muted' }, 'Leggi le memorie salvate nella radio, poi fai clic su una per sintonizzarla.'));
+  const memN = h('span', { class: 'pill' }, 'Da leggere'), mems = h('div', { class: 'mems' }, h('p', { class: 'muted' }, 'Leggi le memorie salvate nella radio, poi fai clic su una per sintonizzarla.'));
   const memBtn = h('button', { onclick: async () => {
-    memBtn.disabled = true; memBtn.textContent = 'Lettura…'; const l = await run('rig.memories'); memBtn.disabled = false; memBtn.textContent = 'Leggi dalla radio'; if (!Array.isArray(l)) return;
+    memBtn.disabled = true; memBtn.textContent = 'Lettura…'; const l = await run('rig.memories'); memBtn.disabled = false; memBtn.textContent = 'Leggi dalla radio'; if (!Array.isArray(l)) return; memN.textContent = l.length || 'Vuote';
     mems.replaceChildren(...l.length ? l.map(m => h('button', { class: 'mem', onclick: () => run('rig.recall', { mhz: m.mHz, mode: m.mode }) }, h('b', { class: 'mono' }, String(m.no).padStart(2, '0')), h('span', { class: 'mono freq' }, m.mHz.toFixed(4)), h('span', { class: 'muted' }, rigMode(m.mode)), h('span', { class: 'data' }, m.tag))) : [h('p', { class: 'muted' }, 'Nessuna memoria trovata, o la radio non permette di leggerle.')]);
   } }, 'Leggi dalla radio');
 
@@ -200,43 +234,56 @@ export default function (view) {
   });
   const signed = x => (x > 0 ? '+' : '') + x + ' Hz';
 
-  const cols = [h('div', { class: 'rcol' }), h('div', { class: 'rcol' }), h('div', { class: 'rcol' })];
+  // il cursore comanda guadagno RF o squelch, come la manopola RF/SQL
+  const rfS = slider('rf', 'Guadagno RF'), sqS = slider('sql', 'Squelch'), showKnob = () => { rfS.classList.toggle('hidden', knob.value !== 'rf'); sqS.classList.toggle('hidden', knob.value !== 'sql'); };
+  const knob = select([['rf', 'Guadagno RF'], ['sql', 'Squelch']], opt.knob || 'rf', { title: 'Sceglie che cosa regola il cursore qui sotto', onchange: () => { opt.knob = knob.value; keep(); showKnob(); } }); showKnob();
+  const withTag = (t, f) => { extra = t; const p = f(); extra = null; return p; };
+  const actVfo = h('span', { class: 'pill' }), auto = h('button', { class: 'pill btn', title: 'Sceglie il modo abituale per questa frequenza', onclick: () => run('rig.mode', { mode: autoMode(rig.freq) }) }, 'AUTO');
+  updates.push(() => { auto.disabled = !rig.connected; auto.classList.toggle('on', !!rig.connected && rig.mode === autoMode(rig.freq)); });
+  const disp = h('section', { class: 'rpanel disp' }, h('header', null, h('b', null, 'Display della radio')), video, lcd);
+  const freq = h('section', { class: 'rpanel freqp' }, h('div', { class: 'pbody' }, h('div', { class: 'fhead' }, h('span', { class: 'lab' }, 'Frequenza attiva'), actVfo), h('div', { class: 'fmain' }, big, h('span', { class: 'muted' }, 'MHz'), freqIn('', () => want || rig.freq || 0), auto),
+    h('hr'), h('div', { class: 'fhead' }, h('span', { class: 'lab' }, 'Sintonia elastica'), elState), h('div', { class: 'elrow' }, h('span', null, 'Giù'), el, h('span', null, 'Su')), h('p', null, 'Tira dal centro: più ti allontani, più corre. Rilascia per fermarti.'),
+    h('hr'), h('div', { class: 'bands' }, bandBtns), h('div', { class: 'row' }, h('button', { title: 'Giù di un passo', onclick: () => nudge(-opt.step) }, '−'), stepSel, h('button', { title: 'Su di un passo', onclick: () => nudge(opt.step) }, '+'), h('span', { class: 'grow' }), tuneBtn, ptt)));
+  const left = h('div', { class: 'rcol' }, disp, freq), cols = [left, h('div', { class: 'rcol' }), h('div', { class: 'rcol' })];
+  const qsoBox = h('div', { class: 'qsobox' }), qso = entry(qsoBox, { embed: true });
   const build = [
-    [panel('display', 'Display della radio', video, lcd, wfHost, wfNote, h('div', { class: 'row vrow' }, vbtn, vsel), vhelp),
-      panel('freq', 'Frequenza attiva', h('div', { class: 'row' }, freqIn('', () => want || rig.freq || 0), h('span', { class: 'muted' }, 'MHz'), h('button', { title: 'Giù di un passo', onclick: () => nudge(-opt.step) }, '−'), stepSel, h('button', { title: 'Su di un passo', onclick: () => nudge(opt.step) }, '+')),
-        h('div', { class: 'bands' }, bandBtns), h('div', { class: 'ctl el' }, h('span', { class: 'lab' }, 'Sintonia elastica'), el), h('p', { class: 'muted' }, 'Tira dal centro: più ti allontani, più corre. Rilascia per fermarti.'))],
-    [panel('rx', 'Ricevitore', modeRow, widthRow, choice('preamp', 'Preamplificatore', ['IPO', 'AMP1', 'AMP2']), choice('att', 'Attenuatore', ['No', '6 dB', '12 dB', '18 dB']), choice('agc', 'AGC', ['No', 'Veloce', 'Medio', 'Lento', 'Auto']), slider('af', 'Volume', pct), slider('rf', 'Guadagno RF', pct), slider('sql', 'Squelch', x => x + '%')),
-      panel('noise', 'Riduzione del rumore', toggle('nr', 'DNR'), slider('nrLevel', 'Livello DNR'), toggle('nb', 'Noise blanker'), slider('nbLevel', 'Livello NB'), toggle('dnf', 'Notch automatico (DNF)')),
-      panel('filter', 'Filtri', slider('shift', 'Spostamento IF', signed, [-1200, 1200, 20]), toggle('narrow', 'Filtro stretto'), toggle('notch', 'Notch manuale'), slider('notchHz', 'Frequenza notch', x => x + ' Hz'), toggle('contour', 'Contour'), slider('contourHz', 'Frequenza contour', x => x + ' Hz', [10, 3200, 10]), toggle('apf', 'APF (CW)'), slider('apfHz', 'Frequenza APF', signed))],
-    [panel('vfo', 'VFO', vfoRow('A', () => st ? st.a : 0, () => st ? st.modeA : ''), vfoRow('B', () => st ? st.b : 0, () => st ? st.modeB : ''), row('Trasmissione', splitSel), h('div', { class: 'row' }, op('AB', 'A → B'), op('SV', 'Scambia A/B'), op('BA', 'B → A')), toggle('rit', 'Clarifier RX'), toggle('xit', 'Clarifier TX'), slider('clar', 'Scostamento', signed, [-9990, 9990, 10]), toggle('lock', 'Blocco manopola')),
-      panel('tx', 'Trasmissione', slider('power', 'Potenza', x => x + ' W'), slider('mic', 'Guadagno microfono'), toggle('proc', 'Compressore'), slider('procLevel', 'Livello compressore'), toggle('vox', 'VOX'), slider('voxGain', 'Guadagno VOX'), toggle('moni', 'Monitor'), slider('moniLevel', 'Livello monitor'), toggle('tuner', 'Accordatore'), h('div', { class: 'row' }, tuneBtn)),
-      panel('cw', 'CW', toggle('keyer', 'Keyer'), slider('speed', 'Velocità CW', x => x + ' WPM'), slider('pitch', 'Nota CW', x => x + ' Hz'), toggle('breakIn', 'Break-in')),
-      panel('mem', 'Memorie', h('div', { class: 'row' }, memBtn), mems),
-      panel('scope', 'Schermo della radio', pick('scMode', 'Scope', SCOPES), pick('scSpan', 'Span', SPANS), pick('scSpeed', 'Velocità scope', ['Lenta 1', 'Lenta 2', 'Veloce 1', 'Veloce 2', 'Veloce 3']), slider('scLevel', 'Livello', x => (x > 0 ? '+' : '') + x + ' dB'), toggle('scHold', 'Fermo immagine'))],
+    [panel('qso', 'Nuovo QSO', qsoBox)],
+    [panel('rx', 'Ricevitore', modeRow, pick('preamp', 'Amplificatore RF / IPO', ['IPO', 'AMP1', 'AMP2']), pick('att', 'Attenuatore', ['OFF', '6 dB', '12 dB', '18 dB']), row('Funzione manopola RF/SQL', knob), rfS, sqS, pick('agc', 'AGC', ['OFF', 'FAST', 'MID', 'SLOW', 'AUTO']), slider('af', 'Volume')),
+      panel('scope', 'Display della radio', pick('meter', 'Misuratore mostrato sulla radio', METERS), pick('scMode', 'Scope / waterfall', SCOPES), two(pick('scSpan', 'Span', SPANS), pick('scSpeed', 'Velocità scope', SPEEDS)), slider('scLevel', 'Livello', x => (x > 0 ? '+' : '') + x + ' dB'), toggle('scHold', 'Fermo immagine'), h('hr'), h('div', { class: 'row vrow' }, vbtn, vsel), vhelp),
+      panel('filter', 'Filtri', widthRow, slider('shift', 'Spostamento IF', signed, [-1200, 1200, 20]), toggle('narrow', 'Filtro stretto'), toggle('notch', 'Notch manuale'), slider('notchHz', 'Frequenza notch', x => x + ' Hz'), toggle('contour', 'Contour'), slider('contourHz', 'Frequenza contour', x => x + ' Hz', [10, 3200, 10]), toggle('apf', 'APF (CW)'), slider('apfHz', 'Frequenza APF', signed))],
+    [panel('vfo', 'Controllo VFO', vfoRow('A', () => st ? st.a : 0, () => st ? st.modeA : ''), vfoRow('B', () => st ? st.b : 0, () => st ? st.modeB : ''), row('Percorso RX / TX', splitSel), splitTxt, h('div', { class: 'three' }, op('AB', 'A → B'), op('SV', 'Scambia A/B'), op('BA', 'B → A'))),
+      withTag(memN, () => panel('mem', 'Memorie', h('div', { class: 'row' }, memBtn), mems)),
+      panel('noise', 'Riduzione del rumore', toggle('nr', 'Riduzione digitale (DNR)'), slider('nrLevel', 'Livello DNR'), h('hr'), toggle('nb', 'Noise blanker'), slider('nbLevel', 'Livello NB'), h('hr'), toggle('dnf', 'Notch automatico (DNF)')),
+      panel('clar', 'Clarifier', toggle('rit', 'Clarifier RX'), toggle('xit', 'Clarifier TX'), slider('clar', 'Scostamento', signed, [-9990, 9990, 10]), toggle('lock', 'Blocco manopola')),
+      panel('tx', 'Trasmissione', slider('power', 'Potenza', x => x + ' W'), slider('mic', 'Guadagno microfono'), toggle('proc', 'Compressore'), slider('procLevel', 'Livello compressore'), toggle('vox', 'VOX'), slider('voxGain', 'Guadagno VOX'), toggle('moni', 'Monitor'), slider('moniLevel', 'Livello monitor'), toggle('tuner', 'Accordatore')),
+      panel('cw', 'CW', toggle('keyer', 'Keyer'), slider('speed', 'Velocità CW', x => x + ' WPM'), slider('pitch', 'Nota CW', x => x + ' Hz'), toggle('breakIn', 'Break-in'))],
   ];
   // disposizione scelta dall'utente; un pannello nuovo finisce al suo posto predefinito
   const placed = new Set(); if (Array.isArray(opt.order) && opt.order.length === 3) opt.order.forEach((ids, i) => ids.forEach(id => { if (panels[id] && !placed.has(id)) { cols[i].append(panels[id]); placed.add(id); } }));
   build.forEach((ps, i) => ps.forEach(p => { if (!placed.has(p.dataset.id)) cols[i].append(p); }));
   const body = h('div', { class: 'rgrid' }, cols);
   const none = h('div', { class: 'empty hidden' }, h('b', null, 'La radio non è configurata'), h('p', null, 'Collega la FT-710 con il cavo USB e attivala nelle impostazioni: il programma la trova da solo.'), h('button', { class: 'primary', onclick: () => nav('settings') }, 'Apri le impostazioni'));
-  view.append(head, warn, none, body);
+  view.append(h('div', { class: 'remote' }, head, warn, none, body));
 
   function draw() {
     if (disposed) return;
     const c = !!rig.connected; none.classList.toggle('hidden', !!rig.enabled); body.classList.toggle('hidden', !rig.enabled); head.classList.toggle('hidden', !rig.enabled); if (!rig.enabled) { warn.classList.add('hidden'); return; }
-    model.textContent = c && rig.model ? (rig.model.startsWith('FT') ? 'Yaesu ' : '') + rig.model : 'Radio'; dot.className = 'catdot ' + (c ? 'ok' : 'bad'); dot.textContent = c ? 'CAT collegato' : 'Radio non collegata'; dot.title = rig.error || '';
+    model.textContent = c && rig.model ? (rig.model.startsWith('FT') ? 'Yaesu ' : '') + rig.model : 'Radio'; actVfo.textContent = 'VFO ' + (st && st.onB ? 'B' : 'A'); dot.className = 'catdot ' + (c ? 'ok' : 'bad'); dot.textContent = c ? 'CAT collegato' : 'Radio non collegata'; dot.title = rig.error || '';
     const txt = !c ? (rig.error || 'In attesa della radio…') : st && !st.full ? 'Con questo collegamento si comandano solo frequenza e modo. Per tutti i comandi scegli il collegamento diretto Yaesu nelle impostazioni.' : st && st.rx && st.wanted && rig.mode !== st.wanted ? `Il ricevitore è acceso e per FT8, FT4 e FT2 serve ${rigMode(st.wanted)}: chiamando una stazione la radio ci torna da sola.` : '';
     warn.textContent = txt; warn.classList.toggle('hidden', !txt);
     body.classList.toggle('off', !c); body.classList.toggle('limited', !!st && !st.full);
-    offBtn.textContent = c ? 'Spegni la radio' : 'Accendi la radio'; offBtn.classList.toggle('hidden', !!st && st.omni); ptt.disabled = !c; tuneBtn.disabled = !c || !st || !st.full;
+    offBtn.textContent = c ? 'OFF' : 'ON'; offBtn.title = c ? 'Spegni la radio' : 'Accendi la radio'; offBtn.classList.toggle('ison', !c); offBtn.classList.toggle('hidden', !!st && st.omni); ptt.disabled = !c; tuneBtn.disabled = !c || !st || !st.full;
     if (!want) drawFreq(rig.freq || 0);
     const onB = st && st.onB, tb = !!rig.split !== !!onB, tf = st && st.full ? (tb ? st.b : st.a) : rig.freq, tm = st && st.full ? (tb ? st.modeB : st.modeA) : rig.mode, air = !!(S.tx && S.tx.on) || (st && st.mox);
-    lcd.classList.toggle('air', !!air); lcdVfo.textContent = 'VFO ' + (onB ? 'B' : 'A') + (air ? ' · TX' : ' · RX'); lcdMode.textContent = rigMode(rig.mode); txInfo.replaceChildren(h('span', null, 'TX'), tf ? dots(tf).join('.') : '—', h('small', null, rigMode(tm)), rig.split ? h('em', null, 'SPLIT') : '');
-    const s = rig.s; ms.firstChild.style.width = s == null ? '0' : Math.max(0, Math.min(100, s < 0 ? (s + 54) / 54 * 56 : 56 + s / 60 * 44)) + '%'; msText.textContent = s == null ? '' : sUnits(s);
-    const bar = (n, p, t, bad) => h('span', null, n, h('div', { class: 'meter' }, h('i', { class: bad ? 'bad' : '', style: `width:${Math.max(0, Math.min(100, p * 100))}%` })), h('b', { class: 'mono' }, t));
-    meters.replaceChildren(...[rig.watt != null && bar('PO', rig.watt / 100, Math.round(rig.watt) + ' W'), rig.swr != null && bar('SWR', (rig.swr - 1) / 3, rig.swr.toFixed(1), rig.swr > 2.5), rig.alc != null && bar('ALC', rig.alc, Math.round(rig.alc * 100) + '%', rig.alc > .5)].filter(Boolean));
-    const box = (k, t, on) => h('span', { class: on ? 'on' : '' }, h('small', null, k), h('b', null, t)), x = (id, f, on = a => !!a) => usable(id) ? f(v(id), on) : null;
-    boxes.replaceChildren(...[x('power', a => box('RF POWER', a + ' W')), x('preamp', a => box('RF AMP', ['IPO', 'AMP1', 'AMP2'][a], a)), x('att', a => box('ATT', a ? a * 6 + ' dB' : 'OFF', a)), x('agc', a => box('AGC', ['OFF', 'FAST', 'MID', 'SLOW', 'AUTO'][a])), x('nr', a => box('DNR', a ? v('nrLevel') : 'OFF', a)), x('nb', a => box('NB', a ? 'ON' : 'OFF', a)), x('dnf', a => box('DNF', a ? 'ON' : 'OFF', a)), x('shift', a => box('SHIFT', a, a)), x('rit', a => box('CLAR', a || v('xit') ? signed(v('clar') || 0) : 'OFF', a || v('xit'))), x('tuner', a => box('TUNER', a ? 'ON' : 'OFF', a))].filter(Boolean));
+    const lsb = ['LSB', 'PKTLSB', 'CWR', 'RTTY'].includes(rig.mode), w = v('width'), ssb = ['LSB', 'USB'].includes(rig.mode);
+    lcd.classList.toggle('air', !!air); rxMode.textContent = rigMode(rig.mode) || '—'; rxF.textContent = rig.freq ? dots(want || rig.freq).join('.') : '--.---.---'; txMode.textContent = rigMode(tm) || '—'; txF.textContent = tf ? dots(tf).join('.') : '--.---.---';
+    power.textContent = air && rig.watt != null ? Math.round(rig.watt) + ' W' : usable('power') ? `RF ${v('power')} W` : 'RF POWER';
+    if (air && rig.swr != null) hand.swr(rig.swr); else hand.s(air ? null : rig.s); hand.el.setAttribute('aria-label', rig.s == null ? '' : sUnits(rig.s));
+    tuneL.textContent = [v('tuner') && 'TUNE', v('nr') && 'DNR', v('nb') && 'NB', v('narrow') && 'NAR', rig.split && 'SPLIT', air && rig.alc != null && 'ALC ' + Math.round(rig.alc * 100) + '%'].filter(Boolean).join('  ');
+    scopeL.textContent = usable('scMode') ? [v('scMode') < 3 && '3DSS', POS[parts(v('scMode'))[1]], usable('scSpeed') && SPD[v('scSpeed')], usable('scSpan') && 'SPAN ' + SPANS[v('scSpan')].replace(' ', '')].filter(Boolean).join(' ') : '';
+    // in CW la frequenza indicata corrisponde alla nota, non a 0 Hz
+    const base = ['CW', 'CWR'].includes(rig.mode) ? v('pitch') || 700 : 0; lab.draw({ f: rig.connected ? want || rig.freq : 0, lsb, base, spots: store.spots, on: store.cluster.connected || store.web });
+    sc.set({ base, dial: rig.freq || 0, lsb, mark: ['PKTUSB', 'PKTLSB'].includes(rig.mode) && S.tx ? S.tx.freq : null, shift: v('shift') || 0, width: (ssb ? W_SSB : W_CW)[w || 0] || 3000 });
     for (const f of updates) f();
   }
 
@@ -244,7 +291,7 @@ export default function (view) {
   async function refresh() { if (loading || disposed || busy) return; loading = true; try { const r = await call('rig.panel'); if (!busy && !disposed) { st = r; rig = r.rig; draw(); } } catch { } loading = false; }
   const timer = setInterval(() => { if (!document.hidden) refresh(); }, 700);
   const rxPoll = () => call('rx.status').then(r => { if (!disposed) wfFormat(r); }).catch(() => {}), rxTimer = setInterval(rxPoll, 3000);
-  const offs = [on('rig', r => { rig = r; draw(); }), on('rx.line', line), on('rx', wfFormat), on('decode', d => wf.label(d)), on('tx', () => draw()), on('rig.mox', m => { if (st) st.mox = m.on; if (!m.on && moxDown) { moxDown = false; clearInterval(moxTimer); ptt.classList.remove('active'); } draw(); })];
+  const offs = [on('rig', r => { rig = r; draw(); }), on('rx.line', line), on('rx', wfFormat), on('spot', () => draw()), on('tx', () => draw()), on('rig.mox', m => { if (st) st.mox = m.on; if (!m.on && moxDown) { moxDown = false; clearInterval(moxTimer); ptt.classList.remove('active'); } draw(); })];
   draw(); drawVideo(); refresh(); rxPoll(); if (opt.video) startVideo(opt.video, true);
-  return () => { pttOff(); stopElastic(); disposed = true; clearInterval(timer); clearInterval(rxTimer); removeEventListener('blur', pttOff); offs.forEach(f => f()); wf.close(); dropStream(); };
+  return () => { pttOff(); stopElastic(); disposed = true; clearInterval(timer); clearInterval(rxTimer); removeEventListener('blur', pttOff); offs.forEach(f => f()); qso(); hand.close(); sc.close(); dropStream(); };
 }

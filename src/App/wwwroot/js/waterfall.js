@@ -1,9 +1,9 @@
 import { h, select } from './core.js';
 
 // Altezze in pixel: spettro, scala delle frequenze, waterfall
-const SP = 58, AX = 20, TOP = SP + AX, MIN = 100, MAX = 480;
+const SP = 58, AX = 20, TOP = SP + AX, MIN = 100, MAX = 800;
 export const MAX_HZ = 3500;
-const ROWS = 512;
+const ROWS = 1024;
 
 // Tavolozze: [posizione 0..1, rosso, verde, blu]
 const PALETTES = {
@@ -39,7 +39,8 @@ export function waterfall(onPick) {
   const tools = h('div', { class: 'wftools' }, pal, h('label', { title: 'Luminosità' }, '☀', slider('bright', 'Luminosità (doppio clic: normale)')), h('label', { title: 'Contrasto' }, '◐', slider('contrast', 'Contrasto (doppio clic: normale)')),
     h('label', { class: 'chk', title: 'Scrive i nominativi sopra i segnali' }, names, 'Nomi'));
   // altezza: scelta trascinando il bordo, altrimenti in proporzione alla finestra
-  const height = () => Math.round(Math.max(MIN, Math.min(MAX, opt.height || Math.min(260, innerHeight * .25 - 70))));
+  let full = 0; // altezza imposta quando la finestra è a tutta pagina
+  const height = () => full ? Math.max(MIN, Math.min(ROWS, full - TOP)) : Math.round(Math.max(MIN, Math.min(MAX, opt.height || Math.min(260, innerHeight * .25 - 70))));
   let WF = height(), ALL = TOP + WF;
   const grip = h('div', { class: 'wfgrip', title: 'Trascina per cambiare l\'altezza, doppio clic per quella automatica' });
   const el = h('div', { class: 'wfbox', style: `height:${ALL}px` }, cv, cur, tools, grip);
@@ -150,7 +151,7 @@ export function waterfall(onPick) {
   const ro = new ResizeObserver(size); ro.observe(el); addEventListener('resize', size);
   reset();
   return {
-    el, push, label, size,
+    el, push, label, size, fill(px) { full = px; size(); },
     format(b, m) { if (b !== bins || m !== maxHz) { bins = b; maxHz = m; reset(); } },
     marks(m) { marks = m; later(); }, slot(s) { if (s !== slot) { slot = s; lastSlot = 0; } },
     close() { ro.disconnect(); removeEventListener('resize', size); if (raf) cancelAnimationFrame(raf); },

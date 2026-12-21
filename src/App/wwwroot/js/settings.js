@@ -17,7 +17,7 @@ function buildForm() {
   const collect = () => {
     const settings = JSON.parse(JSON.stringify(S.settings)), sc = {};
     for (const [path, el, kind] of inputs) set(settings, path, kind === 'bool' ? el.checked : kind === 'num' ? Number(el.value) || 0 : el.value.trim());
-    // questi valori si cambiano nella pagina Ricevitore: qui non vanno riportati a quelli letti all'avvio
+    // questi valori si cambiano nella pagina FT8-FT4-FT2: qui non vanno riportati a quelli letti all'avvio
     delete settings.tx; for (const k of ['mode', 'dial', 'device', 'channel']) if (settings.rx) delete settings.rx[k];
     for (const [path, el, kind] of inputs) if (path.startsWith('tx.')) set(settings, path, kind === 'bool' ? el.checked : kind === 'num' ? Number(el.value) || 0 : el.value);
     settings.callsign = (settings.callsign || '').toUpperCase();
@@ -175,7 +175,7 @@ export function wizard() {
       h('div', { class: 'form' },
         field('Il tuo nominativo', callEl, 'c12'),
         field('Il tuo locatore (Maidenhead)', gridEl, 'c12')),
-      h('div', { class: 'note', style: 'margin-top:14px' }, 'Per FT8, FT4 e FT2 non servono altri programmi: collega la radio in Impostazioni → Radio e Audio, poi apri il Ricevitore.'))),
+      h('div', { class: 'note', style: 'margin-top:14px' }, 'Per FT8, FT4 e FT2 non servono altri programmi: collega la radio in Impostazioni → Radio e Audio, poi apri FT8-FT4-FT2.'))),
     h('footer', null, h('button', { class: 'primary', onclick: async () => {
       if (!/^[A-Za-z0-9/]{3,}$/.test(callEl.value.trim())) { toast('Inserisci il tuo nominativo', 'warn'); callEl.focus(); return; }
       if (gridEl.value.trim() && !/^[A-Ra-r]{2}\d{2}([A-Xa-x]{2})?(\d{2})?$/.test(gridEl.value.trim())) { toast('Locatore non valido (es. JN45 o JN45ol)', 'warn'); gridEl.focus(); return; }

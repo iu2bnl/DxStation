@@ -224,6 +224,7 @@ public sealed partial class Backend : IDisposable
         var pos = Geo.GridToLatLon(grid) ?? (ent != null ? (ent.Lat, ent.Lon) : ((double, double)?)null);
         var t = TimeSpan.FromMilliseconds(m.TimeMs);
         long did = Interlocked.Increment(ref _decodeSeq);
+        bool contest = InContest(call, band, m.Message); var dxp = call.Length > 0 ? ActiveDx(call) : null;
         if (call.Length > 0)
             lock (_sync)
             {
@@ -241,6 +242,7 @@ public sealed partial class Backend : IDisposable
             newGrid = grid.Length == 4 && !sets.Grids.Contains(grid),
             worked = call.Length > 0 && sets.Calls.Contains(call),
             workedBand = call.Length > 0 && sets.CallBand.Contains(call + "|" + band),
+            contest, contests = contest ? RunningContests() : "", dxp = dxp != null, end = dxp?.EndUtc?.ToString("yyyyMMdd") ?? "",
         };
         lock (_sync) { _decodes.Add(d); if (_decodes.Count > 800) _decodes.RemoveRange(0, 200); }
         Emit("decode", d);
@@ -389,7 +391,7 @@ public sealed partial class Backend : IDisposable
         RawDecode? r; callsign = callsign.Trim().ToUpperInvariant();
         lock (_sync) r = _raw.FirstOrDefault(x => x.Id == id) ?? _raw.LastOrDefault(x => x.Call == callsign);
         if (r == null || (DateTime.UtcNow - r.At).TotalMinutes > 5) throw new Exception($"{r?.Call ?? callsign} non si sente da più di 5 minuti: aspetta una nuova decodifica");
-        if (!TxReady) throw new Exception("Configura prima la trasmissione nella pagina Ricevitore");
+        if (!TxReady) throw new Exception("Configura prima la trasmissione nella pagina FT8-FT4-FT2");
         return CallOwn(r);
     }
 

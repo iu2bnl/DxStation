@@ -14,7 +14,7 @@ sealed class FakeYaesu
     {
         ["PA0"] = "0", ["RA0"] = "0", ["GT0"] = "5", ["AG0"] = "080", ["RG0"] = "255", ["SQ0"] = "000", ["NB0"] = "0", ["NL0"] = "005", ["NR0"] = "0", ["RL0"] = "05", ["BC0"] = "0", ["BP00"] = "000", ["BP01"] = "150", ["SH0"] = "020", ["IS0"] = "0+0000", ["NA0"] = "0",
         ["CO00"] = "0000", ["CO01"] = "1500", ["CO02"] = "0000", ["CO03"] = "0025", ["CF000"] = "00000", ["CF001"] = "+0000", ["PC"] = "025", ["MG"] = "050", ["PR0"] = "1", ["PL"] = "030", ["VX"] = "0", ["VG"] = "040", ["ML0"] = "000", ["ML1"] = "020",
-        ["AC"] = "000", ["KR"] = "0", ["KS"] = "020", ["KP"] = "40", ["BI"] = "0", ["LK"] = "0", ["SS00"] = "20000", ["SS01"] = "00000", ["SS02"] = "10000", ["SS03"] = "00000", ["SS04"] = "+05.0", ["SS05"] = "60000", ["SS06"] = "40000", ["SS08"] = "00000",
+        ["AC"] = "000", ["MS"] = "3", ["KR"] = "0", ["KS"] = "020", ["KP"] = "40", ["BI"] = "0", ["LK"] = "0", ["SS00"] = "20000", ["SS01"] = "00000", ["SS02"] = "10000", ["SS03"] = "00000", ["SS04"] = "+05.0", ["SS05"] = "60000", ["SS06"] = "40000", ["SS07"] = "00000", ["SS08"] = "00000",
     };
     public readonly HashSet<string> Refuse = []; public bool OnB; public int Tuned;
     private string? Setting(string c)
@@ -110,6 +110,7 @@ static class StationTests
         Tests.Check(all, "pagina Radio: ogni comando impostato a minimo, massimo e metà, e riletto");
         y.Set("shift", -340); y.Set("scMode", 11); y.Set("rit", 1); y.Set("xit", 0); y.Set("clar", -120); y.Set("proc", 1); Tests.Check(r.Set["IS0"] == "0-0340" && r.Set["SS06"] == "B0000" && r.Set["CF000"] == "10000" && r.Set["CF001"] == "-0120" && r.Set["PR0"] == "2", "pagina Radio: formato dei comandi");
         r.Set["PR0"] = "0"; Thread.Sleep(50); y.Set("proc", 1); Tests.Eq(r.Set["PR0"], "1", "pagina Radio: compressore con i codici 0/1"); Tests.Check(Err(() => y.Set("apf", 1)).Contains("non accetta"), "pagina Radio: errore per il comando rifiutato");
+        Tests.Check(y.Set("meter", 0) == 0 && r.Set["MS"] == "2", "pagina Radio: misuratore a una cifra"); r.Set["MS"] = "50"; Tests.Check(y.Set("meter", 2) == 2 && r.Set["MS"] == "20", "pagina Radio: misuratore a due cifre");
         y.SetVfoFreq(true, 14074830); Tests.Check(r.B == 14074830 && r.A == 14074000, "pagina Radio: frequenza del VFO B"); y.SelectVfo(true); Tests.Check(r.OnB && Math.Abs(rig.FreqMHz - 14.07483) < 1e-9, "pagina Radio: ricezione sul VFO B"); y.SelectVfo(false);
         y.VfoCopy("SV"); Tests.Check(r.A == 14074830 && r.B == 14074000, "pagina Radio: scambio A/B"); y.VfoCopy("AB"); Tests.Check(r.B == 14074830, "pagina Radio: copia A in B"); y.SetSplitOn(true); Tests.Check(r.Split && rig.Split, "pagina Radio: split"); y.SetSplitOn(false);
         y.SelectBand("40m"); Tests.Check(rig.FreqMHz == 7.1 && rig.Mode == "LSB", "pagina Radio: tasto di banda"); y.StartTuner(); Tests.Eq(r.Tuned, 1, "pagina Radio: accordatore");

@@ -368,6 +368,9 @@ static class Tests
             Eq(WsjtxProtocol.ParseDecodeText("CQ K1ABC FN42"), ("K1ABC", "FN42", true), "testo CQ");
             Eq(WsjtxProtocol.ParseDecodeText("CQ DX JA1QRS PM95"), ("JA1QRS", "PM95", true), "testo CQ DX");
             Eq(WsjtxProtocol.ParseDecodeText("CQ POTA W6XYZ CM87"), ("W6XYZ", "CM87", true), "testo CQ POTA");
+            foreach (var x in new[] { "CQ TEST K1ABC FN42", "CQ RU K1ABC FN42", "CQ WW K1ABC FN42", "TU; W9XYZ K1ABC R 579 MA", "W9XYZ K1ABC 559 0013", "W9XYZ K1ABC R FN42", "W9XYZ K1ABC R 2A EMA", "G4ABC PA9XYZ R 570123 IO91NP" }) Check(WsjtxProtocol.IsContestText(x), "contest: " + x);
+            foreach (var x in new[] { "CQ K1ABC FN42", "CQ DX K1ABC FN42", "CQ POTA K1ABC FN42", "W9XYZ K1ABC FN42", "W9XYZ K1ABC R-05", "W9XYZ K1ABC RR73", "W9XYZ K1ABC RRR", "TNX QSO 73 GL" }) Check(!WsjtxProtocol.IsContestText(x), "non contest: " + x);
+            Eq(WsjtxProtocol.ParseDecodeText("TU; W9XYZ K1ABC R 579 MA").Call, "K1ABC", "contest: chi trasmette");
             Eq(WsjtxProtocol.ParseDecodeText("IK1ABC K1ABC -12"), ("K1ABC", "", false), "testo rapporto");
             Eq(WsjtxProtocol.ParseDecodeText("IK1ABC K1ABC FN42"), ("K1ABC", "FN42", false), "testo risposta con locatore");
             Eq(WsjtxProtocol.ParseDecodeText("IK1ABC K1ABC RR73"), ("K1ABC", "", false), "RR73 non è un locatore");

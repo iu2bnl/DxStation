@@ -226,7 +226,7 @@ export default function (view) {
     const filtered = filter.search || filter.band || filter.mode || filter.confirmed;
     empty.classList.toggle('hidden', total > 0 || pages.get(0) == null);
     empty.innerHTML = filtered ? '<b>Nessun QSO corrisponde ai filtri</b>Prova a modificare la ricerca.'
-      : `<b>${t('Nessun QSO nel log')}</b>Inserisci un QSO a mano, importa un file ADIF oppure avvia il Ricevitore.`;
+      : `<b>${t('Nessun QSO nel log')}</b>Inserisci un QSO a mano, importa un file ADIF oppure apri FT8-FT4-FT2.`;
     updateButtons();
     if (pages.get(0) != null) showPreview();
   }

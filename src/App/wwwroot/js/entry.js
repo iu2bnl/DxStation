@@ -44,6 +44,13 @@ export default function (view, params = {}) {
     if (!timeLocked) { f.date.value = n.date; f.time.value = n.time; }
   }
   const clock = setInterval(tick, 1000);
+  // nella pagina Radio banda, frequenza e modo seguono sempre la radio
+  const RIG = { USB: 'SSB', LSB: 'SSB', CW: 'CW', CWR: 'CW', RTTY: 'RTTY', RTTYR: 'RTTY', AM: 'AM', AMN: 'AM', FM: 'FM', FMN: 'FM', PKTUSB: 'FT8' };
+  const follow = r => {
+    if (!(r && r.connected && r.freq > 0)) return; f.freq.value = r.freq.toFixed(p.embed ? 4 : 3); const b = bandOf(r.freq), m = p.embed && RIG[r.mode]; let again = false;
+    if (b && f.band.value !== b) { f.band.value = b; again = true; }
+    if (m && f.mode.value !== m) { f.mode.value = m; defaultRst(); again = true; } if (again && p.embed) check();
+  };
   tick(); defaultRst();
 
   f.mode.addEventListener('change', () => { defaultRst(); check(); });
@@ -62,7 +69,7 @@ export default function (view, params = {}) {
     for (const k of MORE) if (!KEEP.includes(k)) more[k].value = '';
     timeLocked = false; lockBtn.textContent = 'Blocca ora';
     checkSeq++; clearTimeout(cardTm); cardCall = ''; card.replaceChildren(); card.classList.add('hidden');
-    tick(); defaultRst(); renderInfo(null); f.call.focus();
+    tick(); defaultRst(); renderInfo(null); f.call.focus(); if (p.embed) follow(S.rig);
   }
 
   function renderInfo(r, lookup) {
@@ -162,7 +169,7 @@ export default function (view, params = {}) {
     if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); save(); }
     if (e.key === 'Escape') { e.preventDefault(); clear(); }
   } },
-    h('h2', null, 'Inserimento manuale'),
+    p.embed ? null : h('h2', null, 'Inserimento manuale'),
     h('div', { class: 'form' },
       field(t('Nominativo'), f.call, 'c6'),
       field(h('span', { class: 'row' }, t('Data') + ' UTC'), f.date, 'c3'),
@@ -178,10 +185,13 @@ export default function (view, params = {}) {
 
   view.append(h('div', { class: 'split' }, form, h('div', null, info, card)));
   renderInfo(null);
-  setTimeout(() => f.call.focus(), 30);
+  if (p.embed) follow(S.rig); else setTimeout(() => f.call.focus(), 30);
   if (p.rstS) f.rstS.value = p.rstS; if (p.rstR) f.rstR.value = p.rstR;
   if (p.call) check();
 
-  const offRig = on('rig', r => { if (r.connected && r.freq > 0) { f.freq.value = r.freq.toFixed(3); const b = bandOf(r.freq); if (b) f.band.value = b; } });
-  return () => { checkSeq++; clearInterval(clock); clearTimeout(tm); clearTimeout(cardTm); offRig(); };
+  const offRig = on('rig', follow);
+  const close = () => { checkSeq++; clearInterval(clock); clearTimeout(tm); clearTimeout(cardTm); offRig(); };
+  /** Stazione scelta dal waterfall della pagina Radio. */
+  close.pick = c => { if (f.call.value.trim().toUpperCase() !== c) { for (const k of ['name', 'qth', 'grid', 'comment']) f[k].value = ''; f.call.value = c; check(); } };
+  return close;
 }

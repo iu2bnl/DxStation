@@ -111,7 +111,7 @@ export function reportingTab(F, section) {
   return { onPsk: show, els: [
     section('PSK Reporter e spot', h('div', { class: 'form' },
       h('div', { class: 'c6' }, F.chk('psk.send', 'Invia a PSK Reporter le stazioni che ricevo')), h('div', { class: 'c6', style: 'align-self:center' }, psk),
-      h('div', { class: 'c12 hint' }, 'Vengono pubblicati il tuo nominativo, il locatore, l\'antenna e le stazioni ricevute con frequenza, modo e segnale. Un invio ogni cinque minuti circa. Senza CAT controlla che la frequenza indicata nel Ricevitore sia quella vera.'),
+      h('div', { class: 'c12 hint' }, 'Vengono pubblicati il tuo nominativo, il locatore, l\'antenna e le stazioni ricevute con frequenza, modo e segnale. Un invio ogni cinque minuti circa. Senza CAT controlla che la frequenza indicata in FT8-FT4-FT2 sia quella vera.'),
       field('Pulsante «Spot» nelle decodifiche', F.sel('spot.via', [['none', 'Non mostrarlo'], ['dxsummit', 'Invia a DXSummit'], ['cluster', 'Invia al DX cluster collegato']]), 'c6'),
       h('div', { class: 'c6', style: 'align-self:end' }, F.chk('spot.confirmed', 'Non segnalare i nominativi sentiti una sola volta')))),
     section('Registrazione dei QSO', h('div', { class: 'form' },
@@ -122,7 +122,7 @@ export function reportingTab(F, section) {
     section('Invio dei QSO ad altri programmi', h('div', { class: 'form' },
       h('div', { class: 'c6', style: 'align-self:end' }, F.chk('out.tcp', 'ADIF a un server TCP (es. DXKeeper)')), field('Indirizzo', F.txt('out.tcpHost', mono), 'c4'), field('Porta', F.numI('out.tcpPort'), 'c2'),
       h('div', { class: 'c6', style: 'align-self:end' }, F.chk('out.udp2', 'ADIF a un server UDP secondario')), field('Indirizzo', F.txt('out.udp2Host', mono), 'c4'), field('Porta', F.numI('out.udp2Port'), 'c2'),
-      h('div', { class: 'c12 hint' }, 'Riguarda i QSO fatti in FT8, FT4 e FT2 con il Ricevitore.'))),
+      h('div', { class: 'c12 hint' }, 'Riguarda i QSO fatti in FT8, FT4 e FT2 dalla pagina FT8-FT4-FT2.'))),
     section('Server UDP principale (GridTracker, JTAlert…)', h('div', { class: 'form' },
       h('div', { class: 'c6', style: 'align-self:end' }, F.chk('out.enabled', 'Invia decodifiche, stato e QSO')), field('Indirizzo', F.txt('out.host', mono), 'c4'), field('Porta', F.numI('out.port'), 'c2'),
       h('div', { class: 'c6' }, F.chk('out.adif', 'Invia anche l\'ADIF dei QSO registrati')), h('div', { class: 'c6' }, F.chk('out.accept', 'Accetta richieste (chiama una stazione, ferma TX)')),

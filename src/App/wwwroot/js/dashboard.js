@@ -5,11 +5,11 @@ const tile = (n, label, sub) => h('div', { class: 'card tile' }, h('div', { clas
 
 function rxCard() {
   const o = S.own;
-  return h('div', { class: 'card' }, h('h2', null, 'Ricevitore'),
+  return h('div', { class: 'card' }, h('h2', null, 'FT8-FT4-FT2'),
     h('div', { class: 'row', style: 'margin-bottom:8px' }, h('span', { class: 'dot ' + (o.tx ? 'tx' : o.alive ? 'ok' : '') }), h('b', null, o.alive ? 'In ricezione' : 'Ricevitore fermo'),
       h('span', { class: 'mono freq right' }, `${o.dialMHz.toFixed(3)} MHz`), h('span', { html: bandBadge(o.band) }), h('span', { class: 'badge' }, o.mode || '—')),
     h('div', { class: 'row', style: 'margin-top:6px' }, h('span', { class: 'muted' }, `${store.decodes.length} decodifiche ricevute`),
-      h('button', { class: 'small right', onclick: () => nav('rx') }, 'Ricevitore'), h('button', { class: 'small', onclick: () => nav('map') }, t('Mappa'))));
+      h('button', { class: 'small right', onclick: () => nav('rx') }, 'FT8-FT4-FT2'), h('button', { class: 'small', onclick: () => nav('map') }, t('Mappa'))));
 }
 
 export default function (view) {

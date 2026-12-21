@@ -146,6 +146,29 @@ public sealed partial class Backend
     private bool WantedDx(Dxpedition d) => CfgBool("dx.special") || !d.IsSpecialEvent;
     private string[] ListOf(string path) => Cfg(path).Split(['\n', '\r', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    // ---------- stazioni in contest ----------
+    private readonly Dictionary<string, DateTime> _inContest = new(); private (DateTime At, string Names) _running;
+
+    /// <summary>Chi ha mandato un messaggio da contest resta segnato per un'ora su quella banda, anche quando poi scrive solo RR73.</summary>
+    private bool InContest(string call, string band, string message)
+    {
+        if (call.Length == 0) return false; var now = DateTime.UtcNow; var k = call + "|" + band;
+        lock (_inContest)
+        {
+            if (WsjtxProtocol.IsContestText(message)) { if (_inContest.Count > 3000) _inContest.Clear(); _inContest[k] = now; return true; }
+            return _inContest.TryGetValue(k, out var t) && (now - t).TotalMinutes < 60;
+        }
+    }
+
+    /// <summary>Contest digitali in corso adesso secondo il calendario, per il suggerimento accanto alla stazione.</summary>
+    private string RunningContests()
+    {
+        var now = DateTime.UtcNow; if ((now - _running.At).TotalMinutes < 5) return _running.Names;
+        var l = ContestCatalog.Merge(ContestCatalog.Between(now.Date.AddDays(-3), now.Date.AddDays(1)), _feed.Where(e => e.EndUtc > now && e.StartUtc <= now))
+            .Where(e => e.StartUtc <= now && e.EndUtc > now && (e.Modes.Contains("FT") || e.Modes.Contains("Digi", StringComparison.OrdinalIgnoreCase) || e.Modes.Contains("RTTY"))).Select(e => e.Name).Distinct().Take(3);
+        return (_running = (now, string.Join(", ", l))).Names;
+    }
+
     private void HandleSpot(Spot s, DateTime t)
     {
         var band = Geo.BandFromMHz(s.FreqKHz / 1000.0); var mode = BandPlan.ModeOf(s.FreqKHz, s.Comment); var norm = CallsignUtil.Normalize(s.Call);

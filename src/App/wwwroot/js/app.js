@@ -22,7 +22,7 @@ const VIEWS = [
   ['dashboard', 'Dashboard', dashboard, '\uE80F', 'STAZIONE', 'riepilogo del log e del ricevitore'],
   ['log', 'Log', log, '\uE8A5', 'STAZIONE', 'tutti i collegamenti, con filtri, importazione ed esportazione'],
   ['entry', 'Nuovo QSO', entry, '\uE710', 'STAZIONE', 'inserimento manuale per fonia, CW e altri modi'],
-  ['rx', 'Ricevitore', rx, '\uE720', 'STAZIONE', 'ricezione e trasmissione in FT8, FT4 e FT2 direttamente dalla scheda audio'],
+  ['rx', 'FT8-FT4-FT2', rx, '\uE720', 'STAZIONE', 'ricezione e trasmissione in FT8, FT4 e FT2 direttamente dalla scheda audio'],
   ['radio', 'Radio', radio, '\uE704', 'STAZIONE', 'comandi della radio dal PC'],
   ['map', 'Mappa', map, '\uE909', 'STAZIONE', 'stazioni ricevute, QSO del log e dove ti sentono'],
   ['cluster', 'DX Cluster', cluster, '\uE701', 'DX E CONTEST', 'tutti gli spot in tempo reale dai nodi scelti'],

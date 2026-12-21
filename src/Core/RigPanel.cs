@@ -9,7 +9,7 @@ namespace DxStation.Core;
 /// </summary>
 /// <param name="Digits">Cifre del valore in fondo alla risposta; 0 = tutte.</param>
 public sealed record RigControl(string Id, string Read, double Min, double Max, int Digits = 0, double Scale = 1, double Offset = 0, RigValue Kind = RigValue.Number, int At = 0);
-public enum RigValue { Number, Signed, Decimal, Digit, Agc, Processor }
+public enum RigValue { Number, Signed, Decimal, Digit, Agc, Processor, Meter }
 public sealed record RigMemory(int No, double MHz, string Mode, string Tag);
 
 public sealed partial class YaesuCat
@@ -23,9 +23,11 @@ public sealed partial class YaesuCat
         new("power", "PC", 5, 100), new("mic", "MG", 0, 100), new("proc", "PR0", 0, 1, Kind: RigValue.Processor), new("procLevel", "PL", 0, 100), new("vox", "VX", 0, 1), new("voxGain", "VG", 0, 100), new("moni", "ML0", 0, 1), new("moniLevel", "ML1", 0, 100),
         new("tuner", "AC", 0, 1, 1), new("keyer", "KR", 0, 1), new("speed", "KS", 4, 60), new("pitch", "KP", 300, 1050, Scale: 10, Offset: 300), new("breakIn", "BI", 0, 1), new("lock", "LK", 0, 1),
         new("scSpeed", "SS00", 0, 4, Kind: RigValue.Digit), new("scPeak", "SS01", 0, 4, Kind: RigValue.Digit), new("scMarker", "SS02", 0, 1, Kind: RigValue.Digit), new("scColor", "SS03", 0, 10, Kind: RigValue.Digit), new("scLevel", "SS04", -30, 30, 5, Kind: RigValue.Decimal),
-        new("scSpan", "SS05", 0, 9, Kind: RigValue.Digit), new("scMode", "SS06", 0, 11, Kind: RigValue.Digit), new("scHold", "SS08", 0, 1, Kind: RigValue.Digit),
+        new("scSpan", "SS05", 0, 9, Kind: RigValue.Digit), new("scMode", "SS06", 0, 11, Kind: RigValue.Digit), new("scAf", "SS07", 0, 2, Kind: RigValue.Digit), new("scHold", "SS08", 0, 1, Kind: RigValue.Digit), new("meter", "MS", 0, 5, Kind: RigValue.Meter),
     ];
 
+    // misuratore sullo schermo della radio, nell'ordine PO, COMP, ALC, VDD, ID, SWR. Con due cifre (FTDX10) il codice è quello; con una (FT-710 secondo Hamlib) cambia
+    private static readonly int[] MeterOne = [2, 0, 1, 5, 4, 3];
     private readonly Dictionary<string, double?> _values = new(); private readonly Dictionary<string, int> _rest = new();
     private readonly AutoResetEvent _wake = new(false); private DateTime _watch = DateTime.MinValue; private int _next; private bool? _procFromOne;
     public double FreqA { get; private set; }
@@ -72,6 +74,7 @@ public sealed partial class YaesuCat
         switch (c.Kind)
         {
             case RigValue.Digit: return p[c.At] is var d && char.IsDigit(d) ? d - '0' : char.IsAsciiHexDigitUpper(p[c.At]) ? p[c.At] - 'A' + 10 : throw new FormatException();
+            case RigValue.Meter: { int m = p[0] - '0'; m = p.Length > 1 ? m : Array.IndexOf(MeterOne, m); return m is >= 0 and <= 5 ? m : throw new FormatException(); }
             case RigValue.Agc: return Math.Min(4, int.Parse(p[^1..])); // 4, 5 e 6 sono le tre velocità scelte da AUTO
             case RigValue.Processor:
                 int v = int.Parse(p[^1..]); if (v == 0) _procFromOne = false; else if (v == 2) _procFromOne = true; // certi modelli usano 0/1, altri 1/2
@@ -92,6 +95,7 @@ public sealed partial class YaesuCat
             if (c.Kind == RigValue.Digit) { var a = p.ToCharArray(); a[c.At] = v < 10 ? (char)('0' + (int)v) : (char)('A' + (int)v - 10); body = new(a); }
             else if (c.Kind == RigValue.Signed) body = p[..^c.Digits] + ((int)v).ToString("+0000;-0000;+0000", CultureInfo.InvariantCulture);
             else if (c.Kind == RigValue.Decimal) body = p[..^c.Digits] + v.ToString("+00.0;-00.0;+00.0", CultureInfo.InvariantCulture);
+            else if (c.Kind == RigValue.Meter) body = p.Length > 1 ? (int)v + p[1..] : MeterOne[(int)v].ToString();
             else if (c.Kind == RigValue.Processor)
             {
                 Parse(c, now);

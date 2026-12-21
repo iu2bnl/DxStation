@@ -28,15 +28,15 @@ I tuoi dati stanno in `%APPDATA%\DxStation` (database, copie di sicurezza, log d
 2. **Impostazioni → Radio → Configura per FT-710**: cerca la radio su tutte le porte COM, trova da solo la velocità e imposta modo DATA-U, split «Fake It» e PTT via CAT.
 3. **Prova CAT** deve mostrare modello e frequenza. **Prova PTT** manda la radio in trasmissione per tre secondi senza audio.
 4. **Impostazioni → Audio**: scegli «USB Audio CODEC» come ingresso e come uscita.
-5. Pagina **Ricevitore → Avvia la ricezione**, poi **Accorda** a bassa potenza e regola **Pwr** finché l'ALC resta a zero.
+5. Pagina **FT8-FT4-FT2 → Avvia la ricezione**, poi **Accorda** a bassa potenza e regola **Pwr** finché l'ALC resta a zero.
 
 Sotto la frequenza leggi S-meter in ricezione e potenza, ROS e ALC in trasmissione. I valori sono ricavati dalle tabelle di conversione note per questa serie di radio: considerali indicativi.
 
 Con lo stesso protocollo sono previste anche FTDX10, FTDX101, FT-991A e FT-891. Per le altre radio usa Hamlib `rigctld` oppure OmniRig.
 
-## Ricevitore: FT8, FT4 e FT2 senza altri programmi
+## FT8-FT4-FT2: ricezione e trasmissione senza altri programmi
 
-La pagina **Ricevitore** decodifica direttamente l'audio della radio, senza WSJT-X né JTDX.
+La pagina **FT8-FT4-FT2** decodifica direttamente l'audio della radio, senza WSJT-X né JTDX.
 
 1. Collega l'uscita audio della radio al PC (interfaccia USB, cavo o scheda audio esterna) e metti la radio in **USB / DATA-U** con il filtro largo (3 kHz).
 2. Scegli l'**ingresso audio** e, se serve, il canale (molte radio escono solo sul sinistro). Nel gruppo «Audio riprodotto dal PC» trovi le uscite: servono a decodificare ciò che il computer sta suonando, per esempio un ricevitore sul web (WebSDR).
@@ -59,7 +59,7 @@ La pagina **Ricevitore** decodifica direttamente l'audio della radio, senza WSJT
 
 > **Prima volta:** fai la prova su un carico fittizio o a bassa potenza, e resta sempre vicino alla radio mentre trasmetti. Come per ogni programma digitale, se il PC si blocca del tutto la radio potrebbe restare in trasmissione: attiva il limite di tempo (TOT) della radio.
 
-**Configurazione** (pagina Ricevitore → **Configura…**):
+**Configurazione** (pagina FT8-FT4-FT2 → **Configura…**):
 
 1. **Uscita audio verso la radio**: la scheda della radio, non gli altoparlanti. Non deve essere l'uscita predefinita di Windows, altrimenti i suoni di sistema vanno in aria.
 2. **Comando di trasmissione (PTT)**: *CAT* (attiva prima la radio in Impostazioni → Radio), *porta COM* con linea RTS o DTR, oppure *VOX* della radio. La porta COM può essere la stessa del CAT di DxStation, ma non può essere condivisa con un altro programma.
@@ -67,7 +67,7 @@ La pagina **Ricevitore** decodifica direttamente l'audio della radio, senza WSJT
 
 **Fare un QSO**
 
-- **Rispondere a un CQ**: doppio clic sul messaggio, in Ricevitore o Mappa. **La radio va in trasmissione subito**, anche se il tuo turno è già iniziato: DxStation salta la parte di messaggio già passata (fino a circa 4,7 s dall'inizio in FT8, 2 s in FT4, 1,2 s in FT2). Se è più tardi, o se sta trasmettendo l'altra stazione, parte al turno successivo e ti dice fra quanti secondi. La sequenza va avanti da sola: locatore, rapporto, RR73, 73.
+- **Rispondere a un CQ**: doppio clic sul messaggio, in FT8-FT4-FT2 o Mappa. **La radio va in trasmissione subito**, anche se il tuo turno è già iniziato: DxStation salta la parte di messaggio già passata (fino a circa 4,7 s dall'inizio in FT8, 2 s in FT4, 1,2 s in FT2). Se è più tardi, o se sta trasmettendo l'altra stazione, parte al turno successivo e ti dice fra quanti secondi. La sequenza va avanti da sola: locatore, rapporto, RR73, 73.
 - **Chiamare CQ**: pulsante **Chiama CQ**, con un'eventuale indicazione (DX, EU, POTA…) e la scelta degli intervalli pari o dispari. Risponde da solo alla prima stazione che chiama; si può disattivare in Configura.
 - **Scrivere una stazione a mano**: inserisci DX Call (e, se vuoi, DX Grid e rapporto) e premi **Genera**: i messaggi sono pronti ma non parte nulla finché non premi **Abilita TX**. Se la stazione è stata sentita da poco, frequenza e intervalli si scelgono da soli.
 - **Cambiare messaggio**: clic su una riga da **Tx 1** a **Tx 6**. Verrà trasmesso nel prossimo intervallo.
@@ -92,9 +92,12 @@ Non ci sono: modalità Fox/Hound e SuperFox, scambi da contest, testo libero e C
 
 ## Attività di banda e Mappa
 
-- **Attività di banda**, nella pagina Ricevitore, elenca in tempo reale ciò che ricevi, colorando paesi, bande e locatori nuovi; la **Mappa** mostra le stazioni ricevute.
+- **Attività di banda**, nella pagina FT8-FT4-FT2, elenca in tempo reale ciò che ricevi, colorando paesi, bande e locatori nuovi; la **Mappa** mostra le stazioni ricevute.
 - **Doppio clic** su una stazione, nell'elenco o sulla mappa: DxStation la chiama. **La radio va in trasmissione, subito se il turno è quello giusto.** La stazione deve essere stata sentita negli ultimi 5 minuti, sulla banda e nel modo attuali.
 - La colonna **Novità** dice che cosa ti manca: **Nuovo paese**, **Nuova banda** (paese mai collegato su quella banda), **Nuovo loc.**, oppure **Già a log** se hai già collegato quella stazione sulla banda.
+- Sempre in **Novità**: **On Air** è una DXpedition o stazione speciale in corso secondo gli elenchi di DxStation; **In contest** è una stazione che sta mandando messaggi da contest (CQ TEST, scambi con numero o zona…). Passaci sopra il mouse per i dettagli.
+- In **Frequenza RX** i tuoi messaggi hanno lo sfondo ambra e «Inviato», quelli diretti a te lo sfondo verde e «Per me». Il tuo nominativo è sempre evidenziato.
+- **Misura delle finestre**: trascina i bordi fra waterfall, mappa, Attività di banda e Frequenza RX; doppio clic sul bordo per tornare alla misura automatica. Il pulsante **⛶** porta una finestra a tutta pagina, **Esc** la riporta com'era. Le misure restano.
 - Una riga con ora, banda e numero di messaggi separa ogni intervallo da quello precedente. Si toglie in **Impostazioni → Generale**.
 
 DxStation non si collega a WSJT-X e JTDX: riceve, trasmette e registra da solo. Per portare nel log i QSO fatti con altri programmi importa il loro file ADIF dalla pagina **Log**.
@@ -104,10 +107,14 @@ DxStation non si collega a WSJT-X e JTDX: riceve, trasmette e registra da solo. 
 La pagina **Stazione → Radio** comanda la radio con il cavo USB già usato per il CAT. Ogni valore mostrato è **riletto dalla radio**, quindi segue anche le manopole. Servono il collegamento diretto Yaesu (Impostazioni → Radio) e la radio accesa; con rigctld e OmniRig restano solo frequenza e modo.
 
 - **Frequenza**: rotella del mouse sopra una cifra, clic sulla metà alta o bassa della cifra, MHz scritti a mano, tasti di banda, oppure **Sintonia elastica** (tira dal centro, rilascia per fermarti).
-- **Pannelli**: Ricevitore, Riduzione del rumore, Filtri, VFO e split, Trasmissione, CW, Memorie, Schermo della radio. Si chiudono con la freccia e si spostano trascinando il titolo: la disposizione resta.
+- **FT8, JS8, RTTY, Winlink** preparano la radio: frequenza abituale della banda e modo. Winlink imposta solo DATA-U, perché la frequenza dipende dal gateway. DxStation decodifica FT8, FT4 e FT2; per JS8, RTTY e Winlink serve il loro programma.
+- **Cluster SSB e CW**: nel display compaiono i nominativi arrivati dal cluster negli ultimi 30 minuti, in giallo SSB e in verde acqua CW; fucsia è un paese nuovo, ambra una banda nuova, sbiadito una stazione già collegata. La striscia copre da ±10 a ±100 kHz intorno alla frequenza; quelli che cadono nei 3,5 kHz ricevuti sono scritti anche sopra il waterfall. **Un clic** porta la radio sulla frequenza e nel modo giusto e scrive il nominativo in Nuovo QSO. Serve il cluster collegato (pagina **DX Cluster**).
+- **Nuovo QSO**, sotto la frequenza: è lo stesso modulo della pagina Nuovo QSO. Banda, frequenza e modo seguono la radio (DATA-U diventa FT8: cambialo se usi un altro modo digitale). Invio salva.
+- **Tasti sotto il display** (CENTER, 3DSS, MULTI, EXPAND, SPAN, SPEED): cambiano lo scope sullo schermo della radio, non il disegno sul PC.
+- **Pannelli**: Ricevitore, Display della radio, Filtri, VFO, Memorie, Riduzione del rumore, Clarifier, Trasmissione, CW. Si chiudono con la freccia e si spostano trascinando il titolo: la disposizione resta.
 - **Comandi in grigio**: la radio li ha rifiutati, di solito perché nel modo attuale non valgono.
 - **PTT**: trasmette **solo finché lo tieni premuto**. Si ferma anche se il programma si blocca o perde il primo piano, e comunque dopo tre minuti. PTT e **Accorda** non funzionano fuori dalle bande radioamatoriali.
-- **Schermo vero della radio**: via CAT non si può leggere. Per vederlo serve un acquisitore HDMI/USB collegato all'uscita video della radio: poi premi **Mostra lo schermo della radio**. Senza, il programma disegna un suo display e, a ricevitore acceso, il waterfall dell'audio.
+- **Schermo vero della radio**: via CAT non si può leggere. Per vederlo serve un acquisitore HDMI/USB collegato all'uscita video della radio: poi premi **Mostra lo schermo della radio**. Senza, il programma disegna un suo display e, a ricevitore acceso, spettro e waterfall dell'**audio** (circa 3,5 kHz), non lo scope a 100 kHz della radio.
 - Se cambi modo o accendi lo split e poi chiami in FT8, il programma rimette da solo DATA-U e toglie lo split prima di trasmettere.
 
 ## DXpedition, cluster e avvisi
@@ -193,9 +200,9 @@ Nella **Mappa** attiva il livello **Dove mi sentono (PSK Reporter)**: compaiono,
 
 ## Inviare a PSK Reporter le stazioni che ricevi
 
-**Impostazioni → Reporting → Invia a PSK Reporter le stazioni che ricevo.** È spento finché non lo attivi. Vengono pubblicati nominativo, locatore, antenna e le stazioni decodificate dal Ricevitore di DxStation, con frequenza, modo e segnale. L'invio avviene circa ogni cinque minuti; la stessa stazione viene ripetuta al massimo una volta all'ora per banda. In basso leggi quante ne sono state inviate.
+**Impostazioni → Reporting → Invia a PSK Reporter le stazioni che ricevo.** È spento finché non lo attivi. Vengono pubblicati nominativo, locatore, antenna e le stazioni decodificate da DxStation, con frequenza, modo e segnale. L'invio avviene circa ogni cinque minuti; la stessa stazione viene ripetuta al massimo una volta all'ora per banda. In basso leggi quante ne sono state inviate.
 
-- Serve la frequenza giusta: con il CAT è automatica, altrimenti controlla quella scritta nel Ricevitore.
+- Serve la frequenza giusta: con il CAT è automatica, altrimenti controlla quella scritta nella pagina FT8-FT4-FT2.
 - Non attivarlo quando decodifichi registrazioni o un WebSDR: risulterebbero ricevute da casa tua.
 
 Nella stessa scheda trovi:

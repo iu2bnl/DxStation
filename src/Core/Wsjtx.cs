@@ -114,6 +114,7 @@ public static partial class WsjtxProtocol
     {
         var t = message.Replace("<", "").Replace(">", "").Trim().ToUpperInvariant()
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (t.Length > 0 && t[0] == "TU;") t = t[1..]; // scambio dei contest: «TU; W9XYZ K1ABC 579 MA»
         if (t.Length < 2) return ("", "", false);
         bool cq = t[0] is "CQ" or "QRZ";
         string call = "";
@@ -129,6 +130,12 @@ public static partial class WsjtxProtocol
         string grid = t.Length >= 3 && Grid4Rx().IsMatch(last) && last != "RR73" ? last : "";
         return (call, grid, cq);
     }
+
+    /// <summary>Vero se il messaggio è da contest: CQ TEST e simili, oppure uno scambio che esiste solo nei contest.</summary>
+    public static bool IsContestText(string message) => ContestRx().IsMatch(message.Replace("<", "").Replace(">", "").Trim().ToUpperInvariant());
+    // CQ TEST/RU/WW/FD/CONTEST · scambio RTTY Roundup (579 MA, 559 0013) · R + locatore (VHF, WW Digi) · Field Day (2A EMA) · contest VHF europei (570123 IO91NP)
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(CQ (TEST|RU|WW|FD|CONT|WAE|CQWW)\s|TU; |\S+ \S+ (R )?5[2-9]9 (\d{4}|[A-Z]{2,3})$|\S+ \S+ R [A-R]{2}\d\d$|\S+ \S+ (R )?\d{1,2}[A-F] [A-Z]{2,3}$|\S+ \S+ (R )?5\d{5} [A-R]{2}\d\d[A-X]{2}$)")]
+    private static partial System.Text.RegularExpressions.Regex ContestRx();
 
     // ---------- costruzione dei pacchetti (usata dal simulatore e dai test) ----------
     public sealed class Writer

@@ -76,18 +76,20 @@ const where = () => ({ band: S.own.band, mode: S.own.mode, freq: (S.own.dialMHz 
 let erasedAt = 0;
 export function rxPane() {
   const list = h('div', { class: 'vscroll declist rxpane' });
+  // il mio nominativo spicca dentro il messaggio, anche con /P o fra < >
+  const mark = (text, me) => !me ? text : text.split(' ').map((x, i) => [i ? ' ' : '', x.replace(/[<>;]/g, '').split('/').includes(me) || x.replace(/[<>;]/g, '') === me ? h('mark', { class: 'mycall' }, x) : x]);
   const el = h('section', { class: 'rxcol' }, h('header', null, 'Frequenza RX', h('span', { class: 'muted mono' })), list); const hz = el.querySelector('header span');
   let raf = 0;
   const secs = t => { let s = +t.slice(0, 2) * 3600 + +t.slice(2, 4) * 60 + +t.slice(4, 6); const n = Date.now() / 1000 % 86400; return s > n + 60 ? s - 86400 : s; };
   function draw() {
     raf = 0; const x = S.tx; if (!x) return; hz.textContent = x.rxFreq + ' Hz';
-    const me = (S.settings.callsign || '').toUpperCase(), from = erasedAt ? (erasedAt / 1000 % 86400) : -1e9, w = t => t.replace(/[<>]/g, '').split(' ');
-    const rows = [...store.decodes.slice(-600).filter(d => (Math.abs(d.df - x.rxFreq) <= 15 || (me && w(d.message).includes(me)) || (x.dx && d.call === x.dx))).map(d => ({ ...d, s: secs(d.time) })),
+    const me = (S.settings.callsign || '').toUpperCase(), from = erasedAt ? (erasedAt / 1000 % 86400) : -1e9, w = t => t.replace(/[<>]/g, '').replace(/^TU; /, '').split(' '), mine = x => !!me && x != null && (x === me || x.split('/').includes(me));
+    const rows = [...store.decodes.slice(-600).filter(d => (Math.abs(d.df - x.rxFreq) <= 15 || w(d.message).some(mine) || (x.dx && d.call === x.dx))).map(d => ({ ...d, s: secs(d.time) })),
       ...x.lines.filter(l => l.tx).map(l => ({ time: l.time, message: l.text, df: l.df, tx: true, partial: l.partial, s: secs(l.time) }))].filter(r => r.s >= from - 1).sort((a, b) => a.s - b.s).slice(-120);
     const newBottom = (S.settings.ui || {}).newestBottom; if (!newBottom) rows.reverse();
     if (!rows.length) { list.replaceChildren(h('div', { class: 'empty' }, 'Qui compaiono i tuoi messaggi, quelli per te e quelli sulla frequenza RX')); return; }
-    list.replaceChildren(...rows.map(r => h('div', { class: 'trow' + (r.tx ? ' tx' : me && w(r.message)[0] === me ? ' forme' : '') + (r.partial ? ' partial' : ''), title: r.partial ? 'Trasmesso solo in parte' : r.call ? 'Doppio clic: chiama ' + r.call : '', ondblclick: () => r.call && callStation({ id: r.id, call: r.call }) },
-      h('span', { class: 'utc' }, `${r.time.slice(0, 2)}:${r.time.slice(2, 4)}:${r.time.slice(4, 6)}`), h('span', null, r.tx ? 'TX' : (r.snr > 0 ? '+' : '') + r.snr), h('span', null, r.tx ? '' : r.dt.toFixed(1)), h('span', null, r.df), h('span', null, r.message))));
+    list.replaceChildren(...rows.map(r => h('div', { class: 'trow' + (r.tx ? ' tx' : mine(w(r.message)[0]) ? ' forme' : '') + (r.partial ? ' partial' : ''), title: r.partial ? 'Trasmesso solo in parte' : r.call ? 'Doppio clic: chiama ' + r.call : '', ondblclick: () => r.call && callStation({ id: r.id, call: r.call }) },
+      h('span', { class: 'utc' }, `${r.time.slice(0, 2)}:${r.time.slice(2, 4)}:${r.time.slice(4, 6)}`), h('span', null, r.tx ? 'TX' : (r.snr > 0 ? '+' : '') + r.snr), h('span', null, r.tx ? '' : r.dt.toFixed(1)), h('span', null, r.df), h('span', null, mark(r.message, me)), h('span', { class: 'who' }, r.tx ? 'Inviato' : mine(w(r.message)[0]) ? 'Per me' : ''))));
     if (newBottom) list.scrollTop = list.scrollHeight;
   }
   const go = () => { if (!raf) raf = requestAnimationFrame(draw); };

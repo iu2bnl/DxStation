@@ -19,6 +19,8 @@ function rowClass(d) {
 /** Che cosa c'è di nuovo nella stazione rispetto al log. */
 function flags(d) {
   const b = [];
+  if (d.dxp) b.push(`<span class="badge err" title="DXpedition o stazione speciale in corso${d.end ? ', fino al ' + d.end.slice(6) + '/' + d.end.slice(4, 6) : ''}">On Air</span>`);
+  if (d.contest) b.push(`<span class="badge test" title="Stazione in contest${d.contests ? ': ' + esc(d.contests) : ''}">In contest</span>`);
   if (d.newDxcc) b.push('<span class="badge new" title="Paese mai collegato">Nuovo paese</span>');
   else if (d.newBand) b.push('<span class="badge warn" title="Paese mai collegato su questa banda">Nuova banda</span>');
   if (d.newGrid) b.push('<span class="badge info" title="Locatore mai collegato">Nuovo loc.</span>');
