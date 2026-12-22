@@ -63,7 +63,7 @@ public sealed partial class Backend : IDisposable
       "rx": {"device":"","channel":"left","mode":"FT8","dial":14.074,"autoStart":false,"fmin":200,"fmax":3500,"restoreDial":false,"saveWav":"none","wavDir":"","allTxt":"none"},
       "tx": {"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
              "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true},
-      "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"grey":true,"macros":[]},
+      "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
       "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true},
       "log": {"how":"auto","rtty":false,"reports":false,"distance":false,"clearDx":false,"myCall":false,"myGrid":false,"sinceOn":false,"since":""},
       "psk": {"send":false},

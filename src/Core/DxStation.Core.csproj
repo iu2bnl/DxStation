@@ -14,4 +14,8 @@
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- rete neurale per leggere il CW, addestrata a parte -->
+    <EmbeddedResource Include="Digital\cwnet.bin" LogicalName="DxStation.Core.cwnet.bin" Condition="Exists('Digital\cwnet.bin')" />
+  </ItemGroup>
 </Project>

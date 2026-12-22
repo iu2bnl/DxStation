@@ -34,6 +34,9 @@ public sealed class CwDecoder
     public double MaxHz { get; set; } = 1100;
     /// <summary>Nota scelta a mano (Hz); 0 = automatica.</summary>
     public double FixedHz { get; set; }
+    /// <summary>Lettere lette dalla rete neurale (motore AI) invece che dal motore classico, se la rete c'è.</summary>
+    public bool UseNet { get; set; } = true;
+    public bool NetActive => UseNet && CwNet.Shared != null;
     public double ToneHz => FixedHz > 0 ? FixedHz : _tone;
     public double Wpm => 1200 / _dot;
     /// <summary>Rapporto segnale/rumore nella banda di 500 Hz, in dB.</summary>
@@ -113,6 +116,7 @@ public sealed class CwDecoder
         if (!_locked) foreach (var d in new[] { bestDot * 0.95, bestDot * 1.05 }) { var p = Viterbi(llr, skip, d); p.Score -= Math.Pow(Math.Log(d / 55) / 0.6, 2) / 2; if (p.Score > best!.Score) { best = p; bestDot = d; } }
         var chars = best!.Chars; int end = env.Length; if (chars.Count > 0) _dot = _locked ? _dot * 0.7 + bestDot * 0.3 : bestDot;
         if (_locked && chars.Count > 0 && best.MarkDot > 0) _dot = _dot * 0.9 + 0.1 * Math.Clamp(best.MarkDot, _dot * 0.8, _dot * 1.25);
+        if (NetActive) chars = NetChars(a, skip, end);
 
         // definitive: lettere abbastanza vecchie e lette uguali due volte di fila; dopo una pausa lunga, tutte
         string all = string.Concat(chars.Select(c => (c.Space ? " " : "") + CwCode.Show(c.C))); double guard = Math.Max(1100, 13 * _dot), quiet = chars.Count > 0 ? (end - chars[^1].End) * 2 : 0;
@@ -134,6 +138,24 @@ public sealed class CwDecoder
         double silent = chars.Count > 0 ? quiet : (end - skip) * 2.0;
         if (Tail.Length == 0 && best.Ended && silent > Math.Max(1300, 18 * _dot)) { _open = false; _locked = false; _idle = true; _from = Math.Max(_from, _n - (long)(Rate * 0.5)); }
         Updated?.Invoke();
+    }
+
+    /// <summary>Lettere della rete neurale nello stesso formato del motore classico (fine in campioni a 500 Hz da a).</summary>
+    private List<(char C, bool Space, int End)> NetChars(long a, int skip, int end)
+    {
+        int m = (int)(_n - a); var x = new float[m]; for (int i = 0; i < m; i++) x[i] = _ring[(a + i) % RingLen];
+        var em = CwNet.Greedy(CwNet.Shared!.Run(CwNet.Features(x, ToneHz))); var o = new List<(char, bool, int)>();
+        // le lettere già date per definitive si rileggono come contesto e si scartano
+        double cut = _idle ? skip : skip + Math.Max(10, _dot); bool space = false; // due punti (in campioni a 500 Hz sono _dot); dopo un cambio di nota o una pausa non c'è niente da scartare
+        const int Per = CwNet.Down * CwNet.Hop / Dec, Mid = CwNet.Win / 2 / Dec;
+        foreach (var (c, f, _) in em)
+        {
+            int e = Math.Min(end, f * Per + Mid);
+            if (c == ' ') { space = true; continue; }
+            if (e <= cut) { space = false; continue; }
+            o.Add((c, space, e)); space = false;
+        }
+        return o;
     }
 
     /// <summary>Stessa nota e stessa velocità: stessa stazione. Altrimenti una lettera nuova.</summary>
@@ -173,7 +195,7 @@ public sealed class CwDecoder
         double have = cur >= 1 && cur < w - 1 ? Math.Max(top[cur], Math.Max(top[cur - 1], top[cur + 1])) : 0;
         if (Math.Abs(t - _toneNew) > 12) { _toneNew = t; _toneVotes = 0; }
         // a passaggio finito basta poco; a metà di un passaggio la nota nuova deve essere ben più forte
-        if (top[b] > have * (_open ? 4 : 1.4) && ++_toneVotes >= (_open ? 3 : 1)) { if (_open) Commit(); Tail = _last = ""; _tone = t; _locked = false; _toneVotes = 0; _from = Math.Max(0, _n - Rate * 3 / 2); _idle = true; }
+        if (top[b] > have * (_open ? 4 : 1.4) && ++_toneVotes >= (_open ? 3 : 1)) { if (_open) Commit(); Tail = _last = ""; _tone = t; _locked = false; _toneVotes = 0; _from = Math.Max(0, _n - (NetActive ? Rate * 3 : Rate * 3 / 2)); _idle = true; }
     }
 
     // ---------------- inviluppo ----------------

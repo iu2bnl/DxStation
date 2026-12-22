@@ -93,20 +93,21 @@ function cwPanel({ scope, qso, inCw, toCw }) {
     const ports = [...new Set([...o.ports, set.port].filter(Boolean))], port = select([['', ports.length ? 'Scegli…' : 'Nessuna porta COM'], ...ports.map(p => [p, p + (p === o.rigPort ? ' (CAT)' : '')])], set.port || '');
     const key = select([['rts', 'Linea RTS'], ['dtr', 'Linea DTR']], set.key), ptt = select([['dtr', 'Linea DTR'], ['rts', 'Linea RTS'], ['cat', 'CAT della radio'], ['none', 'Nessuno: break-in della radio']], set.ptt);
     const num = (v, a, b) => h('input', { type: 'number', class: 'mono', min: a, max: b, step: '10', value: v }), lead = num(set.lead, 0, 500), lo = num(set.fmin, 150, 2500), hi = num(set.fmax, 250, 3000);
+    const engine = select([['ai', 'AI: rete neurale (consigliato)'], ['classic', 'Classico']], set.engine === 'classic' ? 'classic' : 'ai');
     const dev = select([['', 'Ingresso predefinito di Windows'], ...d.devices.map(x => [x.id, (x.output ? '🔊 ' : '') + x.name])], r.device), chan = select([['left', 'Sinistro'], ['right', 'Destro'], ['both', 'Entrambi']], r.channel);
     if (r.device && !d.devices.some(x => x.id === r.device)) { dev.append(h('option', { value: r.device }, 'Dispositivo scelto (non collegato)')); dev.value = r.device; }
     const rows = macros().map(([n, s], i) => [h('input', { value: n, maxlength: '14' }), h('input', { class: 'mono', value: s, maxlength: '300' }), i]);
     const ok = async () => {
       if (ptt.value === key.value) { toast('Tasto e PTT non possono usare la stessa linea', 'warn'); return; }
       try {
-        load(await call('cw.set', { port: port.value, key: key.value, ptt: ptt.value, lead: +lead.value || 0, fmin: +lo.value || 300, fmax: +hi.value || 1100, macros: rows.map(([n, s, i]) => [n.value.trim() || MACROS[i][0], s.value.trim() || MACROS[i][1]]) }), true);
+        load(await call('cw.set', { port: port.value, key: key.value, ptt: ptt.value, lead: +lead.value || 0, fmin: +lo.value || 300, fmax: +hi.value || 1100, engine: engine.value, macros: rows.map(([n, s, i]) => [n.value.trim() || MACROS[i][0], s.value.trim() || MACROS[i][1]]) }), true);
         if (dev.value !== r.device || chan.value !== r.channel) await call('rx.set', { device: dev.value, channel: chan.value });
         closeModal(); toast('Impostazioni CW salvate', 'ok');
       } catch (e) { toast(e.message, 'error', 6000); }
     };
     openModal(h('div', { class: 'dialog' }, h('header', null, 'Impostazioni CW'), h('div', { class: 'body' }, h('div', { style: 'grid-column:1/-1;flex:1;min-width:0' },
       h('div', { class: 'form' }, field('Porta COM del tasto', port, 'c3'), field('Tasto', key, 'c3'), field('PTT', ptt, 'c4'), field('Anticipo PTT (ms)', lead, 'c2'),
-        field('Ingresso audio', dev, 'c6'), field('Canale', chan, 'c2'), field('Nota da (Hz)', lo, 'c2'), field('Nota a (Hz)', hi, 'c2')),
+        field('Ingresso audio', dev, 'c6'), field('Canale', chan, 'c2'), field('Nota da (Hz)', lo, 'c2'), field('Nota a (Hz)', hi, 'c2'), field('Motore di lettura', engine, 'c6')),
       h('div', { class: 'hint', style: 'margin:10px 0' }, 'La FT-710 crea due porte COM sul cavo USB: il CAT usa quella «Enhanced», per il tasto scegli la «Standard». Nel menu CW della radio la voce PC KEYING deve indicare la stessa linea del tasto. L\'ingresso audio è lo stesso della scheda FT8-FT4-FT2.'),
       h('div', { class: 'cwedit' }, ...rows.flatMap(([n, s, i]) => [h('b', { class: 'mono' }, 'F' + (i + 1)), n, s])),
       h('div', { class: 'hint', style: 'margin-top:8px' }, 'Nei testi {MYCALL} {CALL} {RST} {NAME} {MYNAME} {MYQTH} {MYGRID} prendono i valori dal nuovo QSO e dalle impostazioni; <SK> <AR> <BT> <KN> <AS> sono i segnali di procedura.'))),

@@ -16,9 +16,11 @@ static class CwTests
         foreach (var (on, len) in key) for (int i = (int)(on * 12000); i < (on + len) * 12000 && i < n; i++) { double u = i / 12000.0 - on, k = Math.Min(1, Math.Min(u, len - u) / 0.005); x[i] = (float)(A * k * (1 - fade * (0.5 + 0.5 * Math.Sin(2 * Math.PI * i / 12000 / 7))) * Math.Sin(2 * Math.PI * hz * i / 12000)); }
         for (int i = 0; i < n; i++) x[i] += (float)(sd * G()); return x;
     }
+    /// <summary>Motore usato nelle prove: rete neurale (se inclusa) o classico.</summary>
+    public static bool Net = true;
     public static (string Text, CwDecoder D, string Stations) Read(float[] x, CwDecoder? d = null)
     {
-        d ??= new CwDecoder(); var s = new System.Text.StringBuilder(); string st = ""; d.Text += t => { if (t.New) { if (s.Length > 0) s.Append(' '); st += t.Station; } s.Append(t.Text); };
+        d ??= new CwDecoder { UseNet = Net }; var s = new System.Text.StringBuilder(); string st = ""; d.Text += t => { if (t.New) { if (s.Length > 0) s.Append(' '); st += t.Station; } s.Append(t.Text); };
         for (int i = 0; i < x.Length; i += 480) d.Push(x.AsSpan(i, Math.Min(480, x.Length - i))); d.Commit(); return (s.ToString().Trim(), d, st);
     }
     /// <summary>Errori per carattere (distanza di Levenshtein sul testo giusto).</summary>
@@ -54,12 +56,24 @@ static class CwTests
 
     public static void Decoder()
     {
-        void T(string name, double max, float[] x) { var r = Read(x); double c = Cer(Qso, r.Text); Tests.Check(c <= max, $"CW: {name}, errori {c * 100:0.0}% ({r.Text})"); }
+        Tests.Check(CwNet.Shared != null, "CW: rete neurale inclusa nel programma");
+        foreach (var net in new[] { false, true }) Decoder(net);
+        // dove il motore AI deve fare meglio: evanescenza vera e scariche
+        Parallel.Invoke(new ParallelOptions { MaxDegreeOfParallelism = 3 },
+            () => { var r = Read(Hard(Qso, new Air(22, 8, Qsb: 0.5), 640, 21), new CwDecoder()); double c = Cer(Qso, r.Text); Tests.Check(c <= QsbMax, $"CW AI: evanescenza profonda, errori {c * 100:0.0}% ({r.Text})"); },
+            () => { var r = Read(Hard(Qso, new Air(24, 6, Qrn: 3), 560, 22), new CwDecoder()); double c = Cer(Qso, r.Text); Tests.Check(c <= QrnMax, $"CW AI: scariche, errori {c * 100:0.0}% ({r.Text})"); });
+    }
+    public static double QsbMax = 0.15, QrnMax = 0.05;
+
+    private static void Decoder(bool net)
+    {
+        string E = net ? "CW AI" : "CW classico"; CwDecoder D() => new() { UseNet = net };
+        void T(string name, double max, float[] x) { var r = Read(x, D()); double c = Cer(Qso, r.Text); Tests.Check(c <= max, $"{E}: {name}, errori {c * 100:0.0}% ({r.Text})"); }
         Parallel.Invoke(new ParallelOptions { MaxDegreeOfParallelism = 3 },
             () => T("12 parole al minuto", 0.01, Make(Qso, 12, 600, 6, 1)), () => T("20 parole al minuto, segnale debole", 0.02, Make(Qso, 20, 700, 3, 2)), () => T("35 parole al minuto", 0.01, Make(Qso, 35, 500, 10, 3)), () => T("manipolazione a mano", 0.03, Make(Qso, 20, 650, 12, 4, 0.12)),
-            () => { var r = Read(Two()); Tests.Check(r.Stations == "ABA" && r.Text == "CQ CQ DE IK1ABC K IK1ABC DE DL5XYZ DL5XYZ K DL5XYZ DE IK1ABC UR 599 K", $"CW: due stazioni riconosciute ({r.Stations} {r.Text})"); },
-            () => { var q = new Random(3); var n = new float[12000 * 60]; for (int i = 0; i < n.Length; i++) n[i] = (float)(0.05 * (q.NextDouble() + q.NextDouble() + q.NextDouble() - 1.5)); Tests.Eq(Read(n).Text, "", "CW: dal solo rumore non esce testo"); },
-            () => { var x = Make("CQ TEST DE IK1ABC", 25, 600, 15, 5); var y = Make("ZZZZZZZ ZZZZ ZZZZ", 25, 900, 22, 6); for (int i = 0; i < x.Length && i < y.Length; i++) x[i] += y[i]; Tests.Check(Read(x, new CwDecoder { FixedHz = 600 }).Text.Contains("DE IK1ABC"), "CW: con la nota scelta a mano legge quella, non la più forte"); });
+            () => { var r = Read(Two(), D()); Tests.Check(r.Stations == "ABA" && r.Text == "CQ CQ DE IK1ABC K IK1ABC DE DL5XYZ DL5XYZ K DL5XYZ DE IK1ABC UR 599 K", $"{E}: due stazioni riconosciute ({r.Stations} {r.Text})"); },
+            () => { var q = new Random(3); var n = new float[12000 * 60]; for (int i = 0; i < n.Length; i++) n[i] = (float)(0.05 * (q.NextDouble() + q.NextDouble() + q.NextDouble() - 1.5)); Tests.Eq(Read(n, D()).Text, "", $"{E}: dal solo rumore non esce testo"); },
+            () => { var x = Make("CQ TEST DE IK1ABC", 25, 600, 15, 5); var y = Make("ZZZZZZZ ZZZZ ZZZZ", 25, 900, 22, 6); for (int i = 0; i < x.Length && i < y.Length; i++) x[i] += y[i]; Tests.Check(Read(x, new CwDecoder { FixedHz = 600, UseNet = net }).Text.Contains("DE IK1ABC"), $"{E}: con la nota scelta a mano legge quella, non la più forte"); });
     }
 
     public static void Keyer()
@@ -109,6 +123,72 @@ static class CwTests
 
     /// <summary>Solo le prove CW.</summary>
     public static int Only(string res) { Parallel.Invoke(Decoder, () => Station(res), LevelTests.Rule, () => LevelTests.Run(res)); Keyer(); return 0; }
+
+    /// <summary>Condizioni d'aria per le prove più dure.</summary>
+    public sealed record Air(double Wpm, double Snr, double Jitter = 0, double Qsb = 0, double QrmHz = 0, double QrmDb = 0, double Qrn = 0, double Drift = 0);
+
+    /// <summary>Come Make, con evanescenza di Rayleigh (Qsb in Hz), una seconda stazione vicina (QrmHz, QrmDb rispetto alla prima), scariche al secondo (Qrn) e deriva della nota (Hz in tutto).</summary>
+    public static float[] Hard(string text, Air a, double hz, int seed)
+    {
+        var x = Make(text, a.Wpm, hz, a.Snr, seed, a.Jitter); var r = new Random(seed * 7919 + 1); double G() => Math.Sqrt(-2 * Math.Log(1 - r.NextDouble())) * Math.Cos(2 * Math.PI * r.NextDouble());
+        const double A = 0.1; double sd = A / Math.Sqrt(2) / Math.Pow(10, a.Snr / 20) * Math.Sqrt(6000 / 500.0);
+        if (a.Qsb > 0 || a.Drift != 0)
+        {
+            // il rumore resta, il segnale si rifà con guadagno complesso (Rayleigh) e deriva
+            var clean = Make(text, a.Wpm, hz, 300, seed, a.Jitter); for (int i = 0; i < x.Length; i++) x[i] -= clean[i];
+            double k = Math.Exp(-2 * Math.PI * a.Qsb / 100), gr = 1, gi = 0, nr = 0, ni = 0, ph = 0; const int every = 120; double norm = Math.Sqrt((1 - k * k) / 2);
+            var q = new Random(seed * 31 + 5); double Q() => Math.Sqrt(-2 * Math.Log(1 - q.NextDouble())) * Math.Cos(2 * Math.PI * q.NextDouble());
+            // più semplice e sicuro: busta del tasto rifatta dal testo
+            var keyEnv = Envelope(text, a.Wpm, seed, a.Jitter, x.Length); if (a.Qsb > 0) for (int i = 0; i < 300; i++) { nr = k * nr + Q(); ni = k * ni + Q(); }
+            for (int i = 0; i < x.Length; i++)
+            {
+                if (a.Qsb > 0 && i % every == 0) { nr = k * nr + Q(); ni = k * ni + Q(); gr = nr * norm; gi = ni * norm; }
+                ph += 2 * Math.PI * (hz + a.Drift * i / x.Length) / 12000; x[i] += (float)(A * keyEnv[i] * (gr * Math.Sin(ph) + gi * Math.Cos(ph)));
+            }
+        }
+        if (a.QrmDb != 0 || a.QrmHz != 0) { var o = Make(Other[seed % Other.Length], 18 + seed % 13, hz + a.QrmHz, 300, seed + 99, 0.05, 0, 0.3, 0); double g = Math.Pow(10, a.QrmDb / 20); for (int i = 0; i < x.Length && i < o.Length; i++) x[i] += (float)(g * o[i]); }
+        if (a.Qrn > 0) { int n = (int)(a.Qrn * x.Length / 12000.0); for (int c = 0; c < n; c++) { int at = r.Next(x.Length); double amp = sd * (8 + 20 * r.NextDouble()), tau = 12000 * (0.001 + 0.006 * r.NextDouble()); for (int i = at; i < x.Length && i < at + 6 * tau; i++) x[i] += (float)(amp * Math.Exp(-(i - at) / tau) * G()); } }
+        return x;
+    }
+    private static readonly string[] Other = ["TEST DE OK1RR OK1RR TEST", "CQ CQ DE W1AW W1AW K", "UR 5NN 5NN TU", "QRZ? DE EA3XYZ", "R R TNX 73 73 DE G4ABC"];
+    /// <summary>Busta del tasto (0-1) per il testo, con gli stessi tempi di Make.</summary>
+    public static float[] Envelope(string text, double wpm, int seed, double jitter, int n, double before = 1.5)
+    {
+        var r = new Random(seed); double G() => Math.Sqrt(-2 * Math.Log(1 - r.NextDouble())) * Math.Cos(2 * Math.PI * r.NextDouble());
+        double dot = 1200 / wpm / 1000; var key = new List<(double On, double Len)>(); double t = before; double J(double x) => x * Math.Max(0.4, 1 + jitter * G());
+        foreach (var c in text) { if (c == ' ') { t += J(4 * dot); continue; } foreach (var e in CwCode.Table[c]) { double l = J((e == '.' ? 1 : 3) * dot); key.Add((t, l)); t += l + J(dot); } t += J(2 * dot); }
+        var x = new float[n]; foreach (var (on, len) in key) for (int i = (int)(on * 12000); i < (on + len) * 12000 && i < n; i++) { double u = i / 12000.0 - on; x[i] = (float)Math.Min(1, Math.Min(u, len - u) / 0.005); }
+        return x;
+    }
+
+    /// <summary>Prova dura, uguale per i due motori: errori per caso e media.</summary>
+    /// <summary>Confronta la rete in C# con quella dell'addestramento sullo stesso audio.</summary>
+    public static int NetCheck(string bin, string test)
+    {
+        using var fs = File.OpenRead(bin); var net = new CwNet(fs); using var r = new BinaryReader(File.OpenRead(test));
+        int n = r.ReadInt32(), T = r.ReadInt32(); var x = new float[n]; for (int i = 0; i < n; i++) x[i] = r.ReadSingle();
+        var f = CwNet.Features(x, 703); double df = 0; for (int b = 0; b < CwNet.Bands; b++) for (int t = 0; t < f[b].Length; t++) df = Math.Max(df, Math.Abs(f[b][t] - r.ReadSingle()));
+        var sw = Stopwatch.StartNew(); var lp = net.Run(f); var ms = sw.Elapsed.TotalMilliseconds; double dl = 0; for (int t = 0; t < T; t++) for (int v = 0; v < CwNet.Vocab.Length; v++) dl = Math.Max(dl, Math.Abs(Math.Exp(lp[t][v]) - Math.Exp(r.ReadSingle())));
+        Console.WriteLine($"frame {f[0].Length}/{lp.Length} (attesi {T}), scarto bande {df:g3}, scarto probabilità {dl:g3}, {ms:0} ms per {n / 12000.0:0} s: «{string.Concat(CwNet.Greedy(lp).Select(c => c.C))}»");
+        return df < 2e-3 && dl < 2e-3 && lp.Length == T ? 0 : 1;
+    }
+
+    public static int Hard(bool net = true)
+    {
+        Net = net; Console.WriteLine(net && CwNet.Shared != null ? "motore AI" : "motore classico");
+        var cases = new List<(string Name, Air A)>();
+        foreach (var w in new[] { 15.0, 25, 35 }) foreach (var s in new[] { 3.0, 0, -3, -6 }) cases.Add(($"{w} WPM {s} dB", new Air(w, s)));
+        cases.Add(("QSB 0,3 Hz 10 dB", new Air(22, 10, Qsb: 0.3))); cases.Add(("QSB 1 Hz 6 dB", new Air(22, 6, Qsb: 1))); cases.Add(("mano 15% 3 dB", new Air(20, 3, 0.15))); cases.Add(("mano 25% 10 dB", new Air(20, 10, 0.25)));
+        cases.Add(("QRM +120 Hz uguale 6 dB", new Air(24, 6, QrmHz: 120, QrmDb: 0))); cases.Add(("QRM +250 Hz +10 dB", new Air(24, 6, QrmHz: 250, QrmDb: 10))); cases.Add(("QRN 3/s 6 dB", new Air(24, 6, Qrn: 3))); cases.Add(("deriva 30 Hz 6 dB", new Air(24, 6, Drift: 30)));
+        var sw = Stopwatch.StartNew(); var o = new double[cases.Count]; var ex = new string[cases.Count]; double secs = 0; var cpu0 = Process.GetCurrentProcess().TotalProcessorTime;
+        Parallel.For(0, cases.Count, new ParallelOptions { MaxDegreeOfParallelism = 5 }, i => { double c = 0; for (int k = 0; k < 3; k++) { var au = Hard(Qso, cases[i].A, 520 + 110 * k, 11 + 17 * k + i); lock (o) secs += au.Length / 12000.0; var r = Read(au); c += Cer(Qso, r.Text) / 3; if (k == 0) ex[i] = r.Text; } o[i] = c; });
+        var cpu = (Process.GetCurrentProcess().TotalProcessorTime - cpu0).TotalSeconds; Console.WriteLine($"processore: {cpu / secs * 100:0.0}% di un core ({secs:0} s di audio)");
+        for (int i = 0; i < cases.Count; i++) Console.WriteLine($"{cases[i].Name,-26} {o[i] * 100,6:0.0}%  {ex[i][..Math.Min(90, ex[i].Length)]}");
+        var q = new Random(3); var noise = new float[12000 * 120]; for (int i = 0; i < noise.Length; i++) noise[i] = (float)(0.05 * (q.NextDouble() + q.NextDouble() + q.NextDouble() - 1.5)); var fq = Read(noise).Text;
+        var fn = Read(Hard(" ", new Air(20, 0, Qrn: 4), 600, 5)).Text;
+        Console.WriteLine($"MEDIA {o.Average() * 100:0.0}%  · rumore 2 min: «{fq}» · scariche: «{fn}» · {sw.Elapsed.TotalSeconds:0} s");
+        return 0;
+    }
 
     public static int Bench()
     {

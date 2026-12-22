@@ -64,7 +64,7 @@ public sealed partial class Backend
 
     private void ApplyCw()
     {
-        lock (_cwDec) { double lo = Math.Clamp(CfgInt("cw.fmin", 300), 150, 2500); _cwDec.MinHz = lo; _cwDec.MaxHz = Math.Clamp(CfgInt("cw.fmax", 1100), lo + 100, 3000); }
+        lock (_cwDec) { double lo = Math.Clamp(CfgInt("cw.fmin", 300), 150, 2500); _cwDec.MinHz = lo; _cwDec.MaxHz = Math.Clamp(CfgInt("cw.fmax", 1100), lo + 100, 3000); _cwDec.UseNet = _settings["cw"]?["engine"]?.ToString() != "classic"; }
         _cwKey.Wpm = CfgInt("cw.wpm", 25); _cwKey.LeadMs = Math.Clamp(CfgInt("cw.lead", 50), 0, 500);
     }
 

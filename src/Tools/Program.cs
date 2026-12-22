@@ -15,7 +15,8 @@ return args.FirstOrDefault() switch
     "test" => await Tests.Run(args.ElementAtOrDefault(1) ?? "."),
     "serve" => await DevServer.Run(args),
     "ftx" => FtxTools.Run(args),
-    "cw" => args.Length > 1 ? CwTests.Only(args[1]) : CwTests.Bench(),
+    "cwnet" => CwTests.NetCheck(args[1], args[2]),
+    "cw" => args.Length > 1 ? args[1] == "hard" ? CwTests.Hard(args.Length < 3 || args[2] != "classic") : CwTests.Only(args[1]) : CwTests.Bench(),
     _ => Usage(),
 };
 

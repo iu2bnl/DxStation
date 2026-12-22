@@ -123,6 +123,7 @@ La pagina **Stazione → CW** è la pagina Radio con in più la lettura del CW e
 
 **Leggere.** Metti la radio in CW e premi **Avvia la ricezione**. Il programma segue da solo la nota più forte e la velocità. Ogni stazione ha una lettera e un colore (A, B…): cambiano quando cambiano nota o velocità. In grigio ci sono le ultime lettere, che possono ancora cambiare.
 
+- **Motore AI**: le lettere le riconosce una rete neurale inclusa nel programma, addestrata su molte ore di CW simulato con rumore, evanescenza, scariche, stazioni vicine e manipolazione a mano. Funziona senza internet e senza installare altro. Rispetto al motore classico sbaglia molto meno con evanescenza, scariche e segnali deboli, e usa circa un decimo di un core del processore mentre c'è un segnale. Nelle impostazioni (☰), alla voce **Motore di lettura**, si può tornare al motore **Classico**. La nota e la velocità le misura comunque il motore classico.
 - **Clic sul waterfall**: legge la nota in quel punto, utile con più segnali vicini. **Nota automatica** torna a seguire la più forte. La fascia verde è la zona in cui cerca la nota.
 - **Clic su un nominativo**: va nel Nuovo QSO. **Clic su un rapporto** (599, 5NN): va in RST ricevuto.
 - **Copia**, **Cancella** e **Salva…** (file di testo) riguardano la lettura.
