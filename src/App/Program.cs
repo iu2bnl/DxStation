@@ -29,6 +29,11 @@ public static class Program
         Minimized = args.Contains("--minimized");
         using var mutex = new Mutex(true, "DxStation.SingleInstance", out bool first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "DxStation.Show");
+        if (!first && args.Contains("--restart"))
+        {
+            // riavvio dopo un ripristino: si aspetta che la copia di prima finisca di chiudersi
+            try { first = mutex.WaitOne(TimeSpan.FromSeconds(60)); } catch (AbandonedMutexException) { first = true; }
+        }
         if (!first) { if (!Minimized) show.Set(); return; } // è già aperto, magari vicino all'orologio: si mostra quello
         var english = !System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("it");
         if (Mutex.TryOpenExisting("MyDxLog.SingleInstance", out var old))
@@ -153,6 +158,13 @@ public sealed class MainWindow : Window
         b.PickWav = () => Dispatcher.Invoke(() => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "WAV|*.wav" }; return d.ShowDialog(this) == true ? d.FileName : null; });
         b.AutostartGet = () => { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey); return k?.GetValue("DxStation") != null; };
         b.AutostartSet = on => { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey); if (on) k.SetValue("DxStation", $"\"{Environment.ProcessPath}\" --minimized"); else k.DeleteValue("DxStation", false); };
+        b.PickFile = filter => Dispatcher.Invoke(() => { var d = new Microsoft.Win32.OpenFileDialog { Filter = filter }; return d.ShowDialog(this) == true ? d.FileName : null; });
+        b.PickFolder = () => Dispatcher.Invoke(() => { var d = new Microsoft.Win32.OpenFolderDialog(); return d.ShowDialog(this) == true ? d.FolderName : null; });
+        b.Restart = () => Dispatcher.BeginInvoke(() =>
+        {
+            try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--restart") { UseShellExecute = false }); _exit = true; Close(); }
+            catch (Exception ex) { Post("toast", new { kind = "error", text = "Riavvio non riuscito: chiudi e riapri DxStation. " + ex.Message }); }
+        });
         b.InstallUpdate = file => Dispatcher.BeginInvoke(() =>
         {
             try { Process.Start(new ProcessStartInfo(file, "/SILENT /AUTOUPDATE=1") { UseShellExecute = true }); _exit = true; Close(); }

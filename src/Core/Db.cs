@@ -51,6 +51,15 @@ public sealed class Db : IDisposable
                 last_error TEXT NOT NULL DEFAULT '', PRIMARY KEY (qso_id, service));
               PRAGMA user_version=1;");
         }
+        if (ver < 2)
+        {
+            // propagazione: conteggi per giorno, ora, banda ed entità; ROS letto in trasmissione
+            Exec(@"CREATE TABLE IF NOT EXISTS prop (day TEXT NOT NULL, hour INTEGER NOT NULL, band TEXT NOT NULL, dxcc TEXT NOT NULL, src TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0,
+                     PRIMARY KEY (day, hour, band, dxcc, src));
+                   CREATE TABLE IF NOT EXISTS swr (ts INTEGER NOT NULL, band TEXT NOT NULL, swr REAL NOT NULL, watt REAL NOT NULL);
+                   CREATE INDEX IF NOT EXISTS ix_swr_band ON swr(band, ts);
+                   PRAGMA user_version=2;");
+        }
     }
 
     // ---------- helper ----------
@@ -436,6 +445,47 @@ public sealed class Db : IDisposable
         return d;
     }
 
+    // ---------- contest ----------
+    /// <summary>Ultimo numero progressivo inviato in un contest e se il nominativo è già a log in quella banda e modo.</summary>
+    public (int LastNr, bool Dupe, long Count) Contest(string name, string call, string band, string mode)
+    {
+        if (name.Length == 0) return (0, false, 0);
+        var n = Scalar($"SELECT MAX(CAST({Extra("stx")} AS INTEGER)) FROM qso WHERE upper({Extra("contest_id")})=upper($n)", ("$n", name));
+        long count = (long)(Scalar($"SELECT COUNT(*) FROM qso WHERE upper({Extra("contest_id")})=upper($n)", ("$n", name)) ?? 0L);
+        bool dupe = call.Length > 0 && Scalar($"SELECT 1 FROM qso WHERE upper({Extra("contest_id")})=upper($n) AND call=$c AND band=$b AND {ModeSql}=$m LIMIT 1",
+            ("$n", name), ("$c", call.ToUpperInvariant()), ("$b", band.ToLowerInvariant()), ("$m", mode.ToUpperInvariant())) != null;
+        return (n is null ? 0 : Convert.ToInt32(n), dupe, count);
+    }
+
+    // ---------- propagazione ----------
+    public void AddProp(IEnumerable<KeyValuePair<(string Day, int Hour, string Band, string Dxcc, string Src), int>> rows)
+    {
+        lock (_lock)
+        {
+            using var tx = _c.BeginTransaction();
+            foreach (var (k, n) in rows)
+            {
+                using var cmd = Cmd("INSERT INTO prop(day,hour,band,dxcc,src,n) VALUES($d,$h,$b,$x,$s,$n) ON CONFLICT(day,hour,band,dxcc,src) DO UPDATE SET n=n+$n",
+                    ("$d", k.Day), ("$h", k.Hour), ("$b", k.Band), ("$x", k.Dxcc), ("$s", k.Src), ("$n", n));
+                cmd.Transaction = tx; cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+            using var old = Cmd("DELETE FROM prop WHERE day < $d", ("$d", DateTime.UtcNow.AddDays(-120).ToString("yyyyMMdd"))); old.ExecuteNonQuery();
+        }
+    }
+    /// <summary>Conteggi per un'entità (o per tutte, con dxcc vuoto) a partire da un giorno.</summary>
+    public List<(int Hour, string Band, string Src, long N)> Prop(string dxcc, string fromDay) =>
+        Query("SELECT hour, band, src, SUM(n) AS n FROM prop WHERE day >= $f AND ($x = '' OR dxcc = $x) GROUP BY hour, band, src", ("$f", fromDay), ("$x", dxcc))
+            .Select(r => ((int)(long)r["hour"]!, (string)r["band"]!, (string)r["src"]!, (long)r["n"]!)).ToList();
+    public string? PropSince() => Scalar("SELECT MIN(day) FROM prop") as string;
+
+    // ---------- ROS ----------
+    public void AddSwr(DateTime at, string band, double swr, double watt) =>
+        Exec("INSERT INTO swr(ts,band,swr,watt) VALUES($t,$b,$s,$w)", ("$t", new DateTimeOffset(at, TimeSpan.Zero).ToUnixTimeSeconds()), ("$b", band), ("$s", swr), ("$w", watt));
+    public List<(DateTime At, string Band, double Swr, double Watt)> Swr(DateTime from) =>
+        Query("SELECT ts, band, swr, watt FROM swr WHERE ts >= $f ORDER BY ts", ("$f", new DateTimeOffset(from, TimeSpan.Zero).ToUnixTimeSeconds()))
+            .Select(r => (DateTimeOffset.FromUnixTimeSeconds((long)r["ts"]!).UtcDateTime, (string)r["band"]!, Convert.ToDouble(r["swr"]), Convert.ToDouble(r["watt"]))).ToList();
+
     // ---------- coda di upload ----------
     public void Enqueue(long qsoId, string service) =>
         Exec("INSERT OR IGNORE INTO upload_queue(qso_id, service) VALUES($i,$s)", ("$i", qsoId), ("$s", service));
@@ -472,5 +522,11 @@ public sealed class Db : IDisposable
         return file;
     }
 
-    public void Dispose() => _c.Dispose();
+    /// <summary>Copia coerente del database, compreso ciò che è ancora nel giornale.</summary>
+    public void BackupTo(string file)
+    {
+        lock (_lock) { using var b = new SqliteConnection($"Data Source={file};Pooling=False"); b.Open(); _c.BackupDatabase(b); }
+    }
+
+        public void Dispose() => _c.Dispose();
 }

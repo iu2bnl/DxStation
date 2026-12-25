@@ -1,4 +1,4 @@
-import { S, call, on, h, t, toast, openModal, closeModal, field, select, refreshInit } from './core.js';
+import { S, call, on, h, t, toast, openModal, closeModal, field, select, refreshInit, confirmDialog, num } from './core.js';
 import { dxTab } from './dxsettings.js';
 import { generalTab, radioTab, audioTab, reportingTab } from './station.js';
 
@@ -160,10 +160,48 @@ export default function (view, params) {
       h('div', { class: 'row' },
         h('button', { onclick: async e => { e.target.disabled = true; try { const r = await call('cty.update'); toast(`File dei paesi aggiornato: ${r.version} (${r.entities} entità)`, 'ok'); await refreshInit(); } catch (err) { toast('Aggiornamento non riuscito: ' + err.message, 'error'); } e.target.disabled = false; } }, 'Aggiorna il file dei paesi'),
         h('button', { onclick: async () => { try { const r = await call('backup.now'); toast('Copia di sicurezza salvata in ' + r.file, 'ok', 8000); } catch (err) { toast(err.message, 'error'); } } }, 'Crea copia di sicurezza (ADIF)'),
-        h('span', { class: 'hint' }, 'Una copia ADIF viene creata automaticamente ogni giorno (ultime 14).')))));
+        h('span', { class: 'hint' }, 'Una copia ADIF viene creata automaticamente ogni giorno (ultime 14).'))),
+    section('Copia di sicurezza completa e ripristino', backupBox())));
   showTab();
   const offs = [on('rig', radio.onRig), on('psk', rep.onPsk)];
   return () => offs.forEach(f => f());
+}
+
+/** Copia completa (log, impostazioni, password, messaggi vocali, registrazioni) in un file ZIP, anche nella cartella del cloud; ripristino. */
+function backupBox() {
+  const box = h('div'); let st = null;
+  const size = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' kB';
+  const when = s => new Date(s * 1000).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const set = async a => { try { st = await call('backup.set', a); draw(); } catch (e) { toast(e.message, 'error'); } };
+  async function full(btn) {
+    btn.disabled = true; btn.textContent = 'Copia in corso…';
+    try { const r = await call('backup.full'); toast(r.cloud ? 'Copia completa salvata, anche nel cloud' : r.cloudError ? 'Copia salvata sul PC, ma non nel cloud: ' + r.cloudError : 'Copia completa salvata', r.cloudError ? 'warn' : 'ok', 8000); }
+    catch (e) { toast(e.message, 'error', 8000); }
+    load();
+  }
+  async function restore(file, at, qsos) {
+    if (!await confirmDialog('Ripristinare questa copia?', `Il log e le impostazioni tornano come erano il ${when(at)} (${qsos} QSO). I dati attuali non si perdono: vengono spostati nella cartella backup. Il programma si riavvia.`, 'Ripristina', true)) return;
+    try { const r = await call('backup.restore', { file }); toast(r.restart ? 'Ripristino pronto: DxStation si riavvia' : 'Ripristino pronto: chiudi e riapri DxStation', 'ok', 10000); } catch (e) { toast(e.message, 'error', 8000); }
+  }
+  function draw() {
+    if (!st) return; const b = st.settings || {};
+    const auto = h('input', { type: 'checkbox', onchange: () => set({ auto: auto.checked }) }), rec = h('input', { type: 'checkbox', onchange: () => set({ rec: rec.checked }) }); auto.checked = b.auto !== false; rec.checked = b.rec !== false;
+    const keep = select([5, 10, 20, 50].map(n => [String(n), `ultime ${n}`]), String(b.keep || 10), { onchange: () => set({ keep: +keep.value }) });
+    const cloud = select([['', 'Nessuna: solo sul PC'], ...st.found.map(f => [f.path, `${f.name} · ${f.path}`]), ...(b.cloud && !st.found.some(f => f.path === b.cloud) ? [[b.cloud, b.cloud]] : [])], b.cloud || '', { onchange: () => set({ cloud: cloud.value }) });
+    const other = h('button', { class: 'small', onclick: async () => { const r = await call('backup.pickFolder'); if (r.folder) set({ cloud: r.folder }); } }, 'Scegli un\'altra cartella…');
+    const go = h('button', { class: 'primary', onclick: () => full(go) }, 'Crea copia completa adesso');
+    const pick = h('button', { onclick: async () => { const r = await call('backup.pickFile'); if (!r.file) return; const it = st.items.find(x => x.file === r.file); restore(r.file, it ? it.at : Date.now() / 1000, it ? it.qsos : '?'); } }, 'Ripristina da un file…');
+    box.replaceChildren(
+      h('div', { class: 'form' }, field('Cartella del cloud (OneDrive, Google Drive, Dropbox)', h('div', { class: 'row' }, cloud, other), 'c8'), field('Copie da tenere', keep, 'c2')),
+      h('div', { class: 'row', style: 'margin:10px 0' }, h('label', { class: 'chk' }, auto, 'Copia automatica dopo ogni sessione e alla chiusura'), h('label', { class: 'chk' }, rec, 'Comprendi le registrazioni dei QSO')),
+      h('div', { class: 'row' }, go, pick, h('span', { class: 'hint' }, st.last ? 'Ultima copia: ' + when(st.last) : 'Nessuna copia completa finora')),
+      h('div', { class: 'hint', style: 'margin:8px 0' }, `La copia contiene log, impostazioni, password (leggibili solo da questo utente di Windows), messaggi vocali e registrazioni. Sul PC sta in ${st.dir}${st.cloudDir ? '; nel cloud in ' + st.cloudDir : ''}. Il programma del cloud (OneDrive o Google Drive per desktop) la carica da solo. La copia automatica parte venti minuti dopo l'ultimo QSO, e alla chiusura del programma.`),
+      st.items.length ? h('table', { class: 'simple' }, h('thead', null, h('tr', null, ['Data', 'QSO', 'Dove', 'Dimensione', 'Registrazioni', ''].map(x => h('th', null, x)))),
+        h('tbody', null, st.items.slice(0, 30).map(x => h('tr', null, h('td', { class: 'mono' }, when(x.at)), h('td', null, num(x.qsos)), h('td', null, x.cloud ? 'Cloud' : 'PC'), h('td', null, size(x.size)), h('td', null, x.rec ? 'sì' : 'no'),
+          h('td', null, h('button', { class: 'small', onclick: () => restore(x.file, x.at, x.qsos) }, 'Ripristina')))))) : '');
+  }
+  const load = () => call('backup.list').then(r => { st = r; draw(); }).catch(e => toast(e.message, 'error'));
+  load(); return box;
 }
 
 /** Procedura guidata del primo avvio. */

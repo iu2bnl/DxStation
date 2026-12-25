@@ -64,6 +64,8 @@ public sealed partial class Backend : IDisposable
       "tx": {"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
              "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
+      "contest": {"on":false,"name":"","start":1,"exch":"","cut":false,"macros":[]}, "voice": {"level":50,"names":[]}, "rec": {"on":true}, "swr": {"on":true},
+      "backup": {"auto":true,"cloud":"","rec":true,"keep":10},
       "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true},
       "log": {"how":"auto","rtty":false,"reports":false,"distance":false,"clearDx":false,"myCall":false,"myGrid":false,"sinceOn":false,"since":""},
       "psk": {"send":false},
@@ -88,6 +90,7 @@ public sealed partial class Backend : IDisposable
     {
         _dataDir = dataDir; _resDir = resourceDir;
         Directory.CreateDirectory(Path.Combine(dataDir, "logs"));
+        string? restored = null; try { restored = FullBackup.ApplyPending(dataDir); } catch (Exception ex) { Log("Ripristino non riuscito: " + ex.Message); }
         _db = new Db(Path.Combine(dataDir, "dxstation.db"));
         _settings = LoadSettings();
         _cty = LoadCty();
@@ -115,7 +118,7 @@ public sealed partial class Backend : IDisposable
         _tx.Changed += () => { EmitOwn(); Emit("tx", TxStatus()); SendStatus(); LogTx(); };
         _tx.Notice += (kind, text) => { Log("Trasmissione: " + text); Emit("toast", new { kind, text }); };
         _tx.Seq.Completed += q => Task.Run(() => LogOwnQso(q));
-        ApplyTx(); StartCw();
+        ApplyTx(); StartCw(); StartExtras(); if (restored != null) { Log(restored); _logChangedAt = DateTime.UtcNow; }
         StartListeners();
         if (CfgBool("rx.autoStart"))
             try { StartRx(); } catch (Exception ex) { _rxError = ex.Message; Log("Avvio del ricevitore non riuscito: " + ex.Message); }
@@ -208,7 +211,7 @@ public sealed partial class Backend : IDisposable
         EmitOwn();
     }
 
-    private void Tick5s() { EmitOwn(); if (_rx.Running) Emit("rx", RxStatus()); if (_listen.Running) Emit("listen", ListenStatus()); }
+    private void Tick5s() { PropFlush(); BackupTick(); EmitOwn(); if (_rx.Running) Emit("rx", RxStatus()); if (_listen.Running) Emit("listen", ListenStatus()); }
 
     private object OwnStatus()
     {
@@ -229,6 +232,7 @@ public sealed partial class Backend : IDisposable
         var t = TimeSpan.FromMilliseconds(m.TimeMs);
         long did = Interlocked.Increment(ref _decodeSeq);
         bool contest = InContest(call, band, m.Message); var dxp = call.Length > 0 ? ActiveDx(call) : null;
+        if (call.Length > 0 && ent != null && band.Length > 0 && m.Id == OwnId) PropNote(call, dx, band, "rx", DateTime.UtcNow);
         if (call.Length > 0)
             lock (_sync)
             {
@@ -256,7 +260,7 @@ public sealed partial class Backend : IDisposable
     {
         lock (_sync) return _sets ??= _db.WorkedSets(CfgBool("log.myCall") ? Cfg("callsign") : "", CfgBool("log.myGrid") ? Cfg("grid") : "", CfgBool("log.sinceOn") ? Cfg("log.since") : "");
     }
-    private void InvalidateSets() { lock (_sync) { _sets = null; _slots = null; } }
+    private void InvalidateSets() { lock (_sync) { _sets = null; _slots = null; } _logChangedAt = DateTime.UtcNow; }
 
     // ================= ricevitore interno (FT8, FT4, FT2) =================
     private object RxStatus() => new
@@ -316,6 +320,7 @@ public sealed partial class Backend : IDisposable
     private string? TxForbidden()
     {
         if (_mox) return "Stai già trasmettendo dalla pagina Radio";
+        if (_voiceOn) return "Sta andando in onda un messaggio vocale";
         if (_cwKey.Active) return "Stai già trasmettendo dalla pagina CW";
         if (!TxReady) return "Configura prima la trasmissione: uscita audio e comando della radio";
         if (Cfg("callsign").Trim().Length == 0) return "Imposta prima il tuo nominativo nelle Impostazioni";
@@ -528,6 +533,7 @@ public sealed partial class Backend : IDisposable
         if (!cached)
         {
             var reports = await _online.PskReporter(call, 3600);
+            foreach (var r in reports) PropNote(r.Call, _cty.Lookup(r.Call)?.Dxcc.ToString() ?? "", Geo.BandFromMHz(r.FreqMHz), "psk", DateTimeOffset.FromUnixTimeSeconds(r.Time).UtcDateTime);
             _pskCache = PskPoints(reports); _pskAt = DateTime.UtcNow; _pskCall = call; age = 0;
             Log($"PSK Reporter: {reports.Count} rapporti, {_pskCache.Count} stazioni");
         }
@@ -846,7 +852,7 @@ public sealed partial class Backend : IDisposable
 
             case "settings.save":
             {
-                _tx.StopNow(); await Task.Run(() => _cwKey.Stop()); await EndSplit();
+                _tx.StopNow(); VoiceStop(); await Task.Run(() => _cwKey.Stop()); await EndSplit();
                 if ((a as JsonObject)?["settings"] is JsonObject incoming)
                 {
                     var s = JsonNode.Parse(DefaultSettings)!.AsObject();
@@ -896,13 +902,14 @@ public sealed partial class Backend : IDisposable
                     return new { id, duplicate = false };
                 }
                 var (nid, dup) = AddQso(q, "manual", S(a, "force") == "true");
-                return new { id = nid, duplicate = dup };
+                bool rec = false; if (!dup && S(a, "rec") == "true") try { rec = RecordQso(nid, q, Geo.ParseDouble(S(a, "recFrom"))); } catch (Exception ex) { Log("Registrazione del QSO: " + ex.Message); }
+                return new { id = nid, duplicate = dup, rec };
             }
 
             case "qso.delete":
             {
                 var ids = ((a as JsonObject)?["ids"] as JsonArray)?.Select(n => long.Parse(n!.ToString())).ToList() ?? new();
-                _db.Delete(ids);
+                _db.Delete(ids); foreach (var i in ids) try { File.Delete(RecFile(i)); } catch { }
                 InvalidateSets();
                 Emit("log.changed", null);
                 return new { deleted = ids.Count };
@@ -1179,7 +1186,9 @@ public sealed partial class Backend : IDisposable
                 return new { file };
             }
 
-            default: return await HandleDx(cmd, a);
+            default:
+                if (cmd is "contest.state" or "contest.set" || cmd.Split('.')[0] is "rec" or "voice" or "prop" or "swr" or "backup" || cmd is "awards.missing" or "sync.enqueue") return await HandleExtras(cmd, a) ?? throw new Exception("Comando sconosciuto: " + cmd);
+                return await HandleDx(cmd, a);
         }
     }
 
@@ -1204,13 +1213,15 @@ public sealed partial class Backend : IDisposable
     public static string EventJson(string name, object? data) => JsonSerializer.Serialize(new { @event = name, data }, Json);
 
     /// <summary>Arresto d'emergenza della trasmissione, per quando il programma sta per chiudersi.</summary>
-    public void PanicStop() { try { _cwKey.Stop(); } catch { } try { MoxOff(); } catch { } try { _tx.StopNow(); } catch { } }
+    public void PanicStop() { VoiceStop(); try { _cwKey.Stop(); } catch { } try { MoxOff(); } catch { } try { _tx.StopNow(); } catch { } }
 
     public void Dispose()
     {
-        ClosingStep = "trasmettitore"; _cwKey.Stop(); _tx.Dispose(); ClosingStep = "radio"; try { EndSplit().Wait(2000); SaveDial(); } catch { }
+        ClosingStep = "trasmettitore"; VoiceStop(); _cwKey.Stop(); _tx.Dispose(); ClosingStep = "radio"; try { EndSplit().Wait(2000); SaveDial(); } catch { }
         ClosingStep = "ricevitore"; _rx.Dispose(); _listen.Dispose(); ClosingStep = "uscite"; _psk?.Dispose(); _outUdp?.Dispose(); _timer5s.Dispose(); _timerQueue.Dispose();
-        ClosingStep = "cluster"; _dxTimer?.Dispose(); _refresh?.Cancel(); _cluster.Dispose(); ClosingStep = "CAT"; _rig.Dispose(); ClosingStep = "log"; _db.Dispose(); ClosingStep = "fine";
+        ClosingStep = "cluster"; _dxTimer?.Dispose(); _refresh?.Cancel(); _cluster.Dispose(); ClosingStep = "CAT"; _rig.Dispose(); PropFlush(true);
+        ClosingStep = "copia di sicurezza"; if (Cfg("backup.auto") != "false" && _logChangedAt > _backupAt) try { FullNow("chiusura", true).Wait(4000); } catch (Exception ex) { Log("Copia alla chiusura non riuscita: " + ex.Message); }
+        ClosingStep = "log"; _db.Dispose(); ClosingStep = "fine";
     }
 
     /// <summary>Punto a cui è arrivata la chiusura.</summary>

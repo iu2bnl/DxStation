@@ -128,6 +128,35 @@ Il programma comanda la radio con il cavo USB già usato per il CAT. Ogni valore
 - **PTT**: trasmette **solo finché lo tieni premuto**. Si ferma anche se il programma si blocca o perde il primo piano, e comunque dopo tre minuti. PTT e **Accorda** non funzionano fuori dalle bande radioamatoriali.
 - **Schermo vero della radio**: via CAT non si può leggere. Per vederlo serve un acquisitore HDMI/USB collegato all'uscita video della radio: poi premi **Mostra lo schermo della radio**. Senza, il programma disegna un suo display e, a ricezione avviata, spettro e waterfall dell'**audio** (circa 3,5 kHz), non lo scope a 100 kHz della radio.
 - Se cambi modo o accendi lo split e poi chiami in FT8, il programma rimette da solo DATA-U e toglie lo split prima di trasmettere.
+- **Avviso dal cluster**: sopra i riquadri compare una riga quando, **sulla banda dove sei**, il cluster segnala in SSB o CW un **paese nuovo** (fucsia) o una **banda nuova** (ambra) negli ultimi 15 minuti, con un suono (lo stesso interruttore del suono degli avvisi DX, in Impostazioni → DX e avvisi). **Vai** porta la radio sulla stazione e scrive il nominativo nel Nuovo QSO; **×** nasconde quell'avviso.
+- **Antenna (ROS)**, fra i pannelli dei comandi: a ogni trasmissione, in qualunque modo e con almeno 3 W, il programma legge il ROS dalla radio e lo salva per banda. Se cambia molto rispetto ai giorni precedenti (almeno 0,4, o un quarto del valore abituale) oppure supera 3 senza una storia, compare un avviso: controlla antenna, cavo e accordatore. Per ogni banda vedi l'ultimo valore e quello abituale.
+
+### Contest in SSB e CW
+
+Il pulsante **Contest** nell'intestazione del Nuovo QSO apre le impostazioni: nome del contest (finisce nel campo ADIF CONTEST_ID), primo numero, scambio fisso (per esempio la provincia) e, per il CW, le cifre tagliate (0 = T, 9 = N).
+
+- Con il contest attivo, sopra il modulo vedi il **numero da inviare** in grande (in fonia lo leggi tu), il campo **Ricevuto** per lo scambio dell'altra stazione e il contatore dei QSO.
+- **DOPPIO** in rosso: quel nominativo è già a log nel contest, sulla stessa banda e nello stesso modo. Il programma lo dice, ma non ti impedisce di salvare.
+- Ogni QSO salvato riceve CONTEST_ID, il numero inviato (STX), lo scambio fisso (STX_STRING) e quanto hai scritto in Ricevuto (SRX se è un numero, altrimenti SRX_STRING). Poi il numero avanza da solo; riparte dall'ultimo salvato con quel nome anche dopo una chiusura.
+- **In CW** i tasti F1-F12 usano un gruppo di testi da contest (CQ TEST, scambio, TU…) con {NR} per il numero e {EXCH} per lo scambio fisso; si cambiano con ☰ mentre il contest è attivo. **In fonia** gli stessi tasti mandano i messaggi vocali.
+- Spegni il contest dallo stesso pulsante: il Nuovo QSO torna normale.
+
+### Messaggi vocali (voice keyer)
+
+Il pulsante **🎙** nella riga di trasmissione della Lettura CW apre i 12 messaggi vocali (CQ, nominativo, rapporto, grazie 73…). Per ognuno: **Registra** dal microfono del PC (fino a 90 secondi; un secondo clic ferma), **Importa WAV…** da un file, **Ascolta**, **×** per cancellare; il nome si cambia. Il programma toglie il silenzio all'inizio e alla fine e regola il volume.
+
+- Con la radio in **SSB, AM o FM**, i tasti **F1-F12** della pagina SSB-CW trasmettono il messaggio: PTT come nella scheda FT8-FT4-FT2, audio dalla stessa uscita verso la radio. Un secondo clic sullo stesso tasto, oppure **Esc**, lo ferma. In CW gli stessi tasti mandano i testi CW.
+- **Livello di trasmissione**: regolalo la prima volta guardando l'ALC, a bassa potenza.
+- Sulla **FT-710** nel menu la sorgente della modulazione SSB deve essere l'**ingresso USB (posteriore)** e non il microfono, altrimenti la radio va in trasmissione senza il messaggio. Il nome esatto della voce va controllato sul manuale della radio.
+- Il messaggio non parte fuori banda, durante un'altra trasmissione, o se manca l'uscita audio.
+
+### Registrazione dei QSO
+
+Con la ricezione avviata nella pagina SSB-CW (o in FT8-FT4-FT2) il programma tiene in memoria gli ultimi 12 minuti di audio ricevuto. Quando salvi un QSO in **SSB, CW, AM o FM** dalla pagina SSB-CW, salva anche l'audio, dal momento in cui hai scritto il nominativo (10 secondi prima) fino al salvataggio, al massimo 10 minuti. Senza nominativo scritto prende gli ultimi 90 secondi.
+
+- Nella pagina **Log**, selezionando il QSO compare **Registrazione del QSO** con il lettore: **Ascolta** e **Cancella la registrazione**.
+- I file sono in `%APPDATA%\DxStation\rec`, un WAV per QSO (circa 1,4 MB al minuto). Cancellando il QSO si cancella anche la registrazione.
+- Si spegne con ☰ → «Registra l'audio dei QSO». Si registra solo quello che arriva dalla radio, non la tua voce in trasmissione.
 
 ## CW: leggere e trasmettere da tastiera
 
@@ -164,6 +193,8 @@ La trasmissione non parte fuori dal CW o fuori dalle bande radioamatoriali, si f
 
 ## Contest
 
+Per fare un contest in SSB o CW con numero progressivo e controllo dei doppi vedi **Contest in SSB e CW** nella pagina SSB-CW.
+
 Calendario dei contest italiani, europei e mondiali, con filtri per area, modo e banda e il collegamento al regolamento. Gli orari della settimana vengono dal WA7BNM Contest Calendar; gli altri sono calcolati dalle regole abituali di ogni contest: **controlla sempre il regolamento**.
 
 ## Diplomi
@@ -175,6 +206,7 @@ La pagina **Diplomi** mostra tutti i diplomi che Log4OM riconosce nel tuo log, c
 - I riferimenti già scritti da Log4OM non vengono cambiati. Quelli calcolati si aggiornano se correggi il QSO.
 - **Mappe dei diplomi**: contee USA, province italiane, prefetture giapponesi, province cinesi, e isole, fari, laghi, vette e parchi.
 - **CQ Marathon**: paesi e zone dell'anno.
+- **QSL mancanti**: scegli un diploma (e se vuoi una banda) e vedi **i riferimenti collegati ma non confermati**, con i QSO che possono confermarli e lo stato su LoTW, eQSL, QRZ.com e QSL cartacea (✓ confermato, … inviato e in attesa, — non inviato). Basta una conferma per riferimento: il programma suggerisce dove conviene chiederla. I pulsanti in alto mettono in coda per LoTW, eQSL o QRZ.com i QSO non ancora inviati.
 
 Sono un aiuto per seguire i progressi: per le richieste ufficiali valgono le regole di ciascun diploma.
 
@@ -248,10 +280,28 @@ Nella stessa scheda trovi:
 - ADIF dei QSO verso un **server TCP** (DXKeeper, porta 52001) e un **server UDP secondario**;
 - **server UDP principale** con decodifiche, stato e QSO per GridTracker, JTAlert e simili. La porta predefinita è la 2237: nell'altro programma imposta la stessa. Attivando **Accetta richieste** un altro programma può farti chiamare una stazione.
 
+## Propagazione
+
+La pagina **DX e contest → Propagazione** mostra, per ogni banda, **in quali ore UTC** si sentono le stazioni del paese che cerchi. Scrivi un nominativo o un prefisso (per esempio `VK9` o `JA1ABC`) o premi **Tutti i paesi**, e scegli gli ultimi 7, 30 o 90 giorni.
+
+- I dati li raccoglie DxStation mentre è aperto: le stazioni FT8-FT4-FT2 ricevute da te, chi ti ha ricevuto secondo PSK Reporter (mappa «Dove mi sentono») e gli spot del cluster di chi ascolta **nel tuo continente**. Ogni stazione conta una volta per ora; le tue ricezioni e quelle di PSK Reporter valgono tre volte uno spot.
+- Più una casella è scura, più stazioni si sono sentite; il bordo ambra segna le ore migliori di ogni banda, la riga azzurra l'ora attuale.
+- Dopo l'installazione servono alcuni giorni di dati perché il grafico sia utile. Dice dove si è sentito qualcosa, non garantisce il collegamento.
+
+## Copia di sicurezza completa e ripristino
+
+In **Impostazioni → Aspetto e dati → Copia di sicurezza completa e ripristino**:
+
+- **Crea copia completa adesso** salva in un file ZIP log, impostazioni, password, messaggi vocali e, se vuoi, le registrazioni dei QSO. Le copie stanno in `%APPDATA%\DxStation\backup` (le ultime 10, o quante scegli).
+- **Copia automatica**: venti minuti dopo l'ultimo QSO della sessione, e alla chiusura del programma se il log è cambiato.
+- **Cartella del cloud**: il programma trova da solo OneDrive, Google Drive per desktop e Dropbox; scegline una (o un'altra cartella) e ogni copia va anche lì, nella sottocartella `DxStation`. Il programma del cloud la carica su internet da solo. DxStation non si collega direttamente a Google o Microsoft.
+- **Ripristina** (da una copia dell'elenco o da un file): il programma controlla la copia, si riavvia e rimette log e impostazioni com'erano. I dati di prima non si perdono: finiscono in `backup\prima-del-ripristino_…`.
+- Le **password** salvate si leggono solo con lo stesso utente di Windows: ripristinando su un altro PC vanno riscritte in Impostazioni → Servizi online.
+
 ## Altre funzioni
 
 - **Mappa**: stazioni ricevute, QSO del log (colore = banda), linea giorno/notte, griglia dei locatori, spot del cluster, confini delle **zone CQ** e **ITU**. Il livello **Paesi DXCC** mette un segno su ognuna delle 340 entità: verde confermata, giallo collegata, vuoto mancante (anche per singola banda). Un clic su un punto disegna il percorso dalla tua stazione.
 - **Aggiornamenti**: DxStation controlla una volta al giorno se su GitHub (`iu2bnl/DxStation`) c'è una versione nuova e la installa solo se premi **Installa**.
 - **Radio**: Yaesu via USB, Hamlib `rigctld` oppure **OmniRig** (Impostazioni → Radio).
-- **Copie di sicurezza**: un file ADIF al giorno in `%APPDATA%\DxStation\backup` (ultime 14).
+- **Copie di sicurezza**: un file ADIF al giorno in `%APPDATA%\DxStation\backup` (ultime 14), oltre alla copia completa descritta sopra.
 - **Tema** scuro o chiaro e **lingua** italiana o inglese in Impostazioni → Aspetto e dati.

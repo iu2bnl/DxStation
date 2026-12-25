@@ -174,6 +174,7 @@ public sealed partial class Backend
         var band = Geo.BandFromMHz(s.FreqKHz / 1000.0); var mode = BandPlan.ModeOf(s.FreqKHz, s.Comment); var norm = CallsignUtil.Normalize(s.Call);
         var dx = ActiveDx(s.Call); var ent = dx?.Entity ?? _cty.Lookup(s.Call); var de = _cty.Lookup(s.Spotter); var sets = Sets(); var id = ent?.Dxcc.ToString() ?? "";
         var key = $"{norm}|{band}|{mode}"; var my = Geo.GridToLatLon(Cfg("grid")); long seq = Interlocked.Increment(ref _spotSeq);
+        if (ent != null && de != null && de.Cont.Length > 0 && de.Cont == MyCont) PropNote(norm, id, band, "spot", t); // sentito nel nostro continente
         object row = new
         {
             id = seq, key, ts = new DateTimeOffset(t, TimeSpan.Zero).ToUnixTimeSeconds(), spotter = s.Spotter, freq = s.FreqKHz, call = s.Call, comment = s.Comment, time = t.ToString("HHmm"), band, mode,

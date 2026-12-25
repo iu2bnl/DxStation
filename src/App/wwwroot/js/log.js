@@ -182,7 +182,7 @@ export default function (view) {
     const key = q.id + '|' + q.call;
     if (key === prevFor) return;
     prevFor = key;
-    const cardBox = h('div', { style: 'margin-top:14px' });
+    const cardBox = h('div', { style: 'margin-top:14px' }); const recBox = h('div');
     preview.replaceChildren(
       h('div', { class: 'row' }, h('span', { class: 'pcall' }, q.call),
         h('button', { class: 'small ghost right', title: 'Chiudi anteprima', onclick: () => { sel.clear(); for (const el of rows.querySelectorAll('.trow.sel')) el.classList.remove('sel'); updateButtons(); showPreview(); } }, '✕')),
@@ -190,7 +190,11 @@ export default function (view) {
       h('div', { class: 'row', style: 'margin-bottom:10px' },
         h('button', { class: 'small', onclick: () => openEdit(q.id) }, t('Modifica')),
         h('button', { class: 'small', onclick: () => nav('entry', { call: q.call, band: q.band, mode: modeOf(q), freq: q.freq, grid: q.gridsquare }) }, 'Nuovo QSO con questa stazione')),
-      details(q), cardBox);
+      recBox, details(q), cardBox);
+    // registrazione dell'audio del QSO, se c'è
+    call('rec.has', { ids: [q.id] }).then(r => { if (prevFor !== key || !r.includes(String(q.id))) return; const au = h('audio', { controls: true, preload: 'none', style: 'width:100%' });
+      recBox.replaceChildren(h('div', { class: 'row', style: 'margin-bottom:4px' }, h('b', null, 'Registrazione del QSO')), au, h('div', { class: 'row' }, h('button', { class: 'small', onclick: async () => { try { const x = await call('rec.get', { id: q.id }); au.src = 'data:audio/wav;base64,' + x.data; au.play(); } catch (e) { toast(e.message, 'error'); } } }, '▶ Ascolta'),
+        h('button', { class: 'small ghost', onclick: async () => { if (await confirmDialog('Cancellare la registrazione?', 'Il QSO resta nel log; si cancella solo il file audio.', 'Cancella', true)) { await call('rec.delete', { id: q.id }); recBox.replaceChildren(); } } }, 'Cancella la registrazione'))); }).catch(() => {});
     prevTm = setTimeout(() => loadQrzCard(cardBox, q.call, () => prevFor === key), 250);
   }
 

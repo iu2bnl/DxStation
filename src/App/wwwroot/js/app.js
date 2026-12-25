@@ -8,6 +8,7 @@ import map from './map.js';
 import cluster, { onair } from './cluster.js';
 import { active, planned, dxmap } from './dxped.js';
 import contest from './contest.js';
+import prop from './prop.js';
 import awardmaps, { marathon } from './awardmaps.js';
 import awards from './awards.js';
 import sync from './sync.js';
@@ -31,6 +32,7 @@ const VIEWS = [
   ['planned', 'Pianificate', planned, '\uE787', 'DX E CONTEST', 'calendario delle prossime DXpedition'],
   ['dxmap', 'Mappa DXpedition', dxmap, '\uE774', 'DX E CONTEST', 'dove si trovano, con rotta e distanza da casa tua'],
   ['contest', 'Contest', contest, '\uE7C1', 'DX E CONTEST', 'calendario dei contest italiani, europei e mondiali'],
+  ['prop', 'Propagazione', prop, '\uE753', 'DX E CONTEST', 'le ore migliori per banda verso il paese che cerchi'],
   ['awards', 'Diplomi', awards, '\uE734', 'DIPLOMI', 'tutti i diplomi, collegati e confermati'],
   ['awardmaps', 'Mappe dei diplomi', awardmaps, '\uE707', 'DIPLOMI', 'contee, province, prefetture, isole, castelli e parchi'],
   ['marathon', 'CQ Marathon', marathon, '\uE916', 'DIPLOMI', 'paesi e zone collegati nell\'anno'],
@@ -149,7 +151,8 @@ async function start() {
   on('dx.open', () => go('onair'));
   const drawUpdate = u => { const b = $('updbar'); b.classList.toggle('hidden', !u.version && !u.busy); b.replaceChildren(h('b', null, u.text), u.busy ? '' : h('span', { class: 'row right' }, h('button', { class: 'small primary', onclick: () => call('update.install').catch(e => toast(e.message, 'error')) }, 'Installa'), u.notes ? h('a', { class: 'btn small', href: u.notes, target: '_blank', rel: 'noopener' }, 'Novità') : null, h('button', { class: 'small ghost', onclick: () => call('update.skip').then(drawUpdate) }, 'Salta questa versione'))); };
   on('update', drawUpdate); call('update.status').then(drawUpdate).catch(() => { });
-  on('toast', x => toast(x.text, x.kind));
+  on('toast', x => toast(x.text, x.kind, x.ms || 4500));
+  on('backup', b => { if (b && b.cloudError) toast('Copia di sicurezza salvata sul PC, ma non nel cloud: ' + b.cloudError, 'warn', 10000); });
   on('sync', s => { S.sync = s; drawStatus(); });
   on('qso.added', () => { S.count++; drawNav(); drawStatus(); });
   on('log.changed', async () => { await refreshInit(); drawNav(); drawStatus(); });

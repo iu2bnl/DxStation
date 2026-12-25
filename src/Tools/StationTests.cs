@@ -28,6 +28,8 @@ sealed class FakeYaesu
     public static readonly FakeYaesu Shared = new();
     public int Baud = 38400; public string Id = "0800"; public long A = 14074000, B = 7074000; public char ModeA = '2', ModeB = '1'; public bool Tx, Split, On = true, Mute, IgnoreTx, StuckTx; public bool Rts, Dtr; public int Opened;
     /// <summary>Come la radio vera: ogni banda ricorda il suo modo, richiamato con un po' di ritardo, e il cambio di modo può spostare la frequenza.</summary>
+    /// <summary>Lettura grezza del ROS (52 = 1,5).</summary>
+    public int SwrRaw = 52;
     public bool BandMemory; private readonly Dictionary<string, char> _mem = new(); private (DateTime At, char Mode)? _late;
     public readonly List<string> Log = new(); private DateTime _wake = DateTime.MinValue;
     /// <summary>Frequenza e modo di ogni passaggio in trasmissione, e frequenza di ricezione al rilascio.</summary>
@@ -74,7 +76,7 @@ sealed class FakeYaesu
             case "MT": return c switch { "MT001" => "MT001014195000+000000" + "2110000" + "DX 20m      ", "MT007" => "MT007007030000+000000" + "3110000" + "CW 40        ", _ => "?" };
             case "TX": if (c.Length == 2) return "TX" + (Tx ? 1 : 0); if (c[2] == '1' && IgnoreTx || c[2] == '0' && StuckTx) return null; Key(c[2] == '1'); return null;
             case "SM": return "SM0130";
-            case "RM": return c[2] switch { '5' => $"RM5{Meter?.Invoke().Po ?? 94:000}000", '6' => "RM6052000", '4' => $"RM4{Meter?.Invoke().Alc ?? 0:000}000", _ => "?" };
+            case "RM": return c[2] switch { '5' => $"RM5{Meter?.Invoke().Po ?? 94:000}000", '6' => $"RM6{SwrRaw:000}000", '4' => $"RM4{Meter?.Invoke().Alc ?? 0:000}000", _ => "?" };
             default: return Setting(c);
         }
     }

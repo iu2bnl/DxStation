@@ -6,8 +6,8 @@ import { FIELD } from './fields.js';
 const last = { band: '20m', mode: 'SSB', freq: '14.200' };
 
 export default function (view, params = {}) {
-  let timeLocked = false, checkSeq = 0, tm = null;
-  const p = params || {};
+  let timeLocked = false, checkSeq = 0, tm = null, callAt = 0;
+  const p = params || {}, hook = p.hooks || {};
   if (p.band) last.band = p.band;
   if (p.mode) last.mode = p.mode;
   if (p.freq) last.freq = p.freq;
@@ -49,7 +49,7 @@ export default function (view, params = {}) {
   const follow = r => {
     if (!(r && r.connected && r.freq > 0)) return; f.freq.value = r.freq.toFixed(p.embed ? 4 : 3); const b = bandOf(r.freq), m = p.embed && RIG[r.mode]; let again = false;
     if (b && f.band.value !== b) { f.band.value = b; again = true; }
-    if (m && f.mode.value !== m) { f.mode.value = m; defaultRst(); again = true; } if (again && p.embed) check();
+    if (m && f.mode.value !== m) { f.mode.value = m; defaultRst(); again = true; } if (again && p.embed) { check(); if (hook.checked) hook.checked(); }
   };
   tick(); defaultRst();
 
@@ -61,13 +61,14 @@ export default function (view, params = {}) {
   });
   f.freq.addEventListener('input', () => { const b = bandOf(f.freq.value); if (b) f.band.value = b; });
   f.freq.addEventListener('change', check);
-  f.call.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(check, 300); });
+  // inizio del QSO per il registratore: quando si scrive il nominativo
+  f.call.addEventListener('input', () => { if (!f.call.value.trim()) callAt = 0; else if (!callAt) callAt = Date.now() / 1000; clearTimeout(tm); tm = setTimeout(check, 300); });
   f.grid.addEventListener('change', check);
 
   function clear() {
     for (const k of ['call', 'name', 'qth', 'grid', 'comment']) f[k].value = '';
     for (const k of MORE) if (!KEEP.includes(k)) more[k].value = '';
-    timeLocked = false; lockBtn.textContent = 'Blocca ora';
+    timeLocked = false; lockBtn.textContent = 'Blocca ora'; callAt = 0;
     checkSeq++; clearTimeout(cardTm); cardCall = ''; card.replaceChildren(); card.classList.add('hidden');
     tick(); defaultRst(); renderInfo(null); f.call.focus(); if (p.embed) follow(S.rig);
   }
@@ -107,12 +108,12 @@ export default function (view, params = {}) {
   async function check() {
     const c = f.call.value.trim().toUpperCase();
     const seq = ++checkSeq;
-    if (c.length < 3) { renderInfo(null); clearTimeout(cardTm); cardCall = ''; card.replaceChildren(); card.classList.add('hidden'); return; }
+    if (c.length < 3) { if (hook.checked) hook.checked(); renderInfo(null); clearTimeout(cardTm); cardCall = ''; card.replaceChildren(); card.classList.add('hidden'); return; }
     card.classList.remove('hidden');
     try {
       const r = await call('qso.check', { call: c, band: f.band.value, mode: f.mode.value, grid: f.grid.value.trim() });
       if (seq !== checkSeq) return;
-      renderInfo(r);
+      renderInfo(r); if (hook.checked) hook.checked();
       // dati dal log precedente
       const prev = r.previous[0];
       if (prev) for (const [k, src] of [['name', 'name'], ['qth', 'qth'], ['grid', 'gridsquare']]) if (!f[k].value && prev[src]) f[k].value = prev[src];
@@ -151,16 +152,17 @@ export default function (view, params = {}) {
       rst_sent: f.rstS.value, rst_rcvd: f.rstR.value, name: f.name.value, qth: f.qth.value, gridsquare: f.grid.value, tx_pwr: f.pwr.value, comment: f.comment.value,
     };
     for (const k of MORE) { const v = more[k].value.trim(); if (v) qso[k] = k === 'freq_rx' ? v.replace(',', '.') : v; }
+    if (hook.fill) hook.fill(qso);
     saveBtn.disabled = true;
     try {
-      const r = await call('qso.save', { qso, force: force === true ? 'true' : '' });
+      const r = await call('qso.save', { qso, force: force === true ? 'true' : '', ...(hook.args ? hook.args(callAt) : {}) });
       if (r.duplicate) {
         if (await confirmDialog('QSO duplicato', `Hai già a log ${c} in ${qso.band} ${qso.mode} a quest'ora. Vuoi salvarlo comunque?`, 'Salva comunque')) return save(true);
         return;
       }
       last.band = qso.band; last.mode = qso.mode; last.freq = qso.freq;
-      toast(`QSO con ${c} salvato`, 'ok');
-      clear();
+      toast(r.rec ? `QSO con ${c} salvato, con la registrazione` : `QSO con ${c} salvato`, 'ok');
+      clear(); if (hook.saved) hook.saved(r, qso);
     } catch (e) { toast(e.message, 'error'); }
     finally { saveBtn.disabled = false; }
   }
@@ -196,5 +198,7 @@ export default function (view, params = {}) {
   /** Per la pagina CW: scrive il rapporto letto e fornisce i dati ai testi pronti. */
   close.put = (k, x) => { f[k].value = x; };
   close.get = () => ({ call: f.call.value.trim().toUpperCase(), rst: f.rstS.value.trim(), name: f.name.value.trim() });
+  close.values = () => ({ call: f.call.value.trim().toUpperCase(), band: f.band.value, mode: f.mode.value });
+  close.save = () => save();
   return close;
 }

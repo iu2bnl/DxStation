@@ -99,7 +99,7 @@ public sealed partial class Backend
     {
         if (_rig.Connected && !_wasConnected) { _wasConnected = true; Log($"Radio collegata: {_rig.Model} {_rig.FreqMHz:0.000000} MHz {_rig.Mode}"); if (_rx.Running || _restoreDial) _ = Task.Run(PrepareRig); }
         else if (!_rig.Connected && _wasConnected) { _wasConnected = false; Log("Radio scollegata: " + _rig.Error); }
-        ApplyLevels(); Emit("rig", RigStatus()); EmitOwn();
+        SwrWatch(); ApplyLevels(); Emit("rig", RigStatus()); EmitOwn();
     }
 
     /// <summary>All'avvio della ricezione: ultima frequenza usata e modo, se richiesti.</summary>
@@ -149,8 +149,8 @@ public sealed partial class Backend
             case "rig.ports": return ComPorts();
             case "rig.kp": return await _online.KpNow();
             case "rig.panel" or "rig.set" or "rig.mode" or "rig.band" or "rig.vfo" or "rig.vfoFreq" or "rig.tuner" or "rig.mox" or "rig.memories" or "rig.recall": return await HandlePanel(cmd, a);
-            case "rig.setFreq": if (_mox || _cwKey.Active) throw new Exception("Ferma prima la trasmissione"); _tx.StopNow(); await _rig.SetFreq(Geo.ParseDouble(S(a, "mhz"))); return true;
-            case "rig.power": MoxOff(); await Task.Run(() => _cwKey.Stop()); _tx.StopNow(); await _rig.Power(S(a, "on") == "true"); return true;
+            case "rig.setFreq": if (_mox || _cwKey.Active || _voiceOn) throw new Exception("Ferma prima la trasmissione"); _tx.StopNow(); await _rig.SetFreq(Geo.ParseDouble(S(a, "mhz"))); return true;
+            case "rig.power": VoiceStop(); MoxOff(); await Task.Run(() => _cwKey.Stop()); _tx.StopNow(); await _rig.Power(S(a, "on") == "true"); return true;
             case "rig.test":
             {
                 if (!CfgBool("rig.enabled")) throw new Exception("Attiva prima il controllo della radio");

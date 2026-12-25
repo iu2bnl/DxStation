@@ -2,6 +2,7 @@ import { S, store, call, on, h, toast, select, bandOf, rigMode, nav, confirmDial
 import { needle, scope, spotLabels } from './lcd.js';
 import entry from './entry.js';
 import { quad } from './quad.js';
+import { contestBar } from './contestbar.js';
 
 const MODES = [['LSB', 'LSB'], ['USB', 'USB'], ['CW', 'CW-U'], ['CWR', 'CW-L'], ['PKTUSB', 'DATA-U'], ['PKTLSB', 'DATA-L'], ['RTTY', 'RTTY-L'], ['RTTYR', 'RTTY-U'], ['AM', 'AM'], ['AMN', 'AM-N'], ['FM', 'FM'], ['FMN', 'FM-N'], ['PKTFM', 'DATA-FM']];
 const BANDS = ['160m', '80m', '60m', '40m', '30m', '20m', '17m', '15m', '12m', '10m', '6m'];
@@ -151,7 +152,8 @@ export default function (view, _params, addon) {
   const listen = async on => { rxBtn.disabled = goBtn.disabled = true; try { wfFormat(await call('rx.listen', { on })); } catch (e) { toast(e.message, 'error', 7000); } rxBtn.disabled = goBtn.disabled = false; };
   const rxBtn = h('button', { class: 'small', onclick: () => listen(!(lst && lst.running)) }), goBtn = h('button', { class: 'small', onclick: () => listen(true) }, 'Avvia la ricezione'), wfNote = h('div', { class: 'schint' }, rxText, goBtn);
   // stazioni SSB e CW dal cluster: clic per andarci e preparare il QSO
-  const lab = spotLabels({ modes: ['SSB', 'CW'], span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); } });
+  const pickSpot = s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); };
+  const lab = spotLabels({ modes: ['SSB', 'CW'], span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: pickSpot });
   const lcd = h('div', { class: 'lcd' }, h('div', { class: 'ltop' }, hand.el, h('div', { class: 'lbadge' }, txt('tag grn', 'RX'), rxMode), rxF, h('div', { class: 'ltx' }, h('div', { class: 'lbadge' }, txt('tag red', 'TX'), txMode), txF, power)),
     cells, h('div', { class: 'lline' }, tuneL, scopeL), lab.strip, h('div', { class: 'scwrap' }, sc.el, txt('sclab', 'Audio del ricevitore'), lab.over, wfNote));
   const wfFormat = r => {
@@ -258,7 +260,44 @@ export default function (view, _params, addon) {
     h('hr'), h('div', { class: 'fhead' }, h('span', { class: 'lab' }, 'Sintonia elastica'), elState), h('div', { class: 'elrow' }, h('span', null, 'Giù'), el, h('span', null, 'Su')), h('p', null, 'Tira dal centro: più ti allontani, più corre. Rilascia per fermarti.'),
     h('hr'), h('div', { class: 'bands' }, bandBtns), h('div', { class: 'row' }, h('button', { title: 'Giù di un passo', onclick: () => nudge(-opt.step) }, '−'), stepSel, h('button', { title: 'Su di un passo', onclick: () => nudge(opt.step) }, '+'), h('span', { class: 'grow' }), tuneBtn, ptt)));
   const cols = [h('div', { class: 'rcol' }, freq), h('div', { class: 'rcol' })];
-  const qsoBox = h('div', { class: 'qsobox' }), qso = entry(qsoBox, { embed: true }), qsoP = h('section', { class: 'rpanel qsop' }, h('header', null, h('b', null, 'Nuovo QSO')), h('div', { class: 'pbody' }, qsoBox));
+  // nella scheda SSB-CW: contest e registrazione dell'audio del QSO
+  const hooks = {}, qsoBox = h('div', { class: 'qsobox' }), qso = entry(qsoBox, { embed: true, hooks }), cb = addon ? contestBar(qso) : null;
+  if (cb) Object.assign(hooks, { fill: q => cb.fill(q), saved: () => cb.saved(), checked: () => cb.refresh(), args: at => ({ rec: 'true', recFrom: at ? String(Math.floor(at)) : '' }) });
+  const qsoP = h('section', { class: 'rpanel qsop' }, h('header', null, h('b', null, 'Nuovo QSO'), cb ? cb.btn : null), h('div', { class: 'pbody' }, cb ? cb.el : null, qsoBox));
+
+  // ---------- avviso dal cluster: paese o banda che mancano, sulla banda attiva ----------
+  const alertEl = h('div', { class: 'salert hidden' }), gone = new Set(), heard = new Set(); let alertKey = '', alertFirst = true;
+  function beep(big) {
+    try {
+      const c = new AudioContext(), g = c.createGain(); g.connect(c.destination); g.gain.value = 0.12;
+      (big ? [880, 1175, 880] : [988]).forEach((f, i) => { const o = c.createOscillator(); o.frequency.value = f; o.connect(g); o.start(c.currentTime + i * 0.16); o.stop(c.currentTime + i * 0.16 + 0.13); });
+      setTimeout(() => c.close(), 1200);
+    } catch { }
+  }
+  function drawAlert() {
+    const b = rig.connected ? bandOf(rig.freq) : '', now = Date.now() / 1000;
+    const l = b ? store.spots.filter(s => s.band === b && (s.newDxcc || s.newBand) && ['SSB', 'CW'].includes(s.mode) && now - s.ts < 900 && !gone.has(s.key)).sort((x, y) => (y.newDxcc - x.newDxcc) || (y.ts - x.ts)) : [];
+    const k = b + '|' + l.map(s => s.key + s.ts).join() + '|' + Math.floor(now / 60); if (k === alertKey) return; alertKey = k;
+    let ring = 0; for (const s of l) if (!heard.has(s.key)) { heard.add(s.key); ring = Math.max(ring, s.newDxcc ? 2 : 1); }
+    if (ring && !alertFirst && !(S.settings.alert && S.settings.alert.sound === false)) beep(ring === 2); alertFirst = false;
+    alertEl.classList.toggle('hidden', !l.length);
+    alertEl.replaceChildren(...l.slice(0, 3).map(s => h('div', { class: 'sal ' + (s.newDxcc ? 'snew' : 'sband') }, h('b', null, s.newDxcc ? 'Nuovo paese' : 'Nuova banda'), h('span', { class: 'mono call' }, s.call),
+      h('span', null, `${(s.freq / 1000).toFixed(3)} MHz ${s.mode} · ${s.country} · ${Math.max(0, Math.round((now - s.ts) / 60))} min`),
+      h('button', { class: 'small primary', title: 'La radio va su questa stazione e il nominativo passa al nuovo QSO', onclick: () => pickSpot(s) }, 'Vai'),
+      h('button', { class: 'small ghost', title: 'Nascondi questo avviso', onclick: () => { gone.add(s.key); alertKey = ''; drawAlert(); } }, '×'))),
+      ...(l.length > 3 ? [h('small', { class: 'muted' }, `e altre ${l.length - 3} stazioni`)] : []));
+  }
+
+  // ---------- ROS dell'antenna, per banda ----------
+  const swrList = h('div', { class: 'swrlist' }), swrOn = h('input', { type: 'checkbox', onchange: () => call('swr.set', { on: swrOn.checked }).then(drawSwr).catch(e => toast(e.message, 'error')) });
+  function drawSwr(r) {
+    if (!r || disposed) return; swrOn.checked = r.on !== false;
+    swrList.replaceChildren(...r.bands.length ? [h('div', { class: 'swrrow head' }, h('span', null, 'Banda'), h('span', null, 'Ultimo'), h('span', null, 'Abituale'), h('span', null, 'Quando')),
+      ...r.bands.map(x => h('div', { class: 'swrrow' + (x.warn ? ' warn' : '') }, h('b', null, x.band), h('span', { class: 'mono' }, x.swr.toFixed(1)), h('span', { class: 'mono' }, x.ref != null ? x.ref.toFixed(1) : '—'),
+        h('span', { class: 'muted' }, new Date(x.at * 1000).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' }) + ' ' + new Date(x.at * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))))]
+      : [h('p', { class: 'muted' }, 'Ancora nessuna misura: il ROS viene letto dalla radio a ogni trasmissione, in tutti i modi.')]);
+  }
+  const loadSwr = () => call('swr.status').then(drawSwr).catch(() => {});
   // ---------- opzioni ----------
   panel('rx', 'Ricevitore', two(modeRow, pick('agc', 'AGC', ['OFF', 'FAST', 'MID', 'SLOW', 'AUTO'])), two(pick('preamp', 'Ampl. RF / IPO', ['IPO', 'AMP1', 'AMP2']), pick('att', 'Attenuatore', ['OFF', '6 dB', '12 dB', '18 dB'])), two(row('Manopola RF/SQL', knob), h('div', null, rfS, sqS)), slider('af', 'Volume'));
   panel('filter', 'Filtri', widthRow, slider('shift', 'Spostamento IF', signed, [-1200, 1200, 20]), toggle('narrow', 'Filtro stretto'), toggle('notch', 'Notch manuale'), slider('notchHz', 'Frequenza notch', x => x + ' Hz'), toggle('contour', 'Contour'), slider('contourHz', 'Frequenza contour', x => x + ' Hz', [10, 3200, 10]), toggle('apf', 'APF (CW)'), slider('apfHz', 'Frequenza APF', signed));
@@ -268,13 +307,14 @@ export default function (view, _params, addon) {
   panel('noise', 'Riduzione del rumore', toggle('nr', 'Riduzione digitale (DNR)'), slider('nrLevel', 'Livello DNR'), h('hr'), toggle('nb', 'Noise blanker'), slider('nbLevel', 'Livello NB'), h('hr'), toggle('dnf', 'Notch automatico (DNF)'));
   panel('clar', 'Clarifier', toggle('rit', 'Clarifier RX'), toggle('xit', 'Clarifier TX'), slider('clar', 'Scostamento', signed, [-9990, 9990, 10]), toggle('lock', 'Blocco manopola'));
   panel('tx', 'Trasmissione', slider('power', 'Potenza', x => x + ' W'), slider('mic', 'Guadagno microfono'), toggle('proc', 'Compressore'), slider('procLevel', 'Livello compressore'), toggle('vox', 'VOX'), slider('voxGain', 'Guadagno VOX'), toggle('moni', 'Monitor'), slider('moniLevel', 'Livello monitor'), toggle('tuner', 'Accordatore'));
+  panel('swr', 'Antenna (ROS)', h('label', { class: 'chk' }, swrOn, 'Controlla il ROS a ogni trasmissione'), swrList, h('p', { class: 'muted' }, 'Avvisa se il ROS di una banda cambia molto rispetto ai giorni precedenti, oppure supera 3.'));
   panel('cw', 'CW', toggle('keyer', 'Keyer'), slider('speed', 'Velocità CW', x => x + ' WPM'), slider('pitch', 'Nota CW', x => x + ' Hz'), toggle('breakIn', 'Break-in'));
   // disposizione scelta dall'utente; un pannello nuovo finisce al suo posto predefinito
   const placed = new Set(); if (Array.isArray(opt.order) && opt.order.length === 2) opt.order.forEach((ids, i) => ids.forEach(id => { if (panels[id] && !placed.has(id)) { cols[i].append(panels[id]); placed.add(id); } }));
   // sotto la frequenza il VFO, sotto il ricevitore la riduzione del rumore; poi i pannelli che partono chiusi
-  [['vfo', 'mem', 'filter', 'scope'], ['rx', 'noise', 'clar', 'tx', 'cw']].forEach((ids, i) => ids.forEach(id => { if (!placed.has(id)) cols[i].append(panels[id]); }));
+  [['vfo', 'mem', 'filter', 'scope', 'swr'], ['rx', 'noise', 'clar', 'tx', 'cw']].forEach((ids, i) => ids.forEach(id => { if (!placed.has(id)) cols[i].append(panels[id]); }));
   // la pagina CW aggiunge qui la lettura e la trasmissione da tastiera
-  const more = addon ? addon({ scope: sc, qso, inCw: () => rig.connected ? ['CW', 'CWR'].includes(rig.mode) : null, toCw: () => run('rig.mode', { mode: 'CW' }).then(refresh) }) : null; if (more) view.classList.add('cwpage');
+  const more = addon ? addon({ scope: sc, qso, contest: cb, mode: () => rig.connected ? rig.mode : '', inCw: () => rig.connected ? ['CW', 'CWR'].includes(rig.mode) : null, toCw: () => run('rig.mode', { mode: 'CW' }).then(refresh) }) : null; if (more) view.classList.add('cwpage');
   // scheda SSB-CW: quattro riquadri da allargare, alzare e scambiare di posto
   let body;
   if (more) {
@@ -284,7 +324,7 @@ export default function (view, _params, addon) {
     body = h('div', { class: 'rgrid quadgrid' }, q.el);
   } else body = h('div', { class: 'rgrid' }, h('div', { class: 'rleft' }, disp, h('div', { class: 'ropts' }, cols)), qsoP);
   const none = h('div', { class: 'empty hidden' }, h('b', null, 'La radio non è configurata'), h('p', null, 'Collega la FT-710 con il cavo USB e attivala nelle impostazioni: il programma la trova da solo.'), h('button', { class: 'primary', onclick: () => nav('settings') }, 'Apri le impostazioni'));
-  view.append(h('div', { class: 'remote' }, head, warn, none, body));
+  view.append(h('div', { class: 'remote' }, head, warn, addon ? alertEl : null, none, body));
 
   function draw() {
     if (disposed) return;
@@ -305,14 +345,14 @@ export default function (view, _params, addon) {
     // in CW la frequenza indicata corrisponde alla nota, non a 0 Hz
     const base = ['CW', 'CWR'].includes(rig.mode) ? v('pitch') || 700 : 0; lab.draw({ f: rig.connected ? want || rig.freq : 0, lsb, base, spots: store.spots, on: store.cluster.connected || store.web });
     sc.set({ base, dial: rig.freq || 0, lsb, mark: ['PKTUSB', 'PKTLSB'].includes(rig.mode) && S.tx ? S.tx.freq : null, shift: v('shift') || 0, width: (ssb ? W_SSB : W_CW)[w || 0] || 3000 });
-    for (const f of updates) f(); if (more) more.draw();
+    for (const f of updates) f(); if (more) { more.draw(); drawAlert(); }
   }
 
   let loading = false;
   async function refresh() { if (loading || disposed || busy) return; loading = true; try { const r = await call('rig.panel'); if (!busy && !disposed) { st = r; rig = r.rig; draw(); } } catch { } loading = false; }
   const timer = setInterval(() => { if (!document.hidden) refresh(); }, 700);
   const rxPoll = () => call('rx.listen').then(r => { if (!disposed) wfFormat(r); }).catch(() => {}), rxTimer = setInterval(rxPoll, 3000);
-  const offs = [on('rig', r => { rig = r; draw(); }), on('listen.line', line), on('listen', wfFormat), on('spot', () => draw()), on('tx', () => draw()), on('rig.mox', m => { if (st) st.mox = m.on; if (!m.on && moxDown) { moxDown = false; clearInterval(moxTimer); ptt.classList.remove('active'); } draw(); })];
-  draw(); drawVideo(); refresh(); rxPoll(); if (opt.video) startVideo(opt.video, true);
-  return () => { pttOff(); stopElastic(); disposed = true; clearInterval(timer); clearInterval(rxTimer); removeEventListener('blur', pttOff); offs.forEach(f => f()); if (more) more.close(); qso(); hand.close(); sc.close(); dropStream(); };
+  const offs = [on('rig', r => { rig = r; draw(); }), on('listen.line', line), on('listen', wfFormat), on('spot', () => draw()), on('tx', () => draw()), on('swr', drawSwr), on('rig.mox', m => { if (st) st.mox = m.on; if (!m.on && moxDown) { moxDown = false; clearInterval(moxTimer); ptt.classList.remove('active'); } draw(); })];
+  draw(); drawVideo(); refresh(); rxPoll(); loadSwr(); if (opt.video) startVideo(opt.video, true);
+  return () => { pttOff(); stopElastic(); disposed = true; clearInterval(timer); clearInterval(rxTimer); removeEventListener('blur', pttOff); offs.forEach(f => f()); if (more) more.close(); if (cb) cb.close(); qso(); hand.close(); sc.close(); dropStream(); };
 }

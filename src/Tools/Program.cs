@@ -16,6 +16,7 @@ return args.FirstOrDefault() switch
     "serve" => await DevServer.Run(args),
     "ftx" => FtxTools.Run(args),
     "sync" => SyncTests.Only(args[1]),
+    "extra" => ExtrasTests.Only(args[1]),
     "cwnet" => CwTests.NetCheck(args[1], args[2]),
     "cw" => args.Length > 1 ? args[1] == "hard" ? CwTests.Hard(args.Length < 3 || args[2] != "classic") : CwTests.Only(args[1]) : CwTests.Bench(),
     _ => Usage(),
@@ -611,6 +612,7 @@ static class Tests
         var radio = new[] { Task.Run(StationTests.Panel), Task.Run(() => StationTests.Mox(resDir)), Task.Run(() => CwTests.Station(resDir)), Task.Run(() => LevelTests.Run(resDir)) };
         await DxStation.Tools.DxTests.Run(resDir);
         foreach (var l in live.Concat(radio)) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
+        ExtrasTests.Wav(); ExtrasTests.Run(resDir);
         SyncTests.Run(resDir); // da sola: per qualche secondo i servizi online rispondono finti a tutto il programma
         // dopo le prove che misurano i tempi: la decodifica CW occupa il processore, il manipolatore misura i millisecondi
         CwTests.Decoder(); LevelTests.Rule(); CwTests.Keyer();
