@@ -246,6 +246,9 @@ public sealed class TxEngine : IDisposable
         _tick.Change(0, 20); Changed?.Invoke();
     }
 
+    /// <summary>La trasmissione che sta per partire è la prova del PTT, senza audio: potenza e ALC non dicono nulla sul livello.</summary>
+    public bool SilentTest { get; set; }
+
     /// <summary>Portante fissa per regolare il livello; si ferma da sola dopo TuneSeconds. Con silent la radio trasmette senza audio (prova del PTT).</summary>
     public void Tune(bool silent = false)
     {
@@ -253,7 +256,7 @@ public sealed class TxEngine : IDisposable
         if (Forbid?.Invoke() is { } no) throw new Exception(no);
         StopNow();
         lock (_io) _ptt ??= OpenPtt();
-        _abort = false;
+        _abort = false; SilentTest = silent;
         Key((r, f) => { var x = new float[(int)(r * (silent ? 3 : TuneSeconds))]; if (!silent) for (int i = 0; i < x.Length; i++) x[i] = (float)(Math.Sin(2 * Math.PI * f * i / r) * Math.Min(1, Math.Min(i, x.Length - 1 - i) / (r * 0.01))); return x; }, Now(), double.MaxValue, "", true);
         _tick.Change(0, 20); Changed?.Invoke();
     }

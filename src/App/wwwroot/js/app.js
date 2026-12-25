@@ -8,6 +8,7 @@ import map from './map.js';
 import cluster, { onair } from './cluster.js';
 import { active, planned, dxmap } from './dxped.js';
 import contest from './contest.js';
+import contestcal from './contestcal.js';
 import prop from './prop.js';
 import awardmaps, { marathon } from './awardmaps.js';
 import awards from './awards.js';
@@ -21,7 +22,7 @@ window.dxstationUntranslated = untranslated;
 // gli errori dell'interfaccia finiscono nel registro del programma
 let jsErrors = 0;
 const noteJs = text => { if (++jsErrors <= 50) call('applog.js', { text }).catch(() => {}); };
-window.addEventListener('error', e => noteJs(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
+window.addEventListener('error', e => /ResizeObserver loop/.test(e.message) || noteJs(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
 window.addEventListener('unhandledrejection', e => noteJs(String(e.reason && (e.reason.stack || e.reason.message) || e.reason)));
 
 // [id, titolo, schermata, icona (Segoe MDL2 Assets), gruppo del menu, descrizione]
@@ -37,7 +38,8 @@ const VIEWS = [
   ['active', 'Attive ora', active, '\uE768', 'DX E CONTEST', 'DXpedition in corso, con i giorni che restano'],
   ['planned', 'Pianificate', planned, '\uE787', 'DX E CONTEST', 'calendario delle prossime DXpedition'],
   ['dxmap', 'Mappa DXpedition', dxmap, '\uE774', 'DX E CONTEST', 'dove si trovano, con rotta e distanza da casa tua'],
-  ['contest', 'Contest', contest, '\uE7C1', 'DX E CONTEST', 'calendario dei contest italiani, europei e mondiali'],
+  ['contest', 'Contest', contest, '\uE7C1', 'DX E CONTEST', 'inserimento veloce, doppi, moltiplicatori, punteggio e file Cabrillo'],
+  ['contestcal', 'Calendario contest', contestcal, '\uE787', 'DX E CONTEST', 'contest italiani, europei e mondiali, con date e orari'],
   ['prop', 'Propagazione', prop, '\uE753', 'DX E CONTEST', 'le ore migliori per banda verso il paese che cerchi'],
   ['awards', 'Diplomi', awards, '\uE734', 'DIPLOMI', 'tutti i diplomi, collegati e confermati'],
   ['awardmaps', 'Mappe dei diplomi', awardmaps, '\uE707', 'DIPLOMI', 'contee, province, prefetture, isole, castelli e parchi'],
@@ -62,7 +64,6 @@ function go(name, params) {
   document.getElementById('title').textContent = t(v[1]);
   document.getElementById('pageicon').textContent = v[3];
   document.getElementById('pagedesc').textContent = v[5];
-  document.getElementById('btnNew').classList.toggle('hidden', v[0] === 'entry');
   for (const b of navEl.querySelectorAll('[data-view]')) b.classList.toggle('active', b.dataset.view === v[0]);
   try { cleanup = v[2](view, params) || null; }
   catch (e) { console.error(e); view.append(h('div', { class: 'empty' }, h('b', null, 'Questa schermata ha avuto un problema'), e.message)); }
@@ -81,7 +82,7 @@ function drawNav() {
   }
   navEl.replaceChildren(...out);
   document.getElementById('ver').textContent = 'v' + S.version;
-  document.getElementById('mycall').textContent = (S.settings.callsign || '— — —') + (S.settings.profile ? ' · ' + S.settings.profile : '');
+  document.getElementById('mycall').replaceChildren(h('b', null, S.settings.callsign || '— — —'), S.settings.profile ? h('small', null, S.settings.profile) : '');
   document.getElementById('navfoot').textContent = `${num(S.count)} QSO a log`;
 }
 
@@ -110,15 +111,23 @@ function tickClock() {
   document.getElementById('clockLocal').textContent = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+/** Indice geomagnetico planetario: più è alto, più la propagazione in HF è disturbata. */
+async function drawKp() {
+  const el = document.getElementById('kp'), k = await call('rig.kp').catch(() => null); el.classList.toggle('hidden', !k); if (!k) return;
+  const g = k.kp >= 4.67 ? Math.min(5, Math.round(k.kp) - 4) : 0;
+  el.className = 'kp ' + (g ? 'bad' : k.kp >= 3.67 ? 'mid' : 'good'); el.title = `Indice geomagnetico stimato dal NOAA alle ${k.time} UTC`;
+  el.replaceChildren('Kp ', h('b', null, k.kp.toFixed(2)), ' ', h('small', null, g ? `tempesta G${g}` : k.kp >= 3.67 ? 'attivo' : 'calmo'));
+}
+
 async function start() {
   try { await refreshInit(); }
   catch (e) { document.body.innerHTML = `<div class="empty"><b>DxStation non riesce ad avviarsi</b>${e.message}</div>`; return; }
   if (S.settings.lang === 'en') startEnglish();
   try { store.decodes = await call('decodes.recent'); store.spots = await call('dx.spots'); } catch { }
   const pill = document.getElementById('mycall');
-  pill.style.cursor = 'pointer';
   pill.title = 'Clicca per cambiare profilo o dati di stazione';
   pill.addEventListener('click', () => go('settings', { tab: 'station' }));
+  drawKp(); setInterval(drawKp, 300000);
   call('sync.status').then(s => { S.sync = s; drawStatus(); }).catch(() => {});
 
   // barra in alto e intestazione della pagina
@@ -132,7 +141,6 @@ async function start() {
   };
   $('btnLog').onclick = () => go('log');
   $('btnSettings').onclick = () => go('settings');
-  $('btnNew').onclick = () => go('entry');
   $('navsearch').oninput = drawNav;
   $('navsearch').onkeydown = e => {
     if (e.key === 'Enter') { const b = navEl.querySelector('[data-view]'); if (b) { e.target.value = ''; go(b.dataset.view); drawNav(); } }

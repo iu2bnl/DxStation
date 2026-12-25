@@ -1,6 +1,6 @@
 import { S, call, on, h, t, toast, openModal, closeModal, field, select, refreshInit, confirmDialog, num } from './core.js';
 import { dxTab } from './dxsettings.js';
-import { generalTab, radioTab, audioTab, reportingTab } from './station.js';
+import { generalSections, radioTab, audioTab, reportingSections } from './station.js';
 
 // Legge / scrive un valore annidato, es. "out.port"
 const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
@@ -96,7 +96,7 @@ function profileBar(F) {
 }
 
 // Schede della pagina
-const TABS = [['station', 'Stazione'], ['general', 'Generale'], ['radio', 'Radio'], ['audio', 'Audio'], ['reporting', 'Reporting'], ['online', 'Servizi online'], ['dx', 'DX e avvisi'], ['data', 'Aspetto e dati']];
+const TABS = [['station', 'Stazione'], ['radio', 'Radio'], ['audio', 'Audio'], ['ft8', 'FT8-FT4-FT2'], ['log', 'Log'], ['online', 'Servizi online'], ['dx', 'DX e avvisi'], ['apps', 'Altri programmi'], ['look', 'Aspetto'], ['data', 'Programma e copie']];
 let tab = 'station';
 
 export default function (view, params) {
@@ -104,7 +104,7 @@ export default function (view, params) {
   const F = buildForm();
   const section = (title, ...kids) => h('div', { class: 'card settings-section' }, h('h2', null, title), ...kids);
   const pages = {}, page = (name, ...kids) => pages[name] = h('div', null, ...kids);
-  const radio = radioTab(F, section, () => saveAll(F)), rep = reportingTab(F, section);
+  const radio = radioTab(F, section, () => saveAll(F)), rep = reportingSections(F, section), gen = generalSections(F, section), dx = dxTab(F, section, () => saveAll(F));
   const bar = h('div', { class: 'tabs', style: 'margin:0' }, TABS.map(([id, name]) => h('button', { 'data-tab': id, onclick: () => { tab = id; showTab(); view.scrollTop = 0; } }, name)));
   const showTab = () => { for (const k in pages) pages[k].classList.toggle('hidden', k !== tab); for (const b of bar.children) b.classList.toggle('active', b.dataset.tab === tab); };
   const test = (service, label = 'Prova connessione') => h('button', { class: 'small', onclick: async e => {
@@ -122,15 +122,17 @@ export default function (view, params) {
       h('button', { class: 'primary', onclick: async () => { try { await saveAll(F); toast('Impostazioni salvate', 'ok'); } catch (e) { toast(e.message, 'error'); } } }, 'Salva impostazioni'),
       h('span', { class: 'hint' }, 'Password e chiavi vengono cifrate con Windows (DPAPI) e non sono mai mostrate.'), h('div', { style: 'flex-basis:100%' }, bar)),
 
-    page('general', ...generalTab(F, section)), page('radio', ...radio.els), page('audio', ...audioTab(F, section)), page('reporting', ...rep.els),
+    page('radio', ...radio.els, gen.region), page('audio', ...audioTab(F, section)), page('ft8', gen.rx, gen.tx, gen.dec, rep.save, gen.files), page('apps', rep.udp, rep.out),
 
     page('station', section(t('Stazione'), profileBar(F), h('div', { class: 'form' },
       field(t('Nominativo'), F.txt('callsign', { class: 'mono', style: 'text-transform:uppercase' }), 'c3'), field(t('Locatore'), F.txt('grid', { class: 'mono' }), 'c3'),
       field('Operatore (nome)', F.txt('operator'), 'c3'), field(t('Potenza (W)'), F.txt('power', { class: 'mono' }), 'c3'),
       field('Antenna', F.txt('antenna'), 'c6'), field('Radio', F.txt('rigName'), 'c6'),
       field('Nome e cognome', F.txt('myName'), 'c6'), field('Via', F.txt('myStreet'), 'c6'), field('CAP', F.txt('myPostal', { class: 'mono' }), 'c2'), field('Città', F.txt('myCity'), 'c4'), field('Provincia o stato (sigla)', F.txt('myState', { class: 'mono' }), 'c3'), field('Contea', F.txt('myCnty'), 'c3'),
-      h('div', { class: 'c12 hint' }, 'Nome, indirizzo e città vengono scritti in ogni nuovo QSO, nei campi ADIF MY_… Restano nel log e nei file che esporti: non vengono inviati ai servizi online.'),
-      h('div', { class: 'c12' }, F.chk('solar', 'Aggiungi ai nuovi QSO flusso solare e indici A e K (dal bollettino pubblico del NOAA)'))))),
+      h('div', { class: 'c12 hint' }, 'Nome, indirizzo e città vengono scritti in ogni nuovo QSO, nei campi ADIF MY_… Restano nel log e nei file che esporti: non vengono inviati ai servizi online.')))),
+
+    page('log', section('Nuovi QSO', F.chk('solar', 'Aggiungi ai nuovi QSO flusso solare e indici A e K (dal bollettino pubblico del NOAA)')),
+    gen.worked),
 
     page('online', section('Ricerca nominativi (lookup)', h('div', { class: 'form' },
       field('Servizio', F.sel('lookup.provider', [['none', 'Nessuno (solo paese dal prefisso)'], ['hamqth', 'HamQTH (gratuito)'], ['qrz', 'QRZ.com XML (abbonamento)']]), 'c4'),
@@ -148,12 +150,13 @@ export default function (view, params) {
     svc('eqsl', 'eQSL.cc', field('Utente (nominativo)', F.txt('eqsl.user'), 'c4'), field('Password', F.sec('eqsl.password'), 'c4'), field('QTH Nickname', F.txt('eqsl.qthNickname'), 'c4'),
       h('div', { class: 'c12 hint' }, 'Utente, password e QTH Nickname devono essere scritti esattamente come su eQSL.cc, con le stesse maiuscole. Il QTH Nickname è in My Profile > QTH Profiles: serve se hai più profili, e le date del profilo devono comprendere i QSO.')),
     svc('hrdlog', 'HRDLog.net', field('Nominativo (vuoto = il tuo)', F.txt('hrdlog.callsign', { class: 'mono' }), 'c4'), field('Codice di upload', F.sec('hrdlog.code'), 'c4'),
-      h('div', { class: 'c12 hint' }, 'Il codice di upload è quello che HRDLog.net ti manda per email (si trova anche nel tuo profilo su hrdlog.net).'))),
+      h('div', { class: 'c12 hint' }, 'Il codice di upload è quello che HRDLog.net ti manda per email (si trova anche nel tuo profilo su hrdlog.net).')),
+    rep.psk),
 
-    page('dx', ...dxTab(F, section, () => saveAll(F))),
-    page('data', section(t('Aspetto'), h('div', { class: 'form' },
-      field(t('Tema'), F.sel('theme', [['dark', t('Scuro')], ['light', t('Chiaro')]]), 'c3'), field(t('Lingua'), F.sel('lang', [['it', 'Italiano'], ['en', 'English']]), 'c3'))),
-    section('Dati',
+    page('dx', ...dx.dx),
+    page('look', section(t('Aspetto'), h('div', { class: 'form' },
+      field(t('Tema'), F.sel('theme', [['dark', t('Scuro')], ['light', t('Chiaro')]]), 'c3'), field(t('Lingua'), F.sel('lang', [['it', 'Italiano'], ['en', 'English']]), 'c3'), ...gen.look))),
+    page('data', dx.app, section('Dati',
       h('dl', { class: 'kv', style: 'margin-bottom:12px' },
         h('dt', null, 'Cartella dei dati'), h('dd', null, S.dataDir), h('dt', null, 'File dei paesi (cty)'), h('dd', null, `${S.cty.version || '—'} · ${S.cty.entities} entità`),
         h('dt', null, 'Versione'), h('dd', null, S.version)),
@@ -167,7 +170,7 @@ export default function (view, params) {
   return () => offs.forEach(f => f());
 }
 
-/** Copia completa (log, impostazioni, password, messaggi vocali, registrazioni) in un file ZIP, anche nella cartella del cloud; ripristino. */
+/** Copia completa (log, impostazioni, password, registrazioni) in un file ZIP, anche nella cartella del cloud; ripristino. */
 function backupBox() {
   const box = h('div'); let st = null;
   const size = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' kB';
@@ -195,7 +198,7 @@ function backupBox() {
       h('div', { class: 'form' }, field('Cartella del cloud (OneDrive, Google Drive, Dropbox)', h('div', { class: 'row' }, cloud, other), 'c8'), field('Copie da tenere', keep, 'c2')),
       h('div', { class: 'row', style: 'margin:10px 0' }, h('label', { class: 'chk' }, auto, 'Copia automatica dopo ogni sessione e alla chiusura'), h('label', { class: 'chk' }, rec, 'Comprendi le registrazioni dei QSO')),
       h('div', { class: 'row' }, go, pick, h('span', { class: 'hint' }, st.last ? 'Ultima copia: ' + when(st.last) : 'Nessuna copia completa finora')),
-      h('div', { class: 'hint', style: 'margin:8px 0' }, `La copia contiene log, impostazioni, password (leggibili solo da questo utente di Windows), messaggi vocali e registrazioni. Sul PC sta in ${st.dir}${st.cloudDir ? '; nel cloud in ' + st.cloudDir : ''}. Il programma del cloud (OneDrive o Google Drive per desktop) la carica da solo. La copia automatica parte venti minuti dopo l'ultimo QSO, e alla chiusura del programma.`),
+      h('div', { class: 'hint', style: 'margin:8px 0' }, `La copia contiene log, impostazioni, password (leggibili solo da questo utente di Windows) e registrazioni. Sul PC sta in ${st.dir}${st.cloudDir ? '; nel cloud in ' + st.cloudDir : ''}. Il programma del cloud (OneDrive o Google Drive per desktop) la carica da solo. La copia automatica parte venti minuti dopo l'ultimo QSO, e alla chiusura del programma.`),
       st.items.length ? h('table', { class: 'simple' }, h('thead', null, h('tr', null, ['Data', 'QSO', 'Dove', 'Dimensione', 'Registrazioni', ''].map(x => h('th', null, x)))),
         h('tbody', null, st.items.slice(0, 30).map(x => h('tr', null, h('td', { class: 'mono' }, when(x.at)), h('td', null, num(x.qsos)), h('td', null, x.cloud ? 'Cloud' : 'PC'), h('td', null, size(x.size)), h('td', null, x.rec ? 'sì' : 'no'),
           h('td', null, h('button', { class: 'small', onclick: () => restore(x.file, x.at, x.qsos) }, 'Ripristina')))))) : '');

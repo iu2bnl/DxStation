@@ -3,7 +3,7 @@ using DxStation.Core.Digital;
 
 namespace DxStation.Core;
 
-/// <summary>Contest in fonia e CW, registratore dei QSO, messaggi vocali, propagazione, QSL mancanti, ROS e copie di sicurezza complete.</summary>
+/// <summary>Registratore dei QSO, propagazione, QSL mancanti, ROS e copie di sicurezza complete.</summary>
 public sealed partial class Backend
 {
     /// <summary>Sceglie un file (filtro nel formato di Windows, per esempio «Copia di DxStation|*.zip»).</summary>
@@ -28,14 +28,6 @@ public sealed partial class Backend
     }
 
     private bool TxBusy => _tx.Armed || _tx.Transmitting || _mox || _cwKey.Active;
-
-    // ================= contest =================
-    private object ContestState(JsonNode? a)
-    {
-        var name = Cfg("contest.name").Trim(); var (last, dupe, count) = _db.Contest(name, S(a, "call").Trim(), S(a, "band"), S(a, "mode"));
-        int start = Math.Max(1, CfgInt("contest.start", 1)); int next = count == 0 ? start : Math.Max(last + 1, 1);
-        return new { settings = _settings["contest"], next, dupe, count, on = CfgBool("contest.on") && name.Length > 0 };
-    }
 
     // ================= registratore dei QSO =================
     private const int RecRate = 12000, RecLen = RecRate * 60 * 12, RecMaxSec = 600;
@@ -325,9 +317,6 @@ public sealed partial class Backend
     {
         switch (cmd)
         {
-            case "contest.state": return ContestState(a);
-            case "contest.set": SetSection("contest", a, "on", "name", "start", "exch", "cut", "macros"); Emit("contest", null); return ContestState(a);
-
             case "rec.has":
             {
                 var ids = (a?["ids"] as JsonArray)?.Select(n => n?.ToString() ?? "") ?? [];

@@ -446,16 +446,12 @@ public sealed class Db : IDisposable
     }
 
     // ---------- contest ----------
-    /// <summary>Ultimo numero progressivo inviato in un contest e se il nominativo è già a log in quella banda e modo.</summary>
-    public (int LastNr, bool Dupe, long Count) Contest(string name, string call, string band, string mode)
-    {
-        if (name.Length == 0) return (0, false, 0);
-        var n = Scalar($"SELECT MAX(CAST({Extra("stx")} AS INTEGER)) FROM qso WHERE upper({Extra("contest_id")})=upper($n)", ("$n", name));
-        long count = (long)(Scalar($"SELECT COUNT(*) FROM qso WHERE upper({Extra("contest_id")})=upper($n)", ("$n", name)) ?? 0L);
-        bool dupe = call.Length > 0 && Scalar($"SELECT 1 FROM qso WHERE upper({Extra("contest_id")})=upper($n) AND call=$c AND band=$b AND {ModeSql}=$m LIMIT 1",
-            ("$n", name), ("$c", call.ToUpperInvariant()), ("$b", band.ToLowerInvariant()), ("$m", mode.ToUpperInvariant())) != null;
-        return (n is null ? 0 : Convert.ToInt32(n), dupe, count);
-    }
+    /// <summary>I QSO di un contest da un certo momento in poi (AAAAMMGGhhmm, vuoto = tutti), in ordine di tempo.</summary>
+    public List<Dictionary<string, string>> ContestQsos(string name, string since) =>
+        name.Length == 0 ? new() : Query($"SELECT * FROM qso WHERE extra LIKE '%contest_id%' AND upper({Extra("contest_id")})=upper($n) AND qso_date||substr(time_on||'000000',1,4)>=$s ORDER BY ts, id", ("$n", name), ("$s", since)).Select(RowToQso).ToList();
+
+    /// <summary>Ultimi QSO con un nominativo, dal più recente.</summary>
+    public List<Dictionary<string, string>> LastWith(string call, int n) => Query("SELECT * FROM qso WHERE call=$c ORDER BY ts DESC LIMIT $n", ("$c", call.ToUpperInvariant()), ("$n", n)).Select(RowToQso).ToList();
 
     // ---------- propagazione ----------
     public void AddProp(IEnumerable<KeyValuePair<(string Day, int Hour, string Band, string Dxcc, string Src), int>> rows)

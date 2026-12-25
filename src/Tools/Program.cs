@@ -13,10 +13,13 @@ return args.FirstOrDefault() switch
 {
     "adif" => AdifCheck.Run(args[1], args[2]),
     "test" => await Tests.Run(args.ElementAtOrDefault(1) ?? "."),
+    "live" => await Tests.Live(Path.GetFullPath(args[1])),
     "serve" => await DevServer.Run(args),
     "ftx" => FtxTools.Run(args),
     "sync" => SyncTests.Only(args[1]),
     "extra" => ExtrasTests.Only(args[1]),
+    "level" => ExtrasTests.Only(args[1], LevelTests.Run),
+    "contest" => ExtrasTests.Only(args[1], ContestTests2.Run),
     "cwnet" => CwTests.NetCheck(args[1], args[2]),
     "cw" => args.Length > 1 ? args[1] == "hard" ? CwTests.Hard(args.Length < 3 || args[2] != "classic") : CwTests.Only(args[1]) : CwTests.Bench(),
     _ => Usage(),
@@ -280,6 +283,17 @@ static class Tests
         finally { try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); } catch { } }
     }
 
+    /// <summary>Solo le prove in tempo reale della trasmissione, senza altro carico.</summary>
+    public static async Task<int> Live(string resDir)
+    {
+        ThreadPool.SetMinThreads(64, 64);
+        foreach (var l in new[] { Task.Run(TxSafety1), Task.Run(TxLate), Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), Task.Run(TxSafety2), Task.Run(TxSafety3), Task.Run(TxCat), Task.Run(() => TxBackend(resDir)), Task.Run(StationTests.Cat), Task.Run(StationTests.Psk), Task.Run(StationTests.Audio), Task.Run(StationTests.Jtdx), Task.Run(() => StationTests.Full(resDir)) }) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
+        Console.WriteLine("FINE"); return 0;
+    }
+
+    /// <summary>Senza le prove in tempo reale, da eseguire a parte con «live» quando il PC è carico.</summary>
+    private static bool Quiet => Environment.GetCommandLineArgs().Contains("--no-live");
+
     public static async Task<int> Run(string resDir)
     {
         resDir = Path.GetFullPath(resDir);
@@ -288,7 +302,7 @@ static class Tests
             Check(new[] { 0.0, 0.1, 0.2, 0.5 }.All(d => TxEngine.HoldUntil(fm, d) <= TxEngine.LastStart(fm, d) - 0.1), $"{fm.Name}: con il PC occupato il turno di trasmissione non salta");
         // le prove in tempo reale occupano un thread ciascuna: senza questi in più, timer e audio simulato resterebbero in coda
         ThreadPool.SetMinThreads(64, 64);
-        var live = new[] { Task.Run(TxSafety1), Task.Run(TxLate), Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), Task.Run(TxSafety2), Task.Run(TxSafety3), Task.Run(TxCat), Task.Run(() => TxBackend(resDir)), Task.Run(StationTests.Cat), Task.Run(StationTests.Psk), Task.Run(StationTests.Audio), Task.Run(StationTests.Jtdx), Task.Run(() => StationTests.Full(resDir)) };
+        var live = Quiet ? [] : new[] { Task.Run(TxSafety1), Task.Run(TxLate), Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), Task.Run(TxSafety2), Task.Run(TxSafety3), Task.Run(TxCat), Task.Run(() => TxBackend(resDir)), Task.Run(StationTests.Cat), Task.Run(StationTests.Psk), Task.Run(StationTests.Audio), Task.Run(StationTests.Jtdx), Task.Run(() => StationTests.Full(resDir)) };
         Console.WriteLine("== Trasmissione ==");
         TxMessages();
         Console.WriteLine("== ADIF ==");
@@ -612,7 +626,7 @@ static class Tests
         var radio = new[] { Task.Run(StationTests.Panel), Task.Run(() => StationTests.Mox(resDir)), Task.Run(() => CwTests.Station(resDir)), Task.Run(() => LevelTests.Run(resDir)) };
         await DxStation.Tools.DxTests.Run(resDir);
         foreach (var l in live.Concat(radio)) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
-        ExtrasTests.Wav(); ExtrasTests.Run(resDir);
+        ContestTests2.Run(resDir); ExtrasTests.Wav(); ExtrasTests.Run(resDir);
         SyncTests.Run(resDir); // da sola: per qualche secondo i servizi online rispondono finti a tutto il programma
         // dopo le prove che misurano i tempi: la decodifica CW occupa il processore, il manipolatore misura i millisecondi
         CwTests.Decoder(); LevelTests.Rule(); CwTests.Keyer();

@@ -1,35 +1,40 @@
 import { S, call, h, t, rigMode, toast, field, select, openModal, closeModal, confirmDialog } from './core.js';
 import { configureTx, setTx } from './tx.js';
 
-// Schede Generale, Radio, Audio e Reporting delle impostazioni.
+// Impostazioni: radio, audio, FT8-FT4-FT2, log e invio ad altri programmi.
 const mono = { class: 'mono' };
 const opts = (...a) => a;
 const FONTS = [['', 'Predefinito'], 'Segoe UI', 'Arial', 'Calibri', 'Tahoma', 'Verdana'];
 const DECFONTS = [['', 'Predefinito'], 'Consolas', 'Cascadia Mono', 'Courier New', 'Lucida Console'];
 
-export function generalTab(F, section) {
-  return [
-    section('Bande e unità', h('div', { class: 'form' },
+/** Sezioni che stanno in schede diverse: ognuna va nella scheda del suo argomento. */
+export function generalSections(F, section) {
+  return {
+    region: section('Limiti di banda', h('div', { class: 'form' },
       field('Regione IARU (limiti di banda in trasmissione)', F.sel('ui.region', [['0', 'Tutte'], ['1', 'Regione 1: Europa, Africa'], ['2', 'Regione 2: Americhe'], ['3', 'Regione 3: Asia, Oceania']]), 'c6'),
-      h('div', { class: 'c6', style: 'align-self:end' }, F.chk('ui.miles', 'Distanze in miglia')),
       h('div', { class: 'c12 hint' }, 'I limiti della regione sono indicativi: valgono comunque quelli della tua licenza.'))),
-    section('Decodifiche', h('div', { class: 'form' },
-      field('Carattere del programma', F.sel('ui.font', FONTS), 'c4'), field('Dimensione', F.numI('ui.fontSize', { min: 10, max: 20 }), 'c2'),
+    look: [field('Carattere del programma', F.sel('ui.font', FONTS), 'c4'), field('Dimensione', F.numI('ui.fontSize', { min: 10, max: 20 }), 'c2'),
+      h('div', { class: 'c12' }, F.chk('ui.miles', 'Distanze in miglia'))],
+    dec: section('Elenco delle decodifiche', h('div', { class: 'form' },
       field('Carattere delle decodifiche', F.sel('ui.decFont', DECFONTS), 'c4'), field('Dimensione', F.numI('ui.decSize', { min: 10, max: 22 }), 'c2'),
+      field('Paese nelle decodifiche', F.sel('ui.country', [['name', 'Nome'], ['prefix', 'Solo prefisso'], ['none', 'Non mostrarlo']]), 'c4'),
       h('div', { class: 'c6' }, F.chk('ui.sep', 'Riga di separazione fra un intervallo e l\'altro')), h('div', { class: 'c6' }, F.chk('ui.newestBottom', 'Messaggi nuovi in basso')),
-      field('Paese nelle decodifiche', F.sel('ui.country', [['name', 'Nome'], ['prefix', 'Solo prefisso'], ['none', 'Non mostrarlo']]), 'c4'))),
-    section('Trasmissione', h('div', { class: 'form' },
-      h('div', { class: 'c6' }, F.chk('ui.txToQso', 'Mostra i messaggi trasmessi nel riquadro del QSO')), h('div', { class: 'c6' }, F.chk('ui.hidePartial', 'Nascondi i messaggi trasmessi solo in parte')),
+      h('div', { class: 'c6' }, F.chk('ui.txToQso', 'Mostra i messaggi trasmessi nel riquadro del QSO')), h('div', { class: 'c6' }, F.chk('ui.hidePartial', 'Nascondi i messaggi trasmessi solo in parte')))),
+    tx: section('Trasmissione', h('div', { class: 'form' },
       h('div', { class: 'c6' }, F.chk('tx.qsyTx', 'Permetti di cambiare la frequenza TX mentre trasmetti')), h('div', { class: 'c6' }, F.chk('tx.cwid', 'Nominativo in CW dopo il 73')),
       field('Nominativo in CW ogni (minuti, 0 = mai)', F.numI('tx.cwidEvery', { min: 0, max: 60 }), 'c4'), field('Durata dell\'accordo (secondi)', F.numI('tx.tuneSecs', { min: 3, max: 60 }), 'c4'), field('Fermati dopo minuti senza risposta', F.numI('tx.watchdog', { min: 1, max: 30 }), 'c4'))),
-    section('Ricezione', h('div', { class: 'form' },
+    rx: section('Ricezione', h('div', { class: 'form' },
       h('div', { class: 'c6' }, F.chk('rx.autoStart', 'Avvia la ricezione insieme a DxStation')), h('div', { class: 'c6' }, F.chk('rx.restoreDial', 'All\'avvio riporta la radio all\'ultima frequenza usata')),
       field('Decodifica da (Hz)', F.numI('rx.fmin'), 'c3'), field('Decodifica fino a (Hz)', F.numI('rx.fmax'), 'c3'))),
-    section('Già collegati: quali QSO contano', h('div', { class: 'form' },
+    files: section('Registrazioni e file di testo', h('div', { class: 'form' },
+      field('Salva l\'audio ricevuto (WAV)', F.sel('rx.saveWav', [['none', 'Mai'], ['decoded', 'Solo con decodifiche'], ['all', 'Sempre']]), 'c4'), field('Cartella dei WAV (vuota = cartella dei dati)', F.txt('rx.wavDir', mono), 'c8'),
+      field('ALL.TXT', F.sel('rx.allTxt', [['none', 'Non scriverlo'], ['decoded', 'Messaggi decodificati'], ['debug', 'Decodificati e diagnostica']]), 'c4'),
+      h('div', { class: 'c8 hint', style: 'align-self:end' }, 'In FT8 l\'audio occupa circa 2 GB al giorno e non viene cancellato da solo. ALL.TXT sta nella cartella dei dati.'))),
+    worked: section('Già collegati: quali QSO contano', h('div', { class: 'form' },
       h('div', { class: 'c6' }, F.chk('log.myCall', 'Solo quelli fatti con il nominativo attuale')), h('div', { class: 'c6' }, F.chk('log.myGrid', 'Solo quelli fatti dal locatore attuale')),
       h('div', { class: 'c4', style: 'align-self:end' }, F.chk('log.sinceOn', 'Solo da questa data in poi')), field('Data e ora UTC (AAAAMMGGhhmmss)', F.txt('log.since', { ...mono, placeholder: '20260101000000', maxlength: '14' }), 'c4'),
       h('div', { class: 'c12 hint' }, 'Vale per i colori delle decodifiche, della mappa e degli spot (paese nuovo, banda nuova, già collegato). Il log non cambia.'))),
-  ];
+  };
 }
 
 const meterText = r => [r.s != null ? `S ${r.s >= 0 ? '9' + (r.s > 0 ? '+' + Math.round(r.s) : '') : Math.max(0, Math.round(9 + r.s / 6))}` : '', r.watt != null ? `${Math.round(r.watt)} W` : '', r.swr != null ? `ROS ${r.swr.toFixed(1)}` : '', r.powerSet != null ? `potenza impostata ${r.powerSet} W` : ''].filter(Boolean).join(' · ');
@@ -97,39 +102,35 @@ export function audioTab(F, section) {
       field('Ingresso (ricezione)', inp, 'c8'), field('Canale', chan, 'c4'), field('Uscita (trasmissione)', out, 'c8'), field('Canale', F.sel('tx.out', [['both', 'Mono / entrambi'], ['left', 'Sinistro'], ['right', 'Destro']]), 'c4'),
       h('div', { class: 'c12 row' }, h('button', { class: 'small', onclick: load }, 'Aggiorna i dispositivi'), h('span', { class: 'hint' }, 'La FT-710 compare come «USB Audio CODEC», sia in ingresso sia in uscita. Ingresso e uscita valgono subito.')))),
     section('Livello di trasmissione', h('div', { class: 'form' }, h('div', { class: 'c6' }, F.chk('tx.memTx', 'Ricorda il livello per ogni banda e modo')), h('div', { class: 'c6' }, F.chk('tx.memTune', 'Ricorda a parte il livello dell\'accordo')))),
-    section('Registrazioni e file di testo', h('div', { class: 'form' },
-      field('Salva l\'audio ricevuto (WAV)', F.sel('rx.saveWav', [['none', 'Mai'], ['decoded', 'Solo con decodifiche'], ['all', 'Sempre']]), 'c4'), field('Cartella dei WAV (vuota = cartella dei dati)', F.txt('rx.wavDir', mono), 'c8'),
-      field('ALL.TXT', F.sel('rx.allTxt', [['none', 'Non scriverlo'], ['decoded', 'Messaggi decodificati'], ['debug', 'Decodificati e diagnostica']]), 'c4'),
-      h('div', { class: 'c8 hint', style: 'align-self:end' }, 'In FT8 l\'audio occupa circa 2 GB al giorno e non viene cancellato da solo. ALL.TXT sta nella cartella dei dati.'))),
   ];
 }
 
-export function reportingTab(F, section) {
+export function reportingSections(F, section) {
   const psk = h('span', { class: 'hint' });
   const show = p => { psk.textContent = !p.on ? 'Invio spento' : p.error ? 'Errore: ' + p.error : `${p.sent} stazioni inviate${p.last ? ', ultimo invio alle ' + p.last + ' UTC' : ''} · ${p.queued} in attesa`; };
   call('psk.status').then(show).catch(() => {});
-  return { onPsk: show, els: [
-    section('PSK Reporter e spot', h('div', { class: 'form' },
+  return { onPsk: show,
+    psk: section('PSK Reporter e spot', h('div', { class: 'form' },
       h('div', { class: 'c6' }, F.chk('psk.send', 'Invia a PSK Reporter le stazioni che ricevo')), h('div', { class: 'c6', style: 'align-self:center' }, psk),
       h('div', { class: 'c12 hint' }, 'Vengono pubblicati il tuo nominativo, il locatore, l\'antenna e le stazioni ricevute con frequenza, modo e segnale. Un invio ogni cinque minuti circa. Senza CAT controlla che la frequenza indicata in FT8-FT4-FT2 sia quella vera.'),
       field('Pulsante «Spot» nelle decodifiche', F.sel('spot.via', [['none', 'Non mostrarlo'], ['dxsummit', 'Invia a DXSummit'], ['cluster', 'Invia al DX cluster collegato']]), 'c6'),
       h('div', { class: 'c6', style: 'align-self:end' }, F.chk('spot.confirmed', 'Non segnalare i nominativi sentiti una sola volta')))),
-    section('Registrazione dei QSO', h('div', { class: 'form' },
+    save: section('Registrazione dei QSO in FT8, FT4 e FT2', h('div', { class: 'form' },
       field('A fine QSO', F.sel('log.how', [['auto', 'Salva da solo nel log'], ['ask', 'Chiedi conferma prima di salvare']]), 'c6'), h('div', { class: 'c6', style: 'align-self:end' }, F.chk('log.clearDx', 'Dopo il QSO dimentica la stazione chiamata')),
       h('div', { class: 'c6' }, F.chk('log.reports', 'Rapporti in dB nel commento')), h('div', { class: 'c6' }, F.chk('log.distance', 'Distanza nel commento')),
       h('div', { class: 'c12' }, F.chk('log.rtty', 'Registra il modo come RTTY')),
       h('div', { class: 'c12 hint' }, 'Lascia spento RTTY se carichi i QSO su LoTW, QRZ o eQSL: il modo non coinciderebbe con quello del corrispondente.'))),
-    section('Invio dei QSO ad altri programmi', h('div', { class: 'form' },
+    out: section('Invio dei QSO ad altri programmi', h('div', { class: 'form' },
       h('div', { class: 'c6', style: 'align-self:end' }, F.chk('out.tcp', 'ADIF a un server TCP (es. DXKeeper)')), field('Indirizzo', F.txt('out.tcpHost', mono), 'c4'), field('Porta', F.numI('out.tcpPort'), 'c2'),
       h('div', { class: 'c6', style: 'align-self:end' }, F.chk('out.udp2', 'ADIF a un server UDP secondario')), field('Indirizzo', F.txt('out.udp2Host', mono), 'c4'), field('Porta', F.numI('out.udp2Port'), 'c2'),
       h('div', { class: 'c12 hint' }, 'Riguarda i QSO fatti in FT8, FT4 e FT2 dalla pagina FT8-FT4-FT2.'))),
-    section('Server UDP principale (GridTracker, JTAlert…)', h('div', { class: 'form' },
+    udp: section('Server UDP principale (GridTracker, JTAlert…)', h('div', { class: 'form' },
       h('div', { class: 'c6', style: 'align-self:end' }, F.chk('out.enabled', 'Invia decodifiche, stato e QSO')), field('Indirizzo', F.txt('out.host', mono), 'c4'), field('Porta', F.numI('out.port'), 'c2'),
       h('div', { class: 'c6' }, F.chk('out.adif', 'Invia anche l\'ADIF dei QSO registrati')), h('div', { class: 'c6' }, F.chk('out.accept', 'Accetta richieste (chiama una stazione, ferma TX)')),
       h('div', { class: 'c6' }, F.chk('out.notify', 'Avvisami quando una richiesta viene accettata')), h('div', { class: 'c6' }, F.chk('out.restore', 'Una richiesta accettata riporta la finestra in primo piano')),
       field('Messaggi da inviare', F.sel('out.filter', [['all', 'Tutti'], ['cq', 'Solo CQ'], ['new', 'Solo paesi, bande e locatori nuovi']]), 'c6'), field('Non inviare quelli che contengono', F.txt('out.hide', { ...mono, placeholder: 'es. POTA, TEST' }), 'c6'),
       h('div', { class: 'c12 hint' }, 'Nell\'altro programma imposta questa stessa porta. Accettando le richieste, un altro programma può mandarti in trasmissione.'))),
-  ] };
+  };;
 }
 
 // ---------- QSO da confermare ----------

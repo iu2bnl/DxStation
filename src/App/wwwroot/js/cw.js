@@ -1,15 +1,11 @@
 import { S, call, on, h, t, toast, select, field, download, openModal, closeModal } from './core.js';
 import radio from './radio.js';
+import { CMACROS } from './contestbar.js';
 
 const MACROS = [
   ['CQ SHORT', 'CQ CQ DE {MYCALL} {MYCALL} K'], ['CQ LONG', 'CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} PSE K'], ['ANSWER', '{CALL} DE {MYCALL} {MYCALL} K'],
   ['QSO', '{CALL} DE {MYCALL} = TNX FER CALL = UR RST {RST} {RST} = NAME {MYNAME} {MYNAME} = QTH {MYQTH} {MYQTH} = HW? {CALL} DE {MYCALL} K'], ['73', '{CALL} DE {MYCALL} 73 TU <SK>'], ['THX', '{CALL} TNX FER QSO 73 DE {MYCALL} <SK>'],
   ['REPEAT', '{CALL} DE {MYCALL} PSE RPT AGN K'], ['QSO SHORT', '{CALL} UR {RST} {RST} TU'], ['MY CALLSIGN', '{MYCALL}'], ['5NN', '5NN TU'], ['RAPPORTO', 'UR RST {RST} {RST}'], ['CIAO', '{CALL} CIAO CIAO 73 <SK>'],
-];
-// testi da contest: {NR} è il numero progressivo, {EXCH} lo scambio fisso
-const CMACROS = [
-  ['CQ TEST', 'CQ TEST {MYCALL} {MYCALL} TEST'], ['SCAMBIO', '{CALL} 5NN {NR}'], ['TU', 'TU {MYCALL}'], ['MY CALL', '{MYCALL}'], ['HIS CALL', '{CALL}'], ['NR', '{NR} {NR}'],
-  ['?', '?'], ['AGN', 'AGN'], ['NR?', 'NR?'], ['CALL?', 'CL?'], ['SCAMBIO FISSO', '{CALL} 5NN {EXCH}'], ['QRL?', 'QRL?'],
 ];
 const CALL = /^(?:[A-Z0-9]{1,3}\/)?(?:[A-Z]{1,2}|[A-Z]\d|\d[A-Z])\d{1,3}[A-Z]{1,4}(?:\/[A-Z0-9]{1,4})?$/, RST = /^[1-5][1-9N][1-9N]$/;
 const COLORS = ['#34d399', '#f5a623', '#60a5fa', '#f472b6', '#c084fc', '#facc15'];
@@ -79,7 +75,7 @@ function cwPanel({ scope, qso, inCw, toCw, contest }) {
   async function send(s, typed) {
     if (!light.ready) { toast('Configura prima il tasto CW: porta COM e linea', 'warn'); setup(); return; }
     const q = qso.get(), v = { MYCALL: own(), CALL: q.call, RST: q.rst || '599', NAME: q.name, MYNAME: S.settings.myName, MYQTH: S.settings.myCity, MYGRID: S.settings.grid, ...(inContest() ? contest.vars(true) : {}) };
-    const names = { MYCALL: 'il tuo nominativo', CALL: 'il nominativo del corrispondente', NAME: 'il nome del corrispondente', MYNAME: 'il tuo nome', MYQTH: 'la tua città', MYGRID: 'il tuo locatore', NR: 'il numero progressivo: attiva il contest', EXCH: 'lo scambio fisso del contest' };
+    const names = { MYCALL: 'il tuo nominativo', CALL: 'il nominativo del corrispondente', NAME: 'il nome del corrispondente', MYNAME: 'il tuo nome', MYQTH: 'la tua città', MYGRID: 'il tuo locatore', NR: 'il numero progressivo: attiva il contest', EXCH: 'lo scambio fisso del contest', SENT: 'lo scambio da inviare: attiva il contest' };
     let miss = ''; s = s.replace(/\{(\w+)\}/g, (m, k) => { k = k.toUpperCase(); if (!v[k]) { miss ||= names[k] || m; return ''; } return v[k]; });
     if (miss) { toast(`Per questo testo manca ${miss}`, 'warn', 6000); return; }
     try { update(await call('cw.send', { text: s })); if (typed) inp.value = ''; } catch (e) { toast(e.message, 'error', 6000); }
@@ -127,7 +123,7 @@ function cwPanel({ scope, qso, inCw, toCw, contest }) {
       h('div', { class: 'hint', style: 'margin:10px 0' }, 'La FT-710 crea due porte COM sul cavo USB: il CAT usa quella «Enhanced», per il tasto scegli la «Standard». Nel menu CW della radio la voce PC KEYING deve indicare la stessa linea del tasto. L\'ingresso audio è lo stesso della scheda FT8-FT4-FT2.'),
       h('h3', { style: 'margin:14px 0 6px' }, cont ? 'Testi F1-F12 del contest' : 'Testi F1-F12'),
       h('div', { class: 'cwedit' }, ...rows.flatMap(([n, s, i]) => [h('b', { class: 'mono' }, 'F' + (i + 1)), n, s])),
-      h('div', { class: 'hint', style: 'margin-top:8px' }, 'Nei testi {MYCALL} {CALL} {RST} {NAME} {MYNAME} {MYQTH} {MYGRID} prendono i valori dal nuovo QSO e dalle impostazioni, {NR} e {EXCH} dal contest; <SK> <AR> <BT> <KN> <AS> sono i segnali di procedura. Con il contest attivo i tasti F usano i testi del contest.'))),
+      h('div', { class: 'hint', style: 'margin-top:8px' }, 'Nei testi {MYCALL} {CALL} {RST} {NAME} {MYNAME} {MYQTH} {MYGRID} prendono i valori dal nuovo QSO e dalle impostazioni, {NR}, {EXCH} e {SENT} (scambio completo) dal contest; <SK> <AR> <BT> <KN> <AS> sono i segnali di procedura. Con il contest attivo i tasti F usano i testi del contest.'))),
     h('footer', null, h('button', { onclick: closeModal }, t('Annulla')), h('button', { class: 'primary', onclick: ok }, t('Salva')))));
   }
 

@@ -44,7 +44,7 @@ La pagina **FT8-FT4-FT2** decodifica direttamente l'audio della radio, senza WSJ
 4. Premi **Avvia la ricezione**. Il livello ideale sta a metà barra; se diventa rossa abbassa il volume d'ingresso.
 
 - I nominativi compaiono **già durante l'intervallo**: in FT8 dopo circa 11 secondi su 15, in FT4 dopo circa 5 su 7,5. DxStation decodifica prima l'audio arrivato fin lì, poi ripete alla fine con tutto il messaggio e aggiunge solo le stazioni mancanti, di solito le più deboli. In FT2 l'ascolto è già continuo.
-- In alto a sinistra c'è il **Kp attuale**, l'indice geomagnetico stimato dal NOAA (aggiornato ogni cinque minuti): verde calmo, giallo attivo, rosso tempesta da G1 a G5. Senza Internet non compare.
+- Nella barra in alto, a sinistra del tuo nominativo e visibile da ogni pagina, c'è il **Kp attuale**, l'indice geomagnetico stimato dal NOAA (aggiornato ogni cinque minuti): verde calmo, giallo attivo, rosso tempesta da G1 a G5. Senza Internet non compare.
 - In alto c'è lo **spettro** in tempo reale (in ambra i picchi recenti); sotto, il **waterfall** da 0 a 3500 Hz, con una riga e l'ora a ogni intervallo e i nominativi sopra i segnali. Portando il mouse sul waterfall trovi **colori**, **luminosità**, **contrasto** e **Nomi**; trascinando il bordo inferiore ne cambi l'altezza (doppio clic: automatica).
 - I pulsanti **Waterfall** e **Mappa**, in alto a destra, li mostrano o li nascondono.
 - Accanto c'è la **mappa** della banda in uso. I punti pieni sono le stazioni ricevute negli ultimi 15 minuti, più vive se appena arrivate. Quelli con il bordo bianco sono le stazioni che **ti hanno sentito** nell'ultima ora secondo PSK Reporter. La stazione che stai collegando lampeggia ed è unita a te da una linea: rossa quando trasmetti, gialla quando ascolti. Le etichette in alto accendono e spengono i due gruppi; il doppio clic su una stazione ricevuta la chiama. Il pulsante **Mappa** nasconde il riquadro.
@@ -53,7 +53,7 @@ La pagina **FT8-FT4-FT2** decodifica direttamente l'audio della radio, senza WSJ
 - **Solo nuovi** nasconde chi hai già collegato sulla banda. In **Cercati** scrivi nominativi, prefissi o locatori da evidenziare.
 - I messaggi compaiono anche sulla Mappa. Il doppio clic chiama la stazione, se hai configurato la trasmissione; altrimenti prepara un nuovo QSO.
 - L'**ora di Windows** deve essere giusta entro circa un secondo: se non lo è, il programma te lo dice. FT2 è più tollerante perché viene cercato in modo continuo.
-- In **Impostazioni → Generale** puoi avviarlo insieme al programma, cambiare la fascia da decodificare, i caratteri e l'ordine dei messaggi. In **Impostazioni → Audio** puoi salvare l'audio in WAV e scrivere `ALL.TXT`.
+- In **Impostazioni → FT8-FT4-FT2** puoi avviarlo insieme al programma, cambiare la fascia da decodificare, i caratteri e l'ordine dei messaggi, salvare l'audio in WAV e scrivere `ALL.TXT`.
 
 ## Trasmettere in FT8, FT4 e FT2
 
@@ -76,7 +76,7 @@ La pagina **FT8-FT4-FT2** decodifica direttamente l'audio della radio, senza WSJ
 - **RRR** conferma con RRR invece che con RR73. **Salta Tx1** risponde a un CQ direttamente con il rapporto. **Anche già collegati** decide se rispondere da solo a chi è già nel log su quella banda.
 - **Registra QSO** apre la scheda già compilata, **Cancella** svuota «Frequenza RX», **Azzera DX** ferma tutto e dimentica la stazione.
 - **Frequenza**: clic sul waterfall (banda rossa), oppure **Libera** per cercarne una senza segnali. I pulsanti ▲ e ▼ copiano la frequenza RX sulla TX e viceversa. Con **Blocca TX** resta ferma anche quando rispondi a una stazione.
-- A QSO concluso il collegamento entra nel log con rapporti, locatore, frequenza e potenza, e la trasmissione si spegne. In **Impostazioni → Reporting** puoi chiedere una conferma prima del salvataggio.
+- A QSO concluso il collegamento entra nel log con rapporti, locatore, frequenza e potenza, e la trasmissione si spegne. In **Impostazioni → FT8-FT4-FT2** puoi chiedere una conferma prima del salvataggio.
 - **Split** (Impostazioni → Radio): *Fake It* sposta il dial solo mentre trasmetti, *VFO B* usa lo split della radio. In entrambi i casi la nota audio resta fra 1500 e 2000 Hz e le armoniche non escono.
 
 **Fermarsi**: tasto `Esc` o pulsante rosso **Ferma TX**, da qualsiasi pagina. La trasmissione si ferma da sola anche quando:
@@ -99,7 +99,7 @@ Non ci sono: modalità Fox/Hound e SuperFox, scambi da contest, testo libero e C
 - Sempre in **Novità**: **On Air** è una DXpedition o stazione speciale in corso secondo gli elenchi di DxStation; **In contest** è una stazione che sta mandando messaggi da contest (CQ TEST, scambi con numero o zona…). Passaci sopra il mouse per i dettagli.
 - In **Frequenza RX** i tuoi messaggi hanno lo sfondo ambra e «Inviato», quelli diretti a te lo sfondo verde e «Per me». Il tuo nominativo è sempre evidenziato.
 - **Misura delle finestre**: trascina i bordi fra waterfall, mappa, Attività di banda e Frequenza RX; doppio clic sul bordo per tornare alla misura automatica. Il pulsante **⛶** porta una finestra a tutta pagina, **Esc** la riporta com'era. Le misure restano.
-- Una riga con ora, banda e numero di messaggi separa ogni intervallo da quello precedente. Si toglie in **Impostazioni → Generale**.
+- Una riga con ora, banda e numero di messaggi separa ogni intervallo da quello precedente. Si toglie in **Impostazioni → FT8-FT4-FT2**.
 
 DxStation non si collega a WSJT-X e JTDX: riceve, trasmette e registra da solo. Per portare nel log i QSO fatti con altri programmi importa il loro file ADIF dalla pagina **Log**.
 
@@ -133,13 +133,13 @@ Il programma comanda la radio con il cavo USB già usato per il CAT. Ogni valore
 
 ### Contest in SSB e CW
 
-Il pulsante **Contest** nell'intestazione del Nuovo QSO apre le impostazioni: nome del contest (finisce nel campo ADIF CONTEST_ID), primo numero, scambio fisso (per esempio la provincia) e, per il CW, le cifre tagliate (0 = T, 9 = N).
+Il contest si sceglie e si gestisce nella pagina **Contest** (vedi più avanti): il pulsante **Contest** nell'intestazione del Nuovo QSO la apre. Mentre è attivo puoi registrare anche da qui.
 
 - Con il contest attivo, sopra il modulo vedi il **numero da inviare** in grande (in fonia lo leggi tu), il campo **Ricevuto** per lo scambio dell'altra stazione e il contatore dei QSO.
 - **DOPPIO** in rosso: quel nominativo è già a log nel contest, sulla stessa banda e nello stesso modo. Il programma lo dice, ma non ti impedisce di salvare.
 - Ogni QSO salvato riceve CONTEST_ID, il numero inviato (STX), lo scambio fisso (STX_STRING) e quanto hai scritto in Ricevuto (SRX se è un numero, altrimenti SRX_STRING). Poi il numero avanza da solo; riparte dall'ultimo salvato con quel nome anche dopo una chiusura.
-- **In CW** i tasti F1-F12 usano un gruppo di testi da contest (CQ TEST, scambio, TU…) con {NR} per il numero e {EXCH} per lo scambio fisso; si cambiano con ☰ mentre il contest è attivo.
-- Spegni il contest dallo stesso pulsante: il Nuovo QSO torna normale.
+- **In CW** i tasti F1-F12 usano un gruppo di testi da contest (CQ TEST, scambio, TU…) con {NR} per il numero, {EXCH} per lo scambio fisso e {SENT} per lo scambio completo; si cambiano con ☰ mentre il contest è attivo.
+- **Chiudi il contest** nella pagina Contest: il Nuovo QSO torna normale.
 
 ### Registrazione dei QSO
 
@@ -180,11 +180,39 @@ La trasmissione non parte fuori dal CW o fuori dalle bande radioamatoriali, si f
 - **Mappa DXpedition**: in rosso quelle in aria, in verde le attive, in azzurro le pianificate.
 - **DX Cluster**: tutti gli spot, con filtri per banda, modo, frequenza e novità. Puoi usare più nodi insieme (Impostazioni → DX e avvisi); DxStation si ricollega da solo. Se nessun nodo risponde usa gli spot di DXSummit. Ai nodi viene inviato solo il tuo nominativo.
 - **Avvisi**: quando una DXpedition va in aria compare una notifica di Windows, con un suono. Scegli bande, modi, solo preferite e il suono in **Impostazioni → DX e avvisi**.
-- Nella stessa scheda puoi avviare DxStation con Windows e tenerlo attivo vicino all'orologio quando chiudi la finestra. Chiudendo la finestra la trasmissione si ferma sempre.
+- In **Impostazioni → Programma e copie** puoi avviare DxStation con Windows e tenerlo attivo vicino all'orologio quando chiudi la finestra. Chiudendo la finestra la trasmissione si ferma sempre.
 
 ## Contest
 
-Per fare un contest in SSB o CW con numero progressivo e controllo dei doppi vedi **Contest in SSB e CW** nella pagina SSB-CW.
+La pagina **DX e contest → Contest** serve durante la gara. Scegli il contest dall'elenco (CQ WW, CQ WPX, CQ 160, ARI DX, Sezioni ARI, 40/80, IARU HF, ARRL DX, ARRL 10 m, Russian DX, RSGB IOTA, All Asian, VHF/UHF, Italian Activity) oppure **Un contest fuori elenco**, dove indichi tu punti e moltiplicatori. Controlla nome, periodo e scambio, poi **Comincia**.
+
+**Registrare un QSO**
+
+1. Scrivi il nominativo. Subito vedi se è **DOPPIO**, se porta un **moltiplicatore nuovo**, quanti punti vale, paese e azimut. Sotto compaiono i nominativi già a log che contengono quelle lettere.
+2. Passa allo scambio con `Spazio`. Se si può prevedere (zona, provincia di un QSO precedente) è già scritto: controllalo sempre con quello che ascolti.
+3. `Invio` registra. Se lo scambio non è valido o la stazione è un doppio non registra: un secondo `Invio`, o `Ctrl+Invio`, registra comunque.
+
+**In CW** (serve il tasto CW configurato nella pagina SSB-CW) `Invio` **trasmette** anche il testo giusto:
+
+- **RUN**, quando chiami tu: a campo vuoto manda CQ; con il nominativo manda lo scambio; con lo scambio ricevuto manda TU e registra.
+- **S&P**, quando cerchi: prima manda il tuo nominativo, poi lo scambio e registra.
+- `F1`-`F12` mandano i singoli testi, che cambi con **Testi F1-F12**. `Esc` ferma la trasmissione; se non stai trasmettendo pulisce i campi.
+- Per non trasmettere con Invio togli la spunta in **Dati del contest**.
+
+In fonia parli tu: il programma non trasmette nulla.
+
+**Il resto della pagina**
+
+- **Punteggio stimato**, QSO, moltiplicatori, ritmo orario e tempo rimasto. Il riepilogo è diviso per banda.
+- **Mappa della banda**: gli spot del cluster degli ultimi 30 minuti, con quelli già fatti in grigio e i nuovi moltiplicatori in fucsia. Un clic porta lì la radio e scrive il nominativo.
+- **Moltiplicatori**: quelli presi e, per zone, province e stati, quelli che mancano.
+- Una **frequenza in kHz** scritta nel campo del nominativo sposta la radio.
+- ✎ corregge un QSO, ✕ lo elimina: il punteggio si rifà da solo. In giallo quelli con uno scambio da controllare.
+- **Cabrillo** e **ADIF** creano i file del solo contest. Il file Cabrillo non viene inviato: lo carichi tu sul sito dell'organizzatore.
+
+**Limiti**: il punteggio è una stima, quello ufficiale lo calcola l'organizzatore. Le regole possono cambiare ogni anno: **leggi sempre il regolamento**. Nei contest VHF non ci sono i bonus e manca il formato EDI. Non ci sono due radio insieme (SO2R), più computer in rete, né messaggi vocali; RTTY si registra ma non si trasmette da qui.
+
+## Calendario contest
 
 Calendario dei contest italiani, europei e mondiali, con filtri per area, modo e banda e il collegamento al regolamento. Gli orari della settimana vengono dal WA7BNM Contest Calendar; gli altri sono calcolati dalle regole abituali di ogni contest: **controlla sempre il regolamento**.
 
@@ -220,6 +248,7 @@ Apri **Nuovo QSO** (`Ctrl+N`). Scrivi il nominativo: a destra compaiono paese, z
 Nel **Log** (`Ctrl+L`) il doppio clic apre la modifica di un QSO; `Canc` lo elimina. Con **Importa ADIF** carichi il log di un altro programma. I QSO già presenti non si duplicano: se il file contiene dati che nel log mancano, vengono completati.
 
 - **Tutti i campi**: DxStation conserva, mostra ed esporta tutti i campi ADIF del file, compresi quelli propri di Log4OM. La finestra **Modifica** li divide in Collegamento, Corrispondente, QSL e servizi, La mia stazione, Sole e contest, Altri campi.
+- **QSL e servizi**: nei dettagli del QSO vedi inviata e ricevuta, con la data, per LoTW, eQSL e **QRZ.com**. Per QRZ.com «ricevuta» vuol dire confermato sul Logbook: si aggiorna con **Scarica** in Sincronizzazione.
 - **Colonne**: scegli quali campi vedere nell'elenco e in che ordine.
 - **Cerca…** guarda anche in note, QTH, IOTA, POTA, SOTA, indirizzo, email, contea e QSL manager.
 - I **QSO nuovi** prendono da soli i dati della tua stazione (Impostazioni → Stazione), distanza e coordinate, e flusso solare con indici A e K dal bollettino pubblico del NOAA. Quest'ultimo si può disattivare nella stessa pagina.
@@ -283,7 +312,7 @@ Nella **Mappa** attiva il livello **Dove mi sentono (PSK Reporter)**: compaiono,
 
 ## Inviare a PSK Reporter le stazioni che ricevi
 
-**Impostazioni → Reporting → Invia a PSK Reporter le stazioni che ricevo.** È spento finché non lo attivi. Vengono pubblicati nominativo, locatore, antenna e le stazioni decodificate da DxStation, con frequenza, modo e segnale. L'invio avviene circa ogni cinque minuti; la stessa stazione viene ripetuta al massimo una volta all'ora per banda. In basso leggi quante ne sono state inviate.
+**Impostazioni → Servizi online → Invia a PSK Reporter le stazioni che ricevo.** È spento finché non lo attivi. Vengono pubblicati nominativo, locatore, antenna e le stazioni decodificate da DxStation, con frequenza, modo e segnale. L'invio avviene circa ogni cinque minuti; la stessa stazione viene ripetuta al massimo una volta all'ora per banda. In basso leggi quante ne sono state inviate.
 
 - Serve la frequenza giusta: con il CAT è automatica, altrimenti controlla quella scritta nella pagina FT8-FT4-FT2.
 - Non attivarlo quando decodifichi registrazioni o un WebSDR: risulterebbero ricevute da casa tua.
@@ -304,7 +333,7 @@ La pagina **DX e contest → Propagazione** mostra, per ogni banda, **in quali o
 
 ## Copia di sicurezza completa e ripristino
 
-In **Impostazioni → Aspetto e dati → Copia di sicurezza completa e ripristino**:
+In **Impostazioni → Programma e copie → Copia di sicurezza completa e ripristino**:
 
 - **Crea copia completa adesso** salva in un file ZIP log, impostazioni, password e, se vuoi, le registrazioni dei QSO. Le copie stanno in `%APPDATA%\DxStation\backup` (le ultime 10, o quante scegli).
 - **Copia automatica**: venti minuti dopo l'ultimo QSO della sessione, e alla chiusura del programma se il log è cambiato.
@@ -318,4 +347,4 @@ In **Impostazioni → Aspetto e dati → Copia di sicurezza completa e ripristin
 - **Aggiornamenti**: DxStation controlla una volta al giorno se su GitHub (`iu2bnl/DxStation`) c'è una versione nuova e la installa solo se premi **Installa**.
 - **Radio**: Yaesu via USB, Hamlib `rigctld` oppure **OmniRig** (Impostazioni → Radio).
 - **Copie di sicurezza**: un file ADIF al giorno in `%APPDATA%\DxStation\backup` (ultime 14), oltre alla copia completa descritta sopra.
-- **Tema** scuro o chiaro e **lingua** italiana o inglese in Impostazioni → Aspetto e dati.
+- **Tema** scuro o chiaro e **lingua** italiana o inglese in Impostazioni → Aspetto.

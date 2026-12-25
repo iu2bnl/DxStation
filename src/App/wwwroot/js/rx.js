@@ -39,15 +39,6 @@ export default function (view) {
     for (let f = 500; f <= 2500; f += 10) { const a = Math.floor(f / hz); let c = 0; for (let k = a - 2; k < a + w + 2; k++) c += avg[k]; c += Math.abs(f - 1500) * 0.0005 * w; if (c < low) { low = c; best = f; } }
     return best;
   });
-  // indice geomagnetico planetario: più è alto, più la propagazione in HF è disturbata
-  const kp = h('span', { class: 'kp hidden' });
-  async function drawKp() {
-    const k = await call('rig.kp').catch(() => null); if (disposed) return; kp.classList.toggle('hidden', !k); if (!k) return;
-    const g = k.kp >= 4.67 ? Math.min(5, Math.round(k.kp) - 4) : 0, n = k.kp.toFixed(2);
-    kp.className = 'kp ' + (g ? 'bad' : k.kp >= 3.67 ? 'mid' : 'good'); kp.title = `Indice geomagnetico stimato dal NOAA alle ${k.time} UTC`;
-    kp.replaceChildren('Kp ', h('b', null, n), ' ', h('small', null, g ? `tempesta G${g}` : k.kp >= 3.67 ? 'attivo' : 'calmo'));
-  }
-  const kpTimer = setInterval(drawKp, 300000); drawKp();
   const rx = rxPane(), bar = h('div', { class: 'slotbar' }, prog, ptext);
   const act = h('section', { class: 'rxcol' }, h('header', null, 'Attività di banda'), list), side = h('div', { class: 'rxside' }), cols = h('div', { class: 'rxcols' });
   // la mappa si può nascondere: la scelta resta
@@ -62,7 +53,7 @@ export default function (view) {
   const WFKEY = 'dxstation.rxwf.on';
   const wfBtn = h('button', { class: 'small', title: 'Mostra o nasconde il waterfall', onclick: () => { const on = wf.el.classList.contains('hidden'); try { localStorage.setItem(WFKEY, on ? '1' : '0'); } catch { } showWf(on); } }, 'Waterfall');
   function showWf(on) { if (!on && max.is(wf.el)) max.off(); wf.el.classList.toggle('hidden', !on); top.classList.toggle('nowf', !on); wfBtn.classList.toggle('active', on); if (on) { wf.el.append(note); wf.size(); } else top.before(note); }
-  view.append(h('div', { class: 'toolbar' }, kp, run, dev, chan, modes, band, meter, level, info),
+  view.append(h('div', { class: 'toolbar' }, run, dev, chan, modes, band, meter, level, info),
     h('div', { class: 'rxhero' }, lamp, dial, h('span', { class: 'muted' }, 'MHz'), clock, per, wfBtn, mapBtn),
     rig, bar, top,
     cols);

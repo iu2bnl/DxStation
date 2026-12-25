@@ -39,6 +39,10 @@ body { background: var(--bg); color: var(--text); font: var(--fs, 13px)/1.45 var
 button.sq { width: 32px; height: 32px; padding: 0; justify-content: center; font: 14px "Segoe MDL2 Assets"; flex: none; }
 .topstatus { flex: 1; min-width: 0; text-align: center; padding: 0 16px; font: 600 13px var(--mono); color: var(--amber); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill { padding: 4px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); font: 700 13px var(--mono); margin-right: 2px; white-space: nowrap; }
+.owncall { display: flex; align-items: baseline; gap: 8px; padding: 1px 14px; margin: 0 2px; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid var(--accent); border-radius: 8px; white-space: nowrap; flex: none; }
+.owncall b { font: 800 26px/1.25 var(--mono); letter-spacing: 1px; color: var(--accent); } .owncall small { font-size: 11px; color: var(--muted); }
+.topbar .kp { padding: 6px 10px; border-radius: 8px; flex: none; }
+@media (max-width: 1050px) { .topstatus { visibility: hidden; padding: 0; } }
 .clocks { display: flex; align-items: center; gap: 12px; padding: 3px 12px; margin-right: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .clocks small { display: block; font-size: 10px; line-height: 1.2; color: var(--muted); }
 .clocks span { display: block; font: 700 18px/1.15 var(--mono); color: var(--amber); min-width: 88px; }
@@ -469,3 +473,19 @@ table.prop th.now { color: var(--accent); }
 .alog .aline.warn .al { color: var(--warn); font-weight: 700; }
 .alog .aline.info .al { color: var(--muted); }
 .alog .empty { padding: 30px; text-align: center; color: var(--muted); }
+
+/* pagina Contest */
+.ctcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; } .ctcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; text-align: left; white-space: normal; } .ctcard b { font-size: 14px; } .ctcard .muted { font-size: 11.5px; } .ctcard.live { border-color: var(--err); }
+.cthead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .cthead b { font-size: 17px; margin-right: 12px; }
+.cttiles { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr 1.5fr; gap: 10px; margin-bottom: 10px; } .cttile { padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; } .cttile small { display: block; color: var(--muted); font-size: 11px; } .cttile > b { display: block; font-size: 24px; line-height: 1.2; } .cttile.main > b { color: var(--accent); } .cttile > span { font-size: 11.5px; color: var(--muted); }
+.ctbars { display: flex; align-items: flex-end; gap: 2px; height: 46px; } .ctbars i { flex: 1; background: var(--accent); border-radius: 2px 2px 0 0; }
+.ctgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 10px; align-items: start; } .ctmain, .ctright, .ctentry { grid-template-columns: minmax(0, 1fr); } .ctmain, .ctright { display: grid; gap: 10px; min-width: 0; }
+.ctentry { display: grid; gap: 10px; padding: 12px 14px; } .ctrun, .ctbands { display: flex; gap: 4px; flex-wrap: wrap; } .ctgap { width: 8px; } .ctentry .active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.ctline { display: flex; align-items: stretch; gap: 8px; } .ctline input { font-weight: 700; } .ctline .ctcall { flex: 2.2; min-width: 0; font-size: 30px; padding: 6px 12px; letter-spacing: 1px; } .ctline .ctex { flex: 1.5; min-width: 0; font-size: 26px; padding: 6px 12px; text-transform: uppercase; } .ctline .ctrst { width: 62px; flex: none; font-size: 18px; text-align: center; } .ctline button { font-size: 15px; padding: 0 20px; }
+.ctlab { display: flex; flex-direction: column; justify-content: center; white-space: nowrap; } .ctlab small { color: var(--muted); font-size: 11px; } .ctsent { font-size: 20px; color: var(--accent); }
+.ctverdict { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 38px; padding: 4px 12px; border-radius: var(--radius); background: var(--panel2); border: 1px solid var(--line); } .ctverdict.dupe { border-color: var(--err); background: color-mix(in srgb, var(--err) 14%, var(--panel)); } .ctverdict.isnew { border-color: var(--new); background: color-mix(in srgb, var(--new) 12%, var(--panel)); } .ctbig { font-size: 17px; font-weight: 800; } .ctbig.bad { color: var(--err); } .ctbig.mult { color: var(--new); }
+.ctpartial { display: flex; flex-wrap: wrap; gap: 3px; min-height: 26px; max-height: 56px; overflow: hidden; } .ctmac { padding: 0; }
+.ctlog { max-height: 420px; overflow: auto; } .ctlog tr.isdupe td { opacity: .5; text-decoration: line-through; } .ctlog tr.isbad td { background: color-mix(in srgb, var(--warn) 12%, transparent); } .ctlog td { padding: 3px 8px; } .cttab .tot td { font-weight: 700; } .ctright .card { padding: 12px 14px; }
+.ctmap { max-height: 46vh; overflow: auto; } .ctspot { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; width: 100%; padding: 3px 8px; margin-bottom: 1px; border-color: transparent; background: none; text-align: left; align-items: baseline; } .ctspot small { color: var(--muted); } .ctspot.old { opacity: .45; } .ctspot.mult b, .ctspot.mult small { color: var(--new); } .cthere { font: 700 12px var(--mono); color: var(--accent); border-bottom: 1px solid var(--accent); padding: 2px 8px; }
+.ctmults { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 10px; } .ctmults span { min-width: 30px; text-align: center; padding: 1px 5px; border-radius: 4px; font: 600 11.5px var(--mono); border: 1px solid var(--line); color: var(--muted); } .ctmults .have { background: color-mix(in srgb, var(--ok) 22%, transparent); border-color: var(--ok); color: var(--text); }
+@media (max-width: 1150px) { .ctgrid { grid-template-columns: minmax(0, 1fr); } .cttiles { grid-template-columns: repeat(3, 1fr); } }

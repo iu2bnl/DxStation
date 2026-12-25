@@ -64,7 +64,7 @@ public sealed partial class Backend : IDisposable
       "tx": {"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
              "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
-      "contest": {"on":false,"name":"","start":1,"exch":"","cut":false,"macros":[]}, "rec": {"on":true}, "swr": {"on":true},
+      "contest": {"on":false,"id":"","name":"","since":"","until":"","start":1,"exch":"","cut":false,"macros":[],"pts":1,"mult":"","scope":"band","dupeMode":true,"esm":true,"run":true,"goal":0,"cat":{}}, "rec": {"on":true}, "swr": {"on":true},
       "backup": {"auto":true,"cloud":"","rec":true,"keep":10},
       "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true},
       "log": {"how":"auto","rtty":false,"reports":false,"distance":false,"clearDx":false,"myCall":false,"myGrid":false,"sinceOn":false,"since":""},
@@ -262,7 +262,8 @@ public sealed partial class Backend : IDisposable
     {
         lock (_sync) return _sets ??= _db.WorkedSets(CfgBool("log.myCall") ? Cfg("callsign") : "", CfgBool("log.myGrid") ? Cfg("grid") : "", CfgBool("log.sinceOn") ? Cfg("log.since") : "");
     }
-    private void InvalidateSets() { lock (_sync) { _sets = null; _slots = null; } _logChangedAt = DateTime.UtcNow; }
+    private void InvalidateSets() { lock (_sync) { _sets = null; _slots = null; } _logChangedAt = DateTime.UtcNow; Interlocked.Increment(ref _logVer); }
+    private long _logVer;
 
     // ================= ricevitore interno (FT8, FT4, FT2) =================
     private object RxStatus() => new
@@ -352,7 +353,7 @@ public sealed partial class Backend : IDisposable
     {
         if (Geo.BandFromMHz(RxDial()) != r.Band) throw new Exception($"{r.Call} era in {r.Band}: sei su un'altra banda");
         if (r.Msg.Mode != Cfg("rx.mode")) throw new Exception($"{r.Call} era in {r.Msg.Mode}: ora ricevi in {Cfg("rx.mode")}");
-        _settings["tx"]!["rxFreq"] = (int)Math.Clamp(r.Msg.Df, 200, 3500);
+        EditTx(t => t["rxFreq"] = (int)Math.Clamp(r.Msg.Df, 200, 3500));
         if (!CfgBool("tx.hold")) SetTxFreq((int)Math.Clamp(r.Msg.Df, 200, 3000));
         _tx.Call(r.Msg.Message, r.Call, r.Msg.Snr, r.Msg.TimeMs / 1000.0);
         Log($"Chiamata di {r.Call}");
@@ -367,7 +368,7 @@ public sealed partial class Backend : IDisposable
     }
     private int SlotParity(RawDecode r) => (int)(Math.Round(r.Msg.TimeMs / 1000.0 / FtxMode.ByName(Cfg("rx.mode")).Slot) % 2);
 
-    private void SetTxFreq(int hz) { _settings["tx"]!["freq"] = hz; _tx.Freq = hz; _db.SetSetting("settings", _settings.ToJsonString()); }
+    private void SetTxFreq(int hz) { EditTx(t => t["freq"] = hz); _tx.Freq = hz; _db.SetSetting("settings", _settings.ToJsonString()); }
 
     private void LogOwnQso(FtxQso f)
     {
@@ -1126,11 +1127,10 @@ public sealed partial class Backend : IDisposable
                 var tx = _settings["tx"]!.AsObject();
                 foreach (var k in new[] { "device", "ptt", "port", "delay", "out", "audioSrc" })
                     if ((a as JsonObject)?[k] is JsonValue v && tx[k]?.ToString() != v.ToString()) { _tx.StopNow(); break; } // si cambia la radio: prima ci si ferma
-                if (!CfgBool("tx.qsyTx") && _tx.Transmitting && (a as JsonObject)?["freq"] != null) throw new Exception("Frequenza bloccata durante la trasmissione: si cambia in Impostazioni → Generale");
-                foreach (var k in tx.Select(p => p.Key).ToList())
-                    if (k != "level" && (a as JsonObject)?[k] is JsonValue v) tx[k] = v.DeepClone();
-                if ((a as JsonObject)?["level"] is JsonValue lv && int.TryParse(lv.ToString(), out var lvn)) { if ((a as JsonObject)!["auto"] == null) tx["auto"] = false; StoreLevel(Math.Clamp(lvn, 0, 100)); } // regolato a mano: l'automatico si spegne
-                tx["freq"] = Math.Clamp(CfgInt("tx.freq", 1500), 200, 3000); tx["rxFreq"] = Math.Clamp(CfgInt("tx.rxFreq", 1500), 200, 3500);
+                if (!CfgBool("tx.qsyTx") && _tx.Transmitting && (a as JsonObject)?["freq"] != null) throw new Exception("Frequenza bloccata durante la trasmissione: si cambia in Impostazioni → FT8-FT4-FT2");
+                EditTx(t => { foreach (var k in t.Select(p => p.Key).ToList()) if (k != "level" && (a as JsonObject)?[k] is JsonValue v) t[k] = v.DeepClone(); });
+                if ((a as JsonObject)?["level"] is JsonValue lv && int.TryParse(lv.ToString(), out var lvn)) { if ((a as JsonObject)!["auto"] == null) EditTx(t => t["auto"] = false); StoreLevel(Math.Clamp(lvn, 0, 100)); } // regolato a mano: l'automatico si spegne
+                EditTx(t => { t["freq"] = Math.Clamp(CfgInt("tx.freq", 1500), 200, 3000); t["rxFreq"] = Math.Clamp(CfgInt("tx.rxFreq", 1500), 200, 3500); });
                 _db.SetSetting("settings", _settings.ToJsonString());
                 ApplyTx(); if ((a as JsonObject)?["parity"] != null) _tx.Parity = CfgInt("tx.parity", 0);
                 Emit("tx", TxStatus());
@@ -1148,7 +1148,7 @@ public sealed partial class Backend : IDisposable
                 var pc = S(a, "call").Trim().ToUpperInvariant(); var pg = S(a, "grid").Trim(); var ph = LastHeard(pc);
                 if (pg.Length == 0) lock (_sync) pg = _raw.Where(x => x.Call == pc).Select(x => WsjtxProtocol.ParseDecodeText(x.Msg.Message).Grid).LastOrDefault(g => g.Length > 0) ?? "";
                 _tx.Prepare(pc, pg, I(a, "report", -10));
-                if (!_tx.Armed && ph != null) { _settings["tx"]!["rxFreq"] = (int)Math.Clamp(ph.Msg.Df, 200, 3500); if (!CfgBool("tx.hold")) SetTxFreq((int)Math.Clamp(ph.Msg.Df, 200, 3000)); }
+                if (!_tx.Armed && ph != null) { EditTx(t => t["rxFreq"] = (int)Math.Clamp(ph.Msg.Df, 200, 3500)); if (!CfgBool("tx.hold")) SetTxFreq((int)Math.Clamp(ph.Msg.Df, 200, 3000)); }
                 return TxStatus();
             }
             case "tx.clearDx": _tx.StopNow(); _tx.ClearDx(); return TxStatus();
@@ -1234,7 +1234,8 @@ public sealed partial class Backend : IDisposable
             }
 
             default:
-                if (cmd is "contest.state" or "contest.set" || cmd.Split('.')[0] is "rec" or "prop" or "swr" or "backup" || cmd.StartsWith("applog.") || cmd is "awards.missing" or "sync.enqueue") return await HandleExtras(cmd, a) ?? throw new Exception("Comando sconosciuto: " + cmd);
+                if (cmd.StartsWith("contest.") && cmd != "contest.list") return await Task.Run(() => HandleContest(cmd, a));
+                if (cmd.Split('.')[0] is "rec" or "prop" or "swr" or "backup" || cmd.StartsWith("applog.") || cmd is "awards.missing" or "sync.enqueue") return await HandleExtras(cmd, a) ?? throw new Exception("Comando sconosciuto: " + cmd);
                 return await HandleDx(cmd, a);
         }
     }

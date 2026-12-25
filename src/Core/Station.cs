@@ -53,7 +53,8 @@ public sealed partial class Backend
     private void BeforeTx()
     {
         if (!_rig.Connected) return;
-        _rig.NoteTx(true); if (CfgBool("tx.auto")) { double t = TxEngine.Now(); _ = Task.Run(() => AutoLevels(t)); }
+        bool silent = _tx.SilentTest; _tx.SilentTest = false;
+        _rig.NoteTx(true); if (CfgBool("tx.auto") && !silent) { double t = TxEngine.Now(); _ = Task.Run(() => AutoLevels(t)); }
         if (!ModeOk) { double dial = RxDial(); _rig.SetMode(WantedMode).GetAwaiter().GetResult(); _rig.SetFreq(dial).GetAwaiter().GetResult(); } // cambiando modo la frequenza può spostarsi
         // uno split acceso a mano (dalla pagina Radio o sulla radio) farebbe trasmettere sull'altro VFO
         if (_rig.Yaesu != null && _rig.Split && !_splitOn && !(SplitActive && Cfg("rig.split") == "rig")) _rig.SetSplit(null).GetAwaiter().GetResult();
@@ -222,15 +223,25 @@ public sealed partial class Backend
 
     private void KeepLevel(string key, double gain, bool tune)
     {
-        var tx = _settings["tx"]!.AsObject(); var map = tune ? "tuneLevels" : "levels"; if (tx[map] is not JsonObject) tx[map] = new JsonObject();
-        tx[map]![key] = Math.Round(gain * 100, 1); if (!tune) tx["level"] = (int)Math.Round(gain * 100);
+        EditTx(tx =>
+        {
+            var map = tune ? "tuneLevels" : "levels"; if (tx[map] is not JsonObject) tx[map] = new JsonObject();
+            tx[map]![key] = Math.Round(gain * 100, 1); if (!tune) tx["level"] = (int)Math.Round(gain * 100);
+        });
     }
+
+    /// <summary>Cambia le impostazioni di trasmissione su una copia e poi la mette al loro posto: chi le sta leggendo (la pagina, il salvataggio) non le vede mai a metà.</summary>
+    private void EditTx(Action<JsonObject> edit) { lock (_txEdit) { var t = (JsonObject)_settings["tx"]!.DeepClone(); edit(t); _settings["tx"] = t; } }
+    private readonly object _txEdit = new();
 
     private void StoreLevel(int v)
     {
-        var tx = _settings["tx"]!.AsObject(); bool tune = _tx.Tuning && CfgBool("tx.memTune");
-        if (!tune) tx["level"] = v;
-        if (tune || CfgBool("tx.memTx")) { var k = tune ? "tuneLevels" : "levels"; if (tx[k] is not JsonObject) tx[k] = new JsonObject(); tx[k]![LevelKey] = v; }
+        bool tune = _tx.Tuning && CfgBool("tx.memTune"), mem = CfgBool("tx.memTx"); var key = LevelKey;
+        EditTx(tx =>
+        {
+            if (!tune) tx["level"] = v;
+            if (tune || mem) { var k = tune ? "tuneLevels" : "levels"; if (tx[k] is not JsonObject) tx[k] = new JsonObject(); tx[k]![key] = v; }
+        });
     }
 
     // ================= nominativo in CW =================
@@ -461,7 +472,7 @@ public sealed partial class Backend
         if (dx.Length < 3 || !dx.All(c => char.IsAsciiLetterOrDigit(c) || c == '/') || Geo.BandFromMHz(khz / 1000).Length == 0) throw new Exception("Nominativo o frequenza non validi");
         var fr = khz.ToString("0.0", CultureInfo.InvariantCulture);
         if (Cfg("spot.via") == "cluster") { await _cluster.Send($"DX {fr} {dx} {info}"); Log($"Spot di {dx} inviato al cluster"); return new { message = $"Spot di {dx} inviato al DX cluster" }; }
-        if (Cfg("spot.via") != "dxsummit") throw new Exception("Scegli prima dove inviare gli spot: Impostazioni → Reporting");
+        if (Cfg("spot.via") != "dxsummit") throw new Exception("Scegli prima dove inviare gli spot: Impostazioni → Servizi online");
         using var r = await SpotHttp.GetAsync($"{SpotUrl}?callSign={Uri.EscapeDataString(my)}&dxCallSign={Uri.EscapeDataString(dx)}&frequency={fr}&info={Uri.EscapeDataString(info)}");
         if (!r.IsSuccessStatusCode) throw new Exception($"DXSummit ha risposto {(int)r.StatusCode}: spot non inviato");
         Log($"Spot di {dx} inviato a DXSummit"); return new { message = $"Spot di {dx} inviato a DXSummit" };

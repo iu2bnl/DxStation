@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using DxStation.Core;
 using DxStation.Core.Digital;
 
-/// <summary>Contest, registratore dei QSO, messaggi vocali, propagazione, QSL mancanti, ROS e copia di sicurezza completa.</summary>
+/// <summary>Contest, registratore dei QSO, propagazione, QSL mancanti, ROS e copia di sicurezza completa.</summary>
 static class ExtrasTests
 {
     public static void Wav()
@@ -104,4 +104,5 @@ static class ExtrasTests
     }
 
     public static int Only(string res) { Wav(); Run(res); return 0; }
+    public static int Only(string res, Action<string> run) { run(res); return 0; }
 }

@@ -14,7 +14,7 @@ const GROUPS = {
     ['eqsl_qsl_sent', 'eQSL inviata', 60], ['eqsl_qslsdate', 'eQSL data invio', 92], ['eqsl_qsl_rcvd', 'eQSL ricevuta', 60], ['eqsl_qslrdate', 'eQSL data ricezione', 92],
     ['qsl_sent', 'Cartacea inviata', 60], ['qslsdate', 'Cartacea data invio', 92], ['qsl_sent_via', 'Cartacea inviata via', 60], ['qsl_rcvd', 'Cartacea ricevuta', 60], ['qslrdate', 'Cartacea data ricezione', 92], ['qsl_rcvd_via', 'Cartacea ricevuta via', 60],
     ['qsl_via', 'QSL manager / via', 150], ['qslmsg', 'Messaggio QSL', 170],
-    ['qrzcom_qso_upload_status', 'QRZ.com caricato', 60], ['qrzcom_qso_upload_date', 'QRZ.com data', 92], ['clublog_qso_upload_status', 'Club Log caricato', 60], ['clublog_qso_upload_date', 'Club Log data', 92],
+    ['qrzcom_qso_upload_status', 'QRZ.com inviata', 60], ['qrzcom_qso_upload_date', 'QRZ.com data invio', 92], ['qrzcom_qso_download_status', 'QRZ.com ricevuta', 60], ['qrzcom_qso_download_date', 'QRZ.com data ricezione', 92], ['clublog_qso_upload_status', 'Club Log caricato', 60], ['clublog_qso_upload_date', 'Club Log data', 92],
     ['hrdlog_qso_upload_status', 'HRDLog caricato', 60], ['hrdlog_qso_upload_date', 'HRDLog data', 92], ['hamqth_qso_upload_status', 'HamQTH caricato', 60], ['hamqth_qso_upload_date', 'HamQTH data', 92]],
   'La mia stazione': [['station_callsign', 'Nominativo di stazione', 90], ['operator', 'Operatore', 90], ['my_name', 'Mio nome', 130], ['my_street', 'Mia via', 150], ['my_postal_code', 'Mio CAP', 64], ['my_city', 'Mia città', 120], ['my_cnty', 'Mia contea', 80], ['my_state', 'Mia provincia', 60],
     ['my_country', 'Mio paese', 100], ['my_dxcc', 'Mio DXCC', 56], ['my_gridsquare', 'Mio locatore', 72], ['my_lat', 'Mia latitudine', 100], ['my_lon', 'Mia longitudine', 100], ['my_cq_zone', 'Mia zona CQ', 56], ['my_itu_zone', 'Mia zona ITU', 56],
@@ -25,7 +25,7 @@ export const FIELD = Object.fromEntries(Object.values(GROUPS).flat().map(f => [f
 export const FIELD_GROUPS = GROUPS;
 const HIDDEN = new Set(['id', 'ts', 'source', 'extra', 'app_l4ong_qso_award_references', 'app_l4ong_qso_confirmations']);
 export const otherKeys = q => Object.keys(q).filter(k => !FIELD[k] && !HIDDEN.has(k)).sort();
-const YN = k => /(_qsl_sent|_qsl_rcvd|^qsl_sent|^qsl_rcvd|_upload_status)$/.test(k) || k === 'qso_complete' || k === 'qso_random';
+const YN = k => /(_qsl_sent|_qsl_rcvd|^qsl_sent|^qsl_rcvd|_upload_status|_download_status)$/.test(k) || k === 'qso_complete' || k === 'qso_random';
 
 const VIA = { B: 'bureau', D: 'diretta', E: 'elettronica', M: 'manager' };
 /** Valore leggibile di un campo ('' se non dice nulla). */
@@ -68,7 +68,7 @@ export function awardPage(q) {
 }
 
 const SERVICES = [['LoTW', 'lotw_qsl_sent', 'lotw_qslsdate', 'lotw_qsl_rcvd', 'lotw_qslrdate'], ['eQSL', 'eqsl_qsl_sent', 'eqsl_qslsdate', 'eqsl_qsl_rcvd', 'eqsl_qslrdate'], ['Cartacea', 'qsl_sent', 'qslsdate', 'qsl_rcvd', 'qslrdate'],
-  ['QRZ.com', 'qrzcom_qso_upload_status', 'qrzcom_qso_upload_date'], ['Club Log', 'clublog_qso_upload_status', 'clublog_qso_upload_date'], ['HRDLog', 'hrdlog_qso_upload_status', 'hrdlog_qso_upload_date'], ['HamQTH', 'hamqth_qso_upload_status', 'hamqth_qso_upload_date']];
+  ['QRZ.com', 'qrzcom_qso_upload_status', 'qrzcom_qso_upload_date', 'qrzcom_qso_download_status', 'qrzcom_qso_download_date'], ['Club Log', 'clublog_qso_upload_status', 'clublog_qso_upload_date'], ['HRDLog', 'hrdlog_qso_upload_status', 'hrdlog_qso_upload_date'], ['HamQTH', 'hamqth_qso_upload_status', 'hamqth_qso_upload_date']];
 const OPEN = 'dxstation.details', OPEN0 = ['Collegamento', 'Corrispondente', 'QSL e servizi'];
 let open; try { open = new Set(JSON.parse(localStorage.getItem(OPEN)) || OPEN0); } catch { open = new Set(OPEN0); }
 
@@ -84,7 +84,7 @@ export function details(q) {
   for (const [g, fs] of Object.entries(GROUPS)) {
     if (g === 'QSL e servizi') {
       const td = (s, d) => h('td', { class: q[s] === 'Y' ? 'yes' : '' }, q[s] === 'Y' ? (q[d] ? fmtDate(q[d]) : 'Sì') : q[s] ? show(s, q[s]) : '—');
-      const rows = SERVICES.filter(s => q[s[1]] || q[s[3]]).map(s => h('tr', null, h('td', null, s[0]), td(s[1], s[2]), s[3] ? td(s[3], s[4]) : h('td')));
+      const rows = SERVICES.filter(s => q[s[1]] || q[s[3]] || ['LoTW', 'eQSL', 'QRZ.com'].includes(s[0])).map(s => h('tr', null, h('td', null, s[0]), td(s[1], s[2]), s[3] ? td(s[3], s[4]) : h('td')));
       const rest = ['qsl_via', 'qslmsg', 'qsl_sent_via', 'qsl_rcvd_via'].filter(k => q[k] && !(k === 'qsl_sent_via' && q.qsl_sent !== 'Y') && !(k === 'qsl_rcvd_via' && q.qsl_rcvd !== 'Y')).map(k => [FIELD[k].label, show(k, q[k])]);
       const parts = [];
       if (rows.length) parts.push(h('table', { class: 'qsltab' }, h('thead', null, h('tr', null, ['', 'Inviata', 'Ricevuta'].map(x => h('th', null, x)))), h('tbody', null, rows)));
