@@ -103,15 +103,27 @@ Non ci sono: modalità Fox/Hound e SuperFox, scambi da contest, testo libero e C
 
 DxStation non si collega a WSJT-X e JTDX: riceve, trasmette e registra da solo. Per portare nel log i QSO fatti con altri programmi importa il loro file ADIF dalla pagina **Log**.
 
-## Radio: i comandi della FT-710 dal PC
+## SSB-CW: la radio, il nuovo QSO e il CW in una pagina
 
-La pagina **Stazione → Radio** comanda la radio con il cavo USB già usato per il CAT. Ogni valore mostrato è **riletto dalla radio**, quindi segue anche le manopole. Servono il collegamento diretto Yaesu (Impostazioni → Radio) e la radio accesa; con rigctld e OmniRig restano solo frequenza e modo.
+La pagina **Stazione → SSB-CW** riunisce le vecchie pagine Radio e CW in quattro riquadri:
+
+| | A sinistra | A destra |
+|---|---|---|
+| **In alto** | Display della radio | Nuovo QSO |
+| **In basso** | Lettura CW (e trasmissione da tastiera) | Comandi della radio: frequenza attiva, ricevitore, VFO, filtri… |
+
+- **Misura dei riquadri**: trascina il bordo fra le due colonne per la larghezza, e il bordo fra i due riquadri di ogni colonna per l'altezza. Doppio clic su un bordo: misura di partenza.
+- **Spostare un riquadro**: trascina il simbolo **⠿** nella sua intestazione sopra un altro riquadro: i due si scambiano di posto. Restano sempre quattro riquadri, due per colonna.
+- **Disposizione di partenza**, in alto: rimette posti e misure come all'inizio. Le misure e i posti scelti restano anche alla prossima apertura.
+- **Banda, SSB e CW**, in alto accanto al nome della radio: come nella pagina FT8-FT4-FT2, scegli la banda e il modo. La radio va sull'ultima frequenza che hai usato su quella banda in quel modo; la prima volta su una frequenza tipica (per esempio 7,150 MHz in SSB e 7,025 MHz in CW). In SSB va in LSB sotto i 10 MHz e in USB sopra. In 30 metri la fonia non è permessa e la radio resta in CW.
+
+Il programma comanda la radio con il cavo USB già usato per il CAT. Ogni valore mostrato è **riletto dalla radio**, quindi segue anche le manopole. Servono il collegamento diretto Yaesu (Impostazioni → Radio) e la radio accesa; con rigctld e OmniRig restano solo frequenza e modo.
 
 - **Frequenza**: rotella del mouse sopra una cifra, clic sulla metà alta o bassa della cifra, MHz scritti a mano, tasti di banda, oppure **Sintonia elastica** (tira dal centro, rilascia per fermarti).
 - **Cluster SSB e CW**: nel display compaiono i nominativi arrivati dal cluster negli ultimi 30 minuti, in giallo SSB e in verde acqua CW; fucsia è un paese nuovo, ambra una banda nuova, sbiadito una stazione già collegata. La striscia copre da ±10 a ±100 kHz intorno alla frequenza; quelli che cadono nei 3,5 kHz ricevuti sono scritti anche sopra il waterfall. **Un clic** porta la radio sulla frequenza e nel modo giusto e scrive il nominativo in Nuovo QSO. Serve il cluster collegato (pagina **DX Cluster**).
-- **Nuovo QSO**, a destra del display: è lo stesso modulo della pagina Nuovo QSO. Banda, frequenza e modo seguono la radio (DATA-U diventa FT8: cambialo se usi un altro modo digitale). Invio salva.
+- **Nuovo QSO**: è lo stesso modulo della pagina Nuovo QSO. Banda, frequenza e modo seguono la radio (DATA-U diventa FT8: cambialo se usi un altro modo digitale). Invio salva.
 - **Avvia la ricezione**, sopra il display: accende spettro e waterfall dell'audio in qualunque modo (SSB, CW…), senza decodificare. È separata dalla ricezione della pagina FT8-FT4-FT2 e **una spegne l'altra**. L'ingresso audio è lo stesso, scelto nella pagina FT8-FT4-FT2. Quando torni a FT8-FT4-FT2 e avvii la ricezione, la radio va in DATA-U sulla frequenza abituale della banda.
-- **Opzioni**, sotto il display: Frequenza attiva e Ricevitore, poi Controllo VFO e Riduzione del rumore, infine gli altri pannelli, chiusi in partenza. A destra resta solo Nuovo QSO. I pannelli sono Ricevitore, Filtri, VFO, Memorie, Display della radio, Riduzione del rumore, Clarifier, Trasmissione, CW. Si aprono e chiudono con la freccia e si spostano trascinando il titolo: la disposizione resta. Lo scope sullo schermo della radio si regola in **Display della radio**.
+- **Comandi della radio**: Frequenza attiva e Ricevitore, poi Controllo VFO e Riduzione del rumore, infine gli altri pannelli, chiusi in partenza. I pannelli sono Ricevitore, Filtri, VFO, Memorie, Display della radio, Riduzione del rumore, Clarifier, Trasmissione, CW. Si aprono e chiudono con la freccia e si spostano trascinando il titolo: la disposizione resta. Lo scope sullo schermo della radio si regola in **Display della radio**.
 - **Comandi in grigio**: la radio li ha rifiutati, di solito perché nel modo attuale non valgono.
 - **PTT**: trasmette **solo finché lo tieni premuto**. Si ferma anche se il programma si blocca o perde il primo piano, e comunque dopo tre minuti. PTT e **Accorda** non funzionano fuori dalle bande radioamatoriali.
 - **Schermo vero della radio**: via CAT non si può leggere. Per vederlo serve un acquisitore HDMI/USB collegato all'uscita video della radio: poi premi **Mostra lo schermo della radio**. Senza, il programma disegna un suo display e, a ricezione avviata, spettro e waterfall dell'**audio** (circa 3,5 kHz), non lo scope a 100 kHz della radio.
@@ -119,7 +131,7 @@ La pagina **Stazione → Radio** comanda la radio con il cavo USB già usato per
 
 ## CW: leggere e trasmettere da tastiera
 
-La pagina **Stazione → CW** è la pagina Radio con in più la lettura del CW e la trasmissione dalla tastiera del PC. La striscia del cluster mostra solo gli spot CW.
+Nel riquadro **Lettura CW** della pagina **SSB-CW** si legge il CW e si trasmette dalla tastiera del PC.
 
 **Leggere.** Metti la radio in CW e premi **Avvia la ricezione**. Il programma segue da solo la nota più forte e la velocità. Ogni stazione ha una lettera e un colore (A, B…): cambiano quando cambiano nota o velocità. In grigio ci sono le ultime lettere, che possono ancora cambiare.
 
@@ -203,13 +215,15 @@ Si configurano in **Impostazioni**; lo stato e i comandi sono in **Sincronizzazi
 | Servizio | Cosa serve |
 |---|---|
 | **LoTW** | TQSL installato, con certificato e *Station Location* già creati. Scrivi il nome esatto della Station Location. Per scaricare le conferme servono utente e password del sito LoTW. |
-| **QRZ.com Logbook** | La chiave API del tuo logbook (su QRZ.com: Logbook → Settings). Richiede un abbonamento QRZ. |
-| **Club Log** | Email, una *app password* (Club Log → Settings → App Passwords) e una chiave API dell'applicazione, da richiedere a Club Log. |
-| **eQSL.cc** | Utente e password; il *QTH Nickname* solo se ne hai più di uno. |
-| **HRDLog.net** | Nominativo e codice di upload. |
+| **QRZ.com Logbook** | La chiave API del tuo logbook (su QRZ.com: Logbook → Settings → API). Richiede un abbonamento QRZ. Carica i QSO e, con **Scarica da QRZ** nella pagina Sincronizzazione, scarica il logbook: i QSO che sono su QRZ ma non nel log vengono aggiunti, quelli già presenti vengono segnati come caricati, e quelli confermati dall'altra stazione come confermati su QRZ. La prima volta scarica tutto, poi solo i QSO cambiati. |
+| **Club Log** | Email e una *app password* (Club Log → Settings → App Passwords). **Non serve la chiave API.** Club Log vuole che il caricamento in tempo reale segua il ritmo dei QSO: i QSO arretrati partono pochi alla volta, ogni 5 minuti. Per un arretrato grande premi **Esporta ADIF**, carica il file su clublog.org (Upload) e poi **Segna come già inviati**. |
+| **eQSL.cc** | Utente e password, scritti come su eQSL con le stesse maiuscole, e il *QTH Nickname* (My Profile → QTH Profiles) se hai più profili. Le date del profilo devono comprendere i QSO. |
+| **HRDLog.net** | Nominativo e codice di upload (te lo manda HRDLog.net per email). |
 | **Lookup nominativi** | HamQTH (gratuito) oppure QRZ.com XML (abbonamento): compila nome, QTH e locatore. |
 
 Con **Carica ogni QSO in tempo reale** ogni nuovo QSO parte subito. Senza rete resta in coda e viene ritentato ogni 5 minuti. Se un servizio rifiuta le credenziali, DxStation si ferma per quel servizio finché non le correggi.
+
+Se un servizio rifiuta **un solo QSO** (per esempio eQSL con «Bad Mode: DATA», o QRZ con una data fuori dal logbook), quel QSO resta in coda con il motivo e il nominativo, e gli altri partono lo stesso. La pagina Sincronizzazione indica quanti sono i **Rifiutati dal servizio**: correggi il QSO nel log e premi **Riprova la coda adesso**, oppure svuota la coda.
 
 Dopo aver importato un log già caricato in passato, usa **Segna come già inviati** per non ricaricare tutto.
 

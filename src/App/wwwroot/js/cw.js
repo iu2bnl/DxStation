@@ -9,7 +9,7 @@ const MACROS = [
 const CALL = /^(?:[A-Z0-9]{1,3}\/)?(?:[A-Z]{1,2}|[A-Z]\d|\d[A-Z])\d{1,3}[A-Z]{1,4}(?:\/[A-Z0-9]{1,4})?$/, RST = /^[1-5][1-9N][1-9N]$/;
 const COLORS = ['#34d399', '#f5a623', '#60a5fa', '#f472b6', '#c084fc', '#facc15'];
 
-/** La stessa pagina della Radio, con in più la lettura del CW e la trasmissione da tastiera. */
+/** Scheda SSB-CW: i comandi della radio, il nuovo QSO, la lettura del CW e la trasmissione da tastiera. */
 export default (view, params) => radio(view, params, cwPanel);
 
 function cwPanel({ scope, qso, inCw, toCw }) {
@@ -138,10 +138,10 @@ function cwPanel({ scope, qso, inCw, toCw }) {
   const off = on('cw', e => { if (e.line) { light = e.light; show(e.line); } update(e.light); }), ro = new ResizeObserver(() => { drawTrace(); fit(); }); ro.observe(cv);
   // la lettura prende lo spazio che resta, così tasti e testi pronti si vedono senza scorrere
   function fit() {
-    const g = panel.closest('.rgrid'); if (!g) return; const top = panel.getBoundingClientRect().top - g.getBoundingClientRect().top + g.scrollTop, k = Math.max(96, Math.min(460, Math.floor(g.clientHeight - top - (panel.offsetHeight - read.offsetHeight) - 10)));
+    const g = panel.closest('.rgrid'); if (!g || panel.closest('.qcell')) return; const top = panel.getBoundingClientRect().top - g.getBoundingClientRect().top + g.scrollTop, k = Math.max(96, Math.min(460, Math.floor(g.clientHeight - top - (panel.offsetHeight - read.offsetHeight) - 10)));
     if (Math.abs(k - read.offsetHeight) > 1) { const low = atEnd(); read.style.height = k + 'px'; if (low) read.scrollTop = read.scrollHeight; }
   }
-  setTimeout(() => { const g = panel.closest('.rgrid'); if (g) { ro.observe(g); ro.observe(panel.previousSibling); ro.observe(mac); ro.observe(panel.lastChild); } fit(); });
+  setTimeout(() => { const g = panel.closest('.rgrid'); if (g && !panel.closest('.qcell')) { ro.observe(g); ro.observe(panel.previousSibling); ro.observe(mac); ro.observe(panel.lastChild); } fit(); });
   scope.el.addEventListener('click', e => { const hz = Math.round(scope.hz(e.clientX)); if (hz >= 150 && hz <= 3000) tone(hz); }); scope.el.style.cursor = 'crosshair'; scope.el.title = 'Clic: legge la nota in quel punto';
   drawMacros(); draw(); call('cw.on').then(r => load(r)).catch(e => toast(e.message, 'error'));
   return { el: panel, draw, close() { off(); ro.disconnect(); document.removeEventListener('keydown', keys, true); if (light.tx) halt(); } };

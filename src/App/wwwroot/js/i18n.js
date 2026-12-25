@@ -638,6 +638,23 @@ const EXACT = {
   'Utile dopo aver importato un log già caricato in passato': 'Useful after importing a log that was already uploaded in the past',
   'Segnare come già inviati?': 'Mark as already sent?', 'Segna': 'Mark', 'Segna come già inviati': 'Mark as already sent', 'Scarica conferme': 'Download confirmations',
   'Svuota coda': 'Clear queue',
+  'Caricamento dei QSO e scarico del logbook con la chiave API di QRZ.com: i QSO che mancano vengono aggiunti al log e le conferme QRZ segnate.': 'QSO upload and logbook download with the QRZ.com API key: missing QSOs are added to the log and QRZ confirmations are marked.',
+  'Caricamento in tempo reale con email e app password (niente chiave API). I QSO arretrati partono pochi alla volta, come chiede Club Log.': 'Real-time upload with email and app password (no API key). Backlogged QSOs go out a few at a time, as Club Log asks.',
+  'fonia e CW: display e comandi della radio, nuovo QSO, lettura del CW e trasmissione da tastiera': 'voice and CW: radio display and controls, new QSO, CW reading and keyboard sending',
+  'Disposizione di partenza': 'Default layout', 'Comandi della radio': 'Radio controls', 'Fonia: LSB sotto i 10 MHz, USB sopra': 'Voice: LSB below 10 MHz, USB above',
+  'Rimette i quattro riquadri al loro posto e alla misura di partenza': 'Puts the four panes back in their default place and size',
+  'Trascina su un altro riquadro per scambiarli di posto': 'Drag onto another pane to swap them',
+  "Trascina per cambiare l'altezza, doppio clic per quella di partenza": 'Drag to change the height, double-click for the default one',
+  'Trascina per cambiare la larghezza, doppio clic per quella di partenza': 'Drag to change the width, double-click for the default one',
+  'La radio non è collegata': 'The radio is not connected',
+  'Rifiutati dal servizio': 'Rejected by the service', 'Scarica da QRZ': 'Download from QRZ', 'Esporta ADIF': 'Export ADIF', 'Scarico del logbook da QRZ.com…': 'Downloading the logbook from QRZ.com…',
+  'Scarica il logbook QRZ: aggiunge al log i QSO che mancano e segna le conferme QRZ': 'Download the QRZ logbook: adds missing QSOs to the log and marks QRZ confirmations',
+  'Per un arretrato grande: salva un file ADIF da caricare a mano su clublog.org (Upload)': 'For a large backlog: saves an ADIF file to upload by hand on clublog.org (Upload)',
+  "Email dell'account Club Log": 'Club Log account email', 'Utente (nominativo)': 'User (callsign)', 'QTH Nickname': 'QTH Nickname',
+  'Non serve la chiave API. Crea una «App password» su clublog.org, in Settings > App Passwords, e scrivila qui: la password del tuo account non va usata.': 'No API key is needed. Create an “App password” on clublog.org, under Settings > App Passwords, and enter it here: do not use your account password.',
+  'Utente, password e QTH Nickname devono essere scritti esattamente come su eQSL.cc, con le stesse maiuscole. Il QTH Nickname è in My Profile > QTH Profiles: serve se hai più profili, e le date del profilo devono comprendere i QSO.': 'User, password and QTH Nickname must match eQSL.cc exactly, including upper and lower case. The QTH Nickname is under My Profile > QTH Profiles: it is needed if you have several profiles, and the profile dates must cover the QSOs.',
+  'Il codice di upload è quello che HRDLog.net ti manda per email (si trova anche nel tuo profilo su hrdlog.net).': 'The upload code is the one HRDLog.net sends you by email (it is also in your profile on hrdlog.net).',
+  "La chiave è nel tuo logbook su qrz.com, in Settings > API. Con la chiave si caricano i QSO e, dalla pagina Sincronizzazione, si scarica il logbook: i QSO che mancano vengono aggiunti al log e le conferme QRZ vengono segnate. Serve l'abbonamento XML Logbook Data di QRZ.": 'The key is in your logbook on qrz.com, under Settings > API. With it QSOs are uploaded and, from the Synchronization page, the logbook is downloaded: missing QSOs are added to the log and QRZ confirmations are marked. It needs the QRZ XML Logbook Data subscription.',
   'Con il caricamento in tempo reale ogni nuovo QSO viene inviato subito ai servizi attivi. Se manca la rete resta in coda e viene ritentato ogni 5 minuti.':
     'With real-time upload every new QSO is sent straight to the enabled services. With no network it stays queued and is retried every 5 minutes.',
   "Un errore di credenziali ferma il servizio finché non correggi le impostazioni, per evitare blocchi dell'account.":
@@ -912,6 +929,10 @@ const EXACT = {
 // Testi con parti variabili
 
 const RULES = [
+  [/^(\d[\d.]*) QSO sono stati rifiutati da (.+) \(per esempio per il modo o le date\): correggili nel log e premi «Riprova la coda adesso», oppure svuota la coda\.$/, '$1 QSOs were rejected by $2 (for example because of the mode or the dates): fix them in the log and press “Retry the queue now”, or clear the queue.'],
+  [/^QRZ\.com: (\d[\d.]*) QSO letti, (\d[\d.]*) già nel log, (\d[\d.]*) aggiunti$/, 'QRZ.com: $1 QSOs read, $2 already in the log, $3 added'], [/^QRZ\.com: (\d+) QSO scaricati…$/, 'QRZ.com: $1 QSOs downloaded…'],
+  [/^(\d[\d.]*) QSO salvati in (.+)\. Caricalo su clublog\.org \(Upload\), poi premi «Segna come già inviati»\.$/, '$1 QSOs saved in $2. Upload it on clublog.org (Upload), then press “Mark as already sent”.'],
+  [/^In (\d+c?m) la fonia non è permessa: la radio va in CW$/, 'Voice is not allowed on $1: the radio goes to CW'],
   [/^Tasto (RTS|DTR) su (\S+) · PTT (\S+) · Esc ferma la trasmissione$/, 'Key $1 on $2 · PTT $3 · Esc stops sending'],
   [/^Per questo testo manca (.+)$/, (_, x) => 'This text needs ' + (({ 'il tuo nominativo': 'your callsign', 'il nominativo del corrispondente': 'the other station\'s callsign', 'il nome del corrispondente': 'the other operator\'s name', 'il tuo nome': 'your name', 'la tua città': 'your town', 'il tuo locatore': 'your locator' })[x] || x)],
   [/^La porta (\S+) del tasto CW non si apre: (.*)$/, 'CW key port $1 does not open: $2'], [/^Trasmissione CW interrotta: (.*)$/, 'CW transmission interrupted: $1'],

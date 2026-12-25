@@ -660,18 +660,21 @@ public sealed partial class Backend : IDisposable
             }
             foreach (var grp in items.Where(i => i.Service != "lotw").GroupBy(i => i.Service))
             {
-                Online.Result? last = null; int ok = 0;
-                foreach (var it in grp)
+                Online.Result? last = null, rejected = null; int ok = 0, no = 0;
+                // Club Log vuole realtime.php solo al ritmo di chi sta facendo QSO: pochi alla volta, ben distanziati
+                var list = grp.Key == "clublog" ? grp.Take(ClubLogBurst).ToList() : grp.ToList();
+                foreach (var it in list)
                 {
                     var q = _db.Get(it.QsoId);
                     if (q == null) { _db.Dequeue(it.QsoId, it.Service); continue; }
                     last = await _online.Upload(it.Service, q);
                     Finish(it.QsoId, it.Service, last);
                     if (last.Ok) ok++;
-                    if (last.Fatal || !last.Ok) break; // al primo errore ci si ferma: si ritenterà dopo
-                    if (grp.Count() > 1) await Task.Delay(400);
+                    else if (last.Rejected) { no++; rejected = last; continue; } // solo questo QSO non va: si passa al successivo
+                    if (last.Fatal || !last.Ok) break; // al primo errore di rete o di accesso ci si ferma: si ritenterà dopo
+                    if (list.Count > 1) await Task.Delay(grp.Key == "clublog" ? 3000 : 400);
                 }
-                if (last != null) Report(grp.Key, last, ok);
+                if (last != null) Report(grp.Key, last.Ok && rejected != null ? rejected : last, ok, no);
             }
         }
         catch (Exception ex) { Log("Errore coda upload: " + ex.Message); }
@@ -686,6 +689,7 @@ public sealed partial class Backend : IDisposable
             _db.Dequeue(id, service);
             Emit("qso.updated", _db.Get(id));
         }
+        else if (r.Rejected) _db.QueueReject(id, service, r.Message);
         else
         {
             _db.QueueError(id, service, r.Message);
@@ -693,10 +697,13 @@ public sealed partial class Backend : IDisposable
         }
     }
 
-    private void Report(string service, Online.Result r, int count)
+    /// <summary>QSO mandati a Club Log in una passata della coda (una ogni 5 minuti, o subito dopo un nuovo QSO).</summary>
+    public static int ClubLogBurst { get; set; } = 6;
+
+    private void Report(string service, Online.Result r, int count, int rejected = 0)
     {
-        Log($"Upload {service}: {(r.Ok ? "OK" : "ERRORE")} {r.Message} ({count} QSO)");
-        if (!r.Ok) Emit("toast", new { kind = "error", text = $"{ServiceName(service)}: {r.Message}" });
+        Log($"Upload {service}: {(r.Ok ? "OK" : "ERRORE")} {r.Message} ({count} QSO inviati{(rejected > 0 ? $", {rejected} rifiutati" : "")})");
+        if (!r.Ok) Emit("toast", new { kind = "error", text = $"{ServiceName(service)}: {r.Message}" + (rejected > 1 ? $" (e altri {rejected - 1} QSO rifiutati)" : "") });
     }
 
     private static string ServiceName(string s) => s switch
@@ -715,9 +722,11 @@ public sealed partial class Backend : IDisposable
                 id = s, name = ServiceName(s), enabled = CfgBool(s + ".enabled"), realtime = CfgBool(s + ".realtime"),
                 blocked = _blocked.Contains(s), queued = queue.Count(q => q.Service == s),
                 notSent = _db.NotSent(Online.StatusCol[s]).Count,
+                rejected = queue.Count(q => q.Service == s && q.Attempts >= 99),
                 lastError = queue.Where(q => q.Service == s && q.LastError.Length > 0).Select(q => q.LastError).LastOrDefault() ?? "",
             }).ToList(),
             lotwLastSync = _db.GetSetting("lotw.lastSync") ?? "", eqslLastSync = _db.GetSetting("eqsl.lastSync") ?? "",
+            qrzLastSync = _db.GetSetting("qrz.lastSync") ?? "",
             tqsl = _online.FindTqsl() ?? "",
         };
     }
@@ -755,10 +764,55 @@ public sealed partial class Backend : IDisposable
             }
             _db.SetSetting("eqsl.lastSync", DateTime.UtcNow.AddDays(-1).ToString("yyyyMMdd"));
         }
+        else if (service == "qrz")
+        {
+            // QRZ: si scarica tutto il logbook (poi solo i QSO cambiati). Quelli già a log vengono segnati come presenti su QRZ
+            // e, se confermati, come conferma QRZ; quelli che mancano nel log vengono aggiunti.
+            var since = _db.GetSetting("qrz.lastSync") ?? "";
+            var recs = await _online.DownloadQrz(since, n => Emit("toast", new { kind = "info", text = $"QRZ.com: {n} QSO scaricati…" }));
+            var add = new List<Dictionary<string, string>>();
+            foreach (var rec in recs)
+            {
+                total++;
+                QrzFlags(rec);
+                if (_db.FindDuplicate(rec, 900) is not { } id) { add.Add(rec); continue; }
+                matched++;
+                var q = _db.Get(id)!; bool ch = false;
+                foreach (var k in new[] { "qrzcom_qso_upload_status", "qrzcom_qso_upload_date", "qrzcom_qso_download_status", "qrzcom_qso_download_date" })
+                    if (rec.TryGetValue(k, out var v) && q.GetValueOrDefault(k) != v && !(k == "qrzcom_qso_download_status" && q.GetValueOrDefault(k) == "Y")) { q[k] = v; ch = true; }
+                foreach (var k in new[] { "gridsquare", "name", "qth", "state", "cnty", "cqz", "ituz", "iota" })
+                    if (!q.ContainsKey(k) && rec.TryGetValue(k, out var v) && v.Length > 0) { q[k] = v; ch = true; }
+                if (ch) _db.Save(q);
+                _db.Dequeue(id, "qrz");
+            }
+            if (add.Count > 0)
+            {
+                foreach (var r in add) { r.Remove("app_qrzlog_logid"); r.Remove("app_qrzlog_status"); r.Remove("app_qrzlog_qsldate"); }
+                var (a, _, _) = _db.Import(add, Enrich);
+                unmatched = a; InvalidateSets();
+            }
+            _db.SetSetting("qrz.lastSync", DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd"));
+            Log($"Download QRZ: {total} QSO, {matched} già a log, {unmatched} aggiunti");
+            Emit("log.changed", null);
+            return new { total, matched, unmatched, added = unmatched };
+        }
         else throw new Exception("servizio non valido");
         Log($"Download conferme {service}: {total} ricevute, {matched} abbinate");
         Emit("log.changed", null);
         return new { total, matched, unmatched };
+    }
+
+    /// <summary>Campi ADIF standard per un QSO letto dal logbook QRZ: è su QRZ e, se l'altro l'ha confermato, è confermato.</summary>
+    public static void QrzFlags(Dictionary<string, string> rec)
+    {
+        rec["qrzcom_qso_upload_status"] = "Y";
+        if (!rec.ContainsKey("qrzcom_qso_upload_date") && rec.GetValueOrDefault("app_qrzlog_logid", "").Length > 0) rec["qrzcom_qso_upload_date"] = rec.GetValueOrDefault("qso_date", "");
+        if (rec.GetValueOrDefault("app_qrzlog_status", "").Equals("C", StringComparison.OrdinalIgnoreCase))
+        {
+            rec["qrzcom_qso_download_status"] = "Y";
+            var d = rec.GetValueOrDefault("app_qrzlog_qsldate", "").Replace("-", "");
+            if (d.Length >= 8) rec["qrzcom_qso_download_date"] = d[..8];
+        }
     }
 
     // ================= comandi dall'interfaccia =================
@@ -1083,6 +1137,17 @@ public sealed partial class Backend : IDisposable
             case "sync.retry": _blocked.Clear(); _db.ResetQueueAttempts(); _ = Task.Run(ProcessQueue); return true;
             case "sync.clearQueue": _db.ClearQueue(S(a, "service") is { Length: > 0 } s1 ? s1 : null); return SyncStatus();
             case "sync.download": return await DownloadConfirmations(S(a, "service"));
+            case "sync.export":
+            {
+                var svc = S(a, "service");
+                if (!Online.StatusCol.TryGetValue(svc, out var col)) throw new Exception("servizio non valido");
+                var qs = _db.NotSent(col).Select(id => _db.Get(id)).Where(q => q != null).Select(q => q!).ToList();
+                if (qs.Count == 0) throw new Exception("nessun QSO da esportare");
+                var dir = Path.Combine(_dataDir, "export"); Directory.CreateDirectory(dir);
+                var file = Path.Combine(dir, $"{svc}_{DateTime.Now:yyyyMMdd_HHmm}.adi");
+                await File.WriteAllTextAsync(file, "DxStation <ADIF_VER:5>3.1.4 <PROGRAMID:9>DxStation <EOH>\r\n" + string.Join("\r\n", qs.Select(Online.UploadRecord)));
+                return new { file, count = qs.Count };
+            }
             case "sync.test":
             {
                 try

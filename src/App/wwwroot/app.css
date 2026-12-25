@@ -417,3 +417,19 @@ button.small.active { border-color: var(--accent); color: var(--amber); }
 /* tutto in vista senza scorrere: testata su una riga, la lettura prende il resto */
 .cwpage .rhead { align-items: center; padding: 5px 16px 2px; } .cwpage .rhead > div:first-child { display: flex; align-items: baseline; gap: 10px; } .cwpage .rhead h1 { font-size: 18px; letter-spacing: 0; } .cwpage .rbtn { flex-direction: row-reverse; align-items: center; gap: 12px; } .cwpage .rbtn button { padding: 4px 12px; }
 .cwpage .rgrid { padding-top: 4px; } .cwpage .smarks { height: 38px; } .cwpage .sclab { display: none; } .cwpage .scwrap { height: clamp(96px, 13vh, 240px); } .cwpage .cwread { height: 120px; }
+/* scheda SSB-CW: quattro riquadri da allargare, alzare e scambiare */
+.rgrid.quadgrid { display: block; overflow: hidden; padding: 2px 10px 10px; }
+.squad { display: flex; height: 100%; min-height: 0; } .squad > .qcol:first-child { flex: none; width: calc(var(--qw, 50%) - 3px); } .squad > .qcol:last-child { flex: 1; }
+.qcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; } .qcol > .qcell:first-child { flex: none; height: calc(var(--qh, 50%) - 3px); } .qcol > .qcell:last-child { flex: 1; }
+.squad .psplit { background: transparent; border-radius: 3px; } .squad .psplit:hover, .squad .psplit.on { background: var(--ra); } .squad > .psplit.v { width: 6px; } .qcol > .psplit.o { height: 6px; }
+.qcell { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 14px; } .qcell.qdrag { opacity: .45; } .qcell.qover { outline: 2px dashed var(--ra); outline-offset: -2px; }
+.qcell > .rpanel { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; } .qcell > .rpanel > header { flex: none; }
+.remote .qgrip { flex: none; width: 24px; height: 24px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 7px; font-size: 12px; color: #b9c9d6; cursor: grab; touch-action: none; } .qcell.qdrag .qgrip { cursor: grabbing; }
+.qcell > .qsop { position: static; } .qcell > .qsop > .pbody { flex: 1; min-height: 0; overflow: auto; }
+.qcell > .ctlp > .ropts { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0 10px 10px; } .ctlp > header { padding: 6px 12px !important; min-height: 30px; font-size: 14px !important; }
+.qcell > .disp { overflow: hidden; } .qcell > .disp > :is(.lcd, .rvideo) { flex: 1; min-height: 0; } .qcell > .disp > .rvideo { width: 100%; object-fit: contain; background: #000; }
+.qcell > .disp > .lcd { display: flex; flex-direction: column; } .qcell > .disp .lcd > * { flex: none; } .qcell > .disp .lcd > .scwrap { flex: 1; min-height: 70px; height: auto !important; }
+.qcell > .cwp { overflow: auto; } .qcell > .cwp > .cwbox { flex: 1; min-height: 70px; display: flex; flex-direction: column; } .qcell > .cwp .cwread { flex: 1; min-height: 0; height: auto !important; }
+.sbands { display: flex; align-items: center; gap: 6px; margin-left: 14px; } .remote .sbands select { width: auto; padding: 3px 8px; } .remote .sbands button { padding: 4px 14px; } .remote .sbands button.active { background: #1d3b57; border-color: var(--ra); box-shadow: 0 0 0 1px var(--ra); }
+.remote .sbands button.ghost { background: none; border-color: transparent; color: var(--rm); font-weight: 600; padding: 4px 8px; } .remote .sbands button.ghost:hover { color: var(--rt); }
+@media (max-width: 1000px) { .rgrid.quadgrid { overflow: auto; } .squad { flex-direction: column; height: auto; } .squad > .qcol:first-child { width: auto; } .squad > .psplit.v, .qcol > .psplit.o { display: none; } .qcol > .qcell, .qcol > .qcell:first-child { height: 520px; margin-bottom: 8px; } }

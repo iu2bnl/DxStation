@@ -443,6 +443,9 @@ public sealed class Db : IDisposable
         Exec("DELETE FROM upload_queue WHERE qso_id=$i AND service=$s", ("$i", qsoId), ("$s", service));
     public void QueueError(long qsoId, string service, string err) =>
         Exec("UPDATE upload_queue SET attempts=attempts+1, last_error=$e WHERE qso_id=$i AND service=$s", ("$i", qsoId), ("$s", service), ("$e", err));
+    /// <summary>Il servizio ha rifiutato questo QSO: resta in coda con l'errore, ma non si ritenta da solo.</summary>
+    public void QueueReject(long qsoId, string service, string err) =>
+        Exec("UPDATE upload_queue SET attempts=99, last_error=$e WHERE qso_id=$i AND service=$s", ("$i", qsoId), ("$s", service), ("$e", err));
     public void ResetQueueAttempts() => Exec("UPDATE upload_queue SET attempts=0");
     public void ClearQueue(string? service = null)
     {

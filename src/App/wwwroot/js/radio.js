@@ -1,6 +1,7 @@
 import { S, store, call, on, h, toast, select, bandOf, rigMode, nav, confirmDialog } from './core.js';
 import { needle, scope, spotLabels } from './lcd.js';
 import entry from './entry.js';
+import { quad } from './quad.js';
 
 const MODES = [['LSB', 'LSB'], ['USB', 'USB'], ['CW', 'CW-U'], ['CWR', 'CW-L'], ['PKTUSB', 'DATA-U'], ['PKTLSB', 'DATA-L'], ['RTTY', 'RTTY-L'], ['RTTYR', 'RTTY-U'], ['AM', 'AM'], ['AMN', 'AM-N'], ['FM', 'FM'], ['FMN', 'FM-N'], ['PKTFM', 'DATA-FM']];
 const BANDS = ['160m', '80m', '60m', '40m', '30m', '20m', '17m', '15m', '12m', '10m', '6m'];
@@ -19,6 +20,10 @@ const CWEND = { '160m': 1.838, '80m': 3.570, '40m': 7.040, '30m': 10.130, '20m':
 /** Modo abituale per una frequenza. */
 const autoMode = f => { const b = bandOf(f), near = t => t[b] && f >= t[b] - .0005 && f <= t[b] + .003; return near(FT8) || near(JS8) ? 'PKTUSB' : CWEND[b] && f < CWEND[b] ? 'CW' : b !== '60m' && f < 10 ? 'LSB' : 'USB'; };
 const STEPS = [1, 10, 100, 500, 1000, 2500, 5000, 10000];
+// frequenze di partenza (MHz) della scelta di banda in SSB e in CW; poi vale l'ultima usata su quella banda
+const SSBF = { '160m': 1.850, '80m': 3.700, '60m': 5.3605, '40m': 7.150, '20m': 14.200, '17m': 18.140, '15m': 21.250, '12m': 24.950, '10m': 28.500, '6m': 50.150 };
+const CWF = { '160m': 1.830, '80m': 3.530, '60m': 5.3545, '40m': 7.025, '30m': 10.115, '20m': 14.030, '17m': 18.080, '15m': 21.030, '12m': 24.900, '10m': 28.030, '6m': 50.090 };
+const kindOf = m => ['CW', 'CWR'].includes(m) ? 'CW' : ['LSB', 'USB'].includes(m) ? 'SSB' : '';
 const KEY = 'dxstation.radio4';
 const opt = Object.assign({ order: [], shut: ['mem', 'filter', 'scope', 'clar', 'tx', 'cw'], step: 100, video: '' }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch { } };
@@ -146,7 +151,7 @@ export default function (view, _params, addon) {
   const listen = async on => { rxBtn.disabled = goBtn.disabled = true; try { wfFormat(await call('rx.listen', { on })); } catch (e) { toast(e.message, 'error', 7000); } rxBtn.disabled = goBtn.disabled = false; };
   const rxBtn = h('button', { class: 'small', onclick: () => listen(!(lst && lst.running)) }), goBtn = h('button', { class: 'small', onclick: () => listen(true) }, 'Avvia la ricezione'), wfNote = h('div', { class: 'schint' }, rxText, goBtn);
   // stazioni SSB e CW dal cluster: clic per andarci e preparare il QSO
-  const lab = spotLabels({ modes: addon ? ['CW'] : ['SSB', 'CW'], span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); } });
+  const lab = spotLabels({ modes: ['SSB', 'CW'], span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); } });
   const lcd = h('div', { class: 'lcd' }, h('div', { class: 'ltop' }, hand.el, h('div', { class: 'lbadge' }, txt('tag grn', 'RX'), rxMode), rxF, h('div', { class: 'ltx' }, h('div', { class: 'lbadge' }, txt('tag red', 'TX'), txMode), txF, power)),
     cells, h('div', { class: 'lline' }, tuneL, scopeL), lab.strip, h('div', { class: 'scwrap' }, sc.el, txt('sclab', 'Audio del ricevitore'), lab.over, wfNote));
   const wfFormat = r => {
@@ -190,8 +195,28 @@ export default function (view, _params, addon) {
 
   // ---------- testata ----------
   const dot = h('span', { class: 'catdot' }), model = h('h1');
+  // scelta di banda e modo, come nella scheda FT8-FT4-FT2: si torna all'ultima frequenza usata lì
+  opt.mem = opt.mem && typeof opt.mem === 'object' ? opt.mem : {};
+  async function goBand(b, k) {
+    if (!rig.connected) { toast('La radio non è collegata', 'warn'); return; }
+    if (!BANDS.includes(b)) b = '20m';
+    if (k === 'SSB' && !SSBF[b]) { toast(`In ${b} la fonia non è permessa: la radio va in CW`, 'warn', 6000); k = 'CW'; }
+    const f = opt.mem[b + ':' + k] || (k === 'CW' ? CWF : SSBF)[b];
+    await run('rig.recall', { mhz: f, mode: k === 'CW' ? 'CW' : b !== '60m' && f < 10 ? 'LSB' : 'USB' }); refresh();
+  }
+  const bandSel = select([['', '—'], ...BANDS.map(b => [b, b])], '', { title: 'Banda', onchange: () => bandSel.value && goBand(bandSel.value, kindOf(rig.mode) || 'SSB') });
+  const ssbB = h('button', { title: 'Fonia: LSB sotto i 10 MHz, USB sopra', onclick: () => goBand(bandOf(rig.freq) || bandSel.value, 'SSB') }, 'SSB');
+  const cwB = h('button', { title: 'CW', onclick: () => goBand(bandOf(rig.freq) || bandSel.value, 'CW') }, 'CW');
+  const bandBar = h('div', { class: 'sbands' }, bandSel, ssbB, cwB);
+  updates.push(() => {
+    const b = bandOf(rig.freq), k = kindOf(rig.mode); for (const x of [bandSel, ssbB, cwB]) x.disabled = !rig.connected;
+    if (document.activeElement !== bandSel) bandSel.value = rig.connected && BANDS.includes(b) ? b : '';
+    ssbB.classList.toggle('active', !!rig.connected && k === 'SSB'); cwB.classList.toggle('active', !!rig.connected && k === 'CW');
+    if (rig.connected && BANDS.includes(b) && k && !want && !busy) { const key = b + ':' + k, f = Math.round(rig.freq * 1e6) / 1e6; if (opt.mem[key] !== f) { opt.mem[key] = f; keep(); } }
+  });
+
   const offBtn = h('button', { class: 'off', onclick: async () => { const on = rig.connected; if (on && !await confirmDialog('Spegnere la radio?', 'Se è accesa anche la trasmissione, si ferma.', 'Spegni', true)) return; await run('rig.power', { on: !on }); refresh(); } });
-  const head = h('div', { class: 'rhead' }, h('div', null, h('small', null, 'STAZIONE REMOTA'), model), h('div', { class: 'rbtn' }, h('div', null,
+  const head = h('div', { class: 'rhead' }, h('div', null, h('small', null, 'STAZIONE REMOTA'), model, addon ? bandBar : null), h('div', { class: 'rbtn' }, h('div', null,
     h('button', { title: 'Impostazioni', class: 'gear', onclick: () => nav('settings') }, '⚙'), offBtn), dot));
   const warn = h('div', { class: 'rwarn hidden' });
 
@@ -250,7 +275,14 @@ export default function (view, _params, addon) {
   [['vfo', 'mem', 'filter', 'scope'], ['rx', 'noise', 'clar', 'tx', 'cw']].forEach((ids, i) => ids.forEach(id => { if (!placed.has(id)) cols[i].append(panels[id]); }));
   // la pagina CW aggiunge qui la lettura e la trasmissione da tastiera
   const more = addon ? addon({ scope: sc, qso, inCw: () => rig.connected ? ['CW', 'CWR'].includes(rig.mode) : null, toCw: () => run('rig.mode', { mode: 'CW' }).then(refresh) }) : null; if (more) view.classList.add('cwpage');
-  const body = h('div', { class: 'rgrid' }, h('div', { class: 'rleft' }, disp, more && more.el, h('div', { class: 'ropts' }, cols)), qsoP);
+  // scheda SSB-CW: quattro riquadri da allargare, alzare e scambiare di posto
+  let body;
+  if (more) {
+    const ctl = h('section', { class: 'rpanel ctlp' }, h('header', null, h('b', null, 'Comandi della radio')), h('div', { class: 'ropts' }, cols));
+    const q = quad({ disp: { el: disp, head: disp.firstChild }, qso: { el: qsoP, head: qsoP.firstChild }, cw: { el: more.el, head: more.el.firstChild }, ctl: { el: ctl, head: ctl.firstChild } }, ['disp', 'cw', 'qso', 'ctl']);
+    bandBar.append(h('button', { class: 'ghost', title: 'Rimette i quattro riquadri al loro posto e alla misura di partenza', onclick: () => q.reset() }, 'Disposizione di partenza'));
+    body = h('div', { class: 'rgrid quadgrid' }, q.el);
+  } else body = h('div', { class: 'rgrid' }, h('div', { class: 'rleft' }, disp, h('div', { class: 'ropts' }, cols)), qsoP);
   const none = h('div', { class: 'empty hidden' }, h('b', null, 'La radio non è configurata'), h('p', null, 'Collega la FT-710 con il cavo USB e attivala nelle impostazioni: il programma la trova da solo.'), h('button', { class: 'primary', onclick: () => nav('settings') }, 'Apri le impostazioni'));
   view.append(h('div', { class: 'remote' }, head, warn, none, body));
 

@@ -29,10 +29,13 @@ public sealed class Online
         ["eqsl"] = "eqsl_qslsdate", ["hrdlog"] = "hrdlog_qso_upload_date",
     };
 
+    /// <summary>Solo per le prove: risponde al posto dei servizi veri.</summary>
+    public static HttpMessageHandler? TestHandler { get; set; }
+
     public Online(Func<string, string> cfg, Func<string, string> secret, HttpMessageHandler? handler = null)
     {
         _cfg = cfg; _secret = secret;
-        _http = new HttpClient(handler ?? new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All });
+        _http = new HttpClient(handler ?? TestHandler ?? new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All });
         _http.Timeout = TimeSpan.FromSeconds(30);
         _http.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.UserAgent);
     }
@@ -160,9 +163,11 @@ public sealed class Online
     }
 
     // ================= UPLOAD =================
-    public sealed record Result(bool Ok, string Message, bool Fatal = false);
+    /// <summary>Esito di un invio. Fatal: non ritentare finché l'utente non corregge le impostazioni.
+    /// Rejected: il servizio rifiuta proprio questo QSO (modo, banda, date...): inutile ritentarlo, si passa al successivo.</summary>
+    public sealed record Result(bool Ok, string Message, bool Fatal = false, bool Rejected = false);
 
-    /// <summary>Carica un QSO su un servizio. Fatal=true significa "non ritentare finché l'utente non corregge".</summary>
+    /// <summary>Carica un QSO su un servizio.</summary>
     public async Task<Result> Upload(string service, IReadOnlyDictionary<string, string> q)
     {
         try
@@ -203,8 +208,10 @@ public sealed class Online
         var reason = kv.GetValueOrDefault("REASON", "");
         if (res is "OK" or "REPLACE") return new Result(true, "OK");
         if (reason.Contains("duplicate", StringComparison.OrdinalIgnoreCase)) return new Result(true, "già presente");
-        if (res == "AUTH") return new Result(false, "QRZ: chiave API non valida o abbonamento mancante", true);
-        return new Result(false, "QRZ: " + (reason.Length > 0 ? reason : "risposta inattesa"));
+        if (res == "AUTH" || kv.GetValueOrDefault("STATUS") == "AUTH" || reason.Contains("invalid api key", StringComparison.OrdinalIgnoreCase))
+            return new Result(false, "QRZ: chiave API non valida o abbonamento mancante", true);
+        if (reason.Length > 0) return new Result(false, $"QRZ: {reason} ({Who(q)})", Rejected: true); // date, nominativo, banda o modo non accettati
+        return new Result(false, "QRZ: risposta inattesa");
     }
 
     public async Task<Result> TestQrzLogbook()
@@ -217,53 +224,143 @@ public sealed class Online
             : new Result(false, kv.GetValueOrDefault("REASON", "chiave non valida"));
     }
 
+    /// <summary>Il QSO in breve, per i messaggi d'errore: nominativo, data, banda e modo.</summary>
+    private static string Who(IReadOnlyDictionary<string, string> q) =>
+        $"{q.GetValueOrDefault("call", "?")} {q.GetValueOrDefault("qso_date", "")} {q.GetValueOrDefault("band", "")} {Db.DisplayMode(q)}".Trim();
+
+    private static string Snip(string body)
+    {
+        var t = Regex.Replace(body, "<[^>]+>", " ");
+        t = Regex.Replace(t, @"\s+", " ").Trim();
+        return t.Length > 160 ? t[..160] + "…" : t.Length == 0 ? "risposta vuota" : t;
+    }
+
+    // ---------- QRZ.com: scarico del logbook ----------
+    public sealed record QrzPage(List<Dictionary<string, string>> Records, int Count, string Error);
+
+    /// <summary>Legge una risposta FETCH del logbook QRZ: RESULT=..&COUNT=..&ADIF=... con l'ADIF scritto in entità HTML.</summary>
+    public static QrzPage ParseQrzFetch(string body)
+    {
+        int at = body.IndexOf("ADIF=", StringComparison.Ordinal);
+        var head = ParseKv(at >= 0 ? body[..at] : body);
+        int.TryParse(head.GetValueOrDefault("COUNT", "0"), out var count);
+        var res = head.GetValueOrDefault("RESULT", "");
+        if (res == "AUTH" || head.GetValueOrDefault("STATUS") == "AUTH") return new([], 0, "chiave API non valida o abbonamento mancante");
+        if (res == "FAIL")
+        {
+            var why = head.GetValueOrDefault("REASON", "");
+            // nessun QSO che corrisponde: non è un errore
+            return why.Length == 0 || why.Contains("no log entries", StringComparison.OrdinalIgnoreCase) || why.Contains("not found", StringComparison.OrdinalIgnoreCase)
+                ? new([], 0, "") : new([], 0, why);
+        }
+        if (at < 0) return new([], count, res == "OK" ? "" : "risposta inattesa");
+        var adif = body[(at + 5)..];
+        if (adif.Contains("%3C", StringComparison.OrdinalIgnoreCase) && !adif.Contains('<')) adif = WebUtility.UrlDecode(adif);
+        adif = WebUtility.HtmlDecode(adif);
+        return new(Adif.Parse(adif).Records, count, "");
+    }
+
+    /// <summary>Scarica dal logbook QRZ i QSO modificati dalla data indicata (yyyy-MM-dd), 250 alla volta.</summary>
+    public async Task<List<Dictionary<string, string>>> DownloadQrz(string since, Action<int>? progress = null)
+    {
+        var key = _secret("qrz.apiKey");
+        if (key.Length == 0) throw new Exception("chiave API del logbook QRZ mancante");
+        var all = new List<Dictionary<string, string>>();
+        long after = 0;
+        for (int page = 0; page < 400; page++)
+        {
+            var opt = $"MAX:250,AFTERLOGID:{after}" + (since.Length > 0 ? $",MODSINCE:{since}" : "");
+            using var resp = await _http.PostAsync("https://logbook.qrz.com/api", new FormUrlEncodedContent(new Dictionary<string, string> { ["KEY"] = key, ["ACTION"] = "FETCH", ["OPTION"] = opt }));
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode && body.Length == 0) resp.EnsureSuccessStatusCode();
+            var r = ParseQrzFetch(body);
+            if (r.Error.Length > 0) throw new Exception("QRZ: " + r.Error);
+            all.AddRange(r.Records);
+            progress?.Invoke(all.Count);
+            long max = r.Records.Select(x => long.TryParse(x.GetValueOrDefault("app_qrzlog_logid"), out var id) ? id : 0).DefaultIfEmpty(0).Max();
+            if (r.Records.Count < 250 || max < after) break;
+            after = max + 1;
+            await Task.Delay(500);
+        }
+        return all;
+    }
+
     private async Task<Result> UploadClubLog(IReadOnlyDictionary<string, string> q)
     {
-        var api = _secret("clublog.apiKey");
-        if (api.Length == 0) return new Result(false, "chiave API di Club Log mancante", true);
-        using var resp = await _http.PostAsync("https://clublog.org/realtime.php", new FormUrlEncodedContent(new Dictionary<string, string>
+        var email = _cfg("clublog.email"); var pwd = _secret("clublog.password");
+        if (email.Length == 0 || pwd.Length == 0) return new Result(false, "email o app password di Club Log mancanti", true);
+        // Basta l'app password creata su Club Log (Settings > App Passwords): nessuna chiave API.
+        var form = new Dictionary<string, string>
         {
-            ["email"] = _cfg("clublog.email"), ["password"] = _secret("clublog.password"),
+            ["email"] = email, ["password"] = pwd,
             ["callsign"] = _cfg("clublog.callsign").Length > 0 ? _cfg("clublog.callsign") : _cfg("callsign"),
-            ["adif"] = UploadRecord(q), ["api"] = api,
-        }));
+            ["adif"] = UploadRecord(q),
+        };
+        using var resp = await _http.PostAsync("https://clublog.org/realtime.php", new FormUrlEncodedContent(form));
         var body = (await resp.Content.ReadAsStringAsync()).Trim();
-        if (resp.IsSuccessStatusCode) return new Result(true, body.Length > 0 ? body : "OK");
+        if (resp.IsSuccessStatusCode)
+            return body.Contains("Dupe", StringComparison.OrdinalIgnoreCase) ? new Result(true, "già presente") : new Result(true, body.Length > 0 ? Snip(body) : "OK");
         // Club Log blocca l'indirizzo IP dopo ripetuti 403: mai ritentare in automatico.
-        if (resp.StatusCode == HttpStatusCode.Forbidden) return new Result(false, "Club Log: accesso negato (email, password o chiave API errati). " + body, true);
-        if (resp.StatusCode == HttpStatusCode.BadRequest) return new Result(false, "Club Log ha rifiutato il QSO: " + body, true);
-        return new Result(false, $"Club Log: errore {(int)resp.StatusCode} {body}");
+        if (resp.StatusCode == HttpStatusCode.Forbidden) return new Result(false, "Club Log: accesso negato. Controlla email, app password e nominativo. " + Snip(body), true);
+        if (resp.StatusCode == HttpStatusCode.BadRequest) return new Result(false, $"Club Log ha rifiutato il QSO {Who(q)}: {Snip(body)}", Rejected: true);
+        return new Result(false, $"Club Log: errore {(int)resp.StatusCode} {Snip(body)}");
     }
 
     private async Task<Result> UploadHrdLog(IReadOnlyDictionary<string, string> q)
     {
         var code = _secret("hrdlog.code");
         if (code.Length == 0) return new Result(false, "codice di upload HRDLog mancante", true);
-        var body = await PostForm("http://robot.hrdlog.net/NewEntry.aspx", new()
+        var body = await PostForm("https://robot.hrdlog.net/NewEntry.aspx", new()
         {
             ["Callsign"] = _cfg("hrdlog.callsign").Length > 0 ? _cfg("hrdlog.callsign") : _cfg("callsign"),
             ["Code"] = code, ["App"] = "DxStation", ["ADIFData"] = UploadRecord(q),
         });
-        if (body.Contains("<insert>1", StringComparison.OrdinalIgnoreCase)) return new Result(true, "OK");
+        return HrdLogResult(body, Who(q));
+    }
+
+    /// <summary>Risposta XML di robot.hrdlog.net: &lt;insert&gt;1 inserito, &lt;insert&gt;0 già presente, &lt;error&gt; altrimenti.</summary>
+    public static Result HrdLogResult(string body, string who = "")
+    {
+        if (Regex.IsMatch(body, @"<insert>\s*[1-9]", RegexOptions.IgnoreCase)) return new Result(true, "OK");
         var m = Regex.Match(body, "<error>(.*?)</error>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-        if (m.Success && m.Groups[1].Value.Contains("exist", StringComparison.OrdinalIgnoreCase)) return new Result(true, "già presente");
-        bool auth = m.Success && (m.Groups[1].Value.Contains("user", StringComparison.OrdinalIgnoreCase) || m.Groups[1].Value.Contains("code", StringComparison.OrdinalIgnoreCase));
-        return new Result(false, "HRDLog: " + (m.Success ? m.Groups[1].Value.Trim() : "risposta inattesa"), auth);
+        var err = m.Success ? Regex.Replace(m.Groups[1].Value, @"\s+", " ").Trim() : "";
+        if (err.Length == 0 && Regex.IsMatch(body, @"<insert>\s*0", RegexOptions.IgnoreCase)) return new Result(true, "già presente");
+        if (err.Contains("exist", StringComparison.OrdinalIgnoreCase) || err.Contains("duplicat", StringComparison.OrdinalIgnoreCase)) return new Result(true, "già presente");
+        if (Regex.IsMatch(err, "unknown user|invalid token|invalid code|wrong code|not authori", RegexOptions.IgnoreCase))
+            return new Result(false, "HRDLog: nominativo o codice di upload errati (" + err + ")", true);
+        if (err.Length > 0) return new Result(false, $"HRDLog: {err}" + (who.Length > 0 ? $" ({who})" : ""), Rejected: true);
+        return new Result(false, "HRDLog: risposta inattesa: " + Snip(body));
     }
 
     private async Task<Result> UploadEqsl(IReadOnlyDictionary<string, string> q)
     {
         var pwd = _secret("eqsl.password");
         if (pwd.Length == 0) return new Result(false, "password eQSL mancante", true);
-        var adif = "DxStation <ADIF_VER:5>3.1.4 <EOH>\r\n" + UploadRecord(q);
+        if (_cfg("eqsl.user").Length == 0) return new Result(false, "utente eQSL mancante", true);
+        var rec = UploadRecord(q);
+        // il QTH Nickname va dentro il record ADIF: eQSL lo usa per scegliere il profilo (luogo e date) dell'account
+        if (_cfg("eqsl.qthNickname") is { Length: > 0 } nick) rec = rec[..^5] + Adif.Field("app_eqsl_qth_nickname", nick) + "<EOR>";
+        var adif = "DxStation <ADIF_VER:5>3.1.4 <PROGRAMID:9>DxStation <EOH>\r\n" + rec;
         var form = new Dictionary<string, string> { ["ADIFData"] = adif, ["EQSL_USER"] = _cfg("eqsl.user"), ["EQSL_PSWD"] = pwd };
-        if (_cfg("eqsl.qthNickname").Length > 0) form["APP_EQSL_QTH_NICKNAME"] = _cfg("eqsl.qthNickname");
-        var body = await PostForm("https://www.eqsl.cc/qslcard/importADIF.cfm", form);
+        return EqslResult(await PostForm("https://www.eqsl.cc/qslcard/importADIF.cfm", form), Who(q));
+    }
+
+    /// <summary>Risposta di importADIF.cfm: "Result: 1 out of 1 records added", Warning per i duplicati, Error per i QSO rifiutati.</summary>
+    public static Result EqslResult(string body, string who = "")
+    {
         if (Regex.IsMatch(body, @"Result:\s*1 out of 1", RegexOptions.IgnoreCase)) return new Result(true, "OK");
         if (body.Contains("Duplicate", StringComparison.OrdinalIgnoreCase)) return new Result(true, "già presente");
-        if (body.Contains("No match on eQSL_User", StringComparison.OrdinalIgnoreCase)) return new Result(false, "eQSL: utente o password errati", true);
+        if (body.Contains("No match on eQSL_User", StringComparison.OrdinalIgnoreCase))
+            return new Result(false, "eQSL: utente, password o QTH Nickname errati (attenzione a maiuscole e minuscole)", true);
         var m = Regex.Match(body, @"(Error|Warning):\s*([^<\r\n]+)", RegexOptions.IgnoreCase);
-        return new Result(false, "eQSL: " + (m.Success ? m.Groups[2].Value.Trim() : "risposta inattesa"));
+        if (m.Success)
+        {
+            var why = m.Groups[2].Value.Trim();
+            if (Regex.IsMatch(why, "password|user|account|login", RegexOptions.IgnoreCase) && !Regex.IsMatch(why, "Bad |date", RegexOptions.IgnoreCase))
+                return new Result(false, "eQSL: " + why, true);
+            return new Result(false, "eQSL ha rifiutato il QSO: " + why, Rejected: true); // es. "Bad Mode", data fuori dal profilo QTH
+        }
+        return new Result(false, "eQSL: risposta inattesa: " + Snip(body));
     }
 
     // ---------- LoTW tramite TQSL ----------

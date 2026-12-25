@@ -3,7 +3,6 @@ import dashboard from './dashboard.js';
 import log from './log.js';
 import entry from './entry.js';
 import rx from './rx.js';
-import radio from './radio.js';
 import cw from './cw.js';
 import map from './map.js';
 import cluster, { onair } from './cluster.js';
@@ -24,8 +23,7 @@ const VIEWS = [
   ['log', 'Log', log, '\uE8A5', 'STAZIONE', 'tutti i collegamenti, con filtri, importazione ed esportazione'],
   ['entry', 'Nuovo QSO', entry, '\uE710', 'STAZIONE', 'inserimento manuale per fonia, CW e altri modi'],
   ['rx', 'FT8-FT4-FT2', rx, '\uE720', 'STAZIONE', 'ricezione e trasmissione in FT8, FT4 e FT2 direttamente dalla scheda audio'],
-  ['radio', 'Radio', radio, '\uE704', 'STAZIONE', 'comandi della radio dal PC'],
-  ['cw', 'CW', cw, '\uE765', 'STAZIONE', 'lettura del CW e trasmissione da tastiera, con i comandi della radio'],
+  ['ssbcw', 'SSB-CW', cw, '\uE704', 'STAZIONE', 'fonia e CW: display e comandi della radio, nuovo QSO, lettura del CW e trasmissione da tastiera'],
   ['map', 'Mappa', map, '\uE909', 'STAZIONE', 'stazioni ricevute, QSO del log e dove ti sentono'],
   ['cluster', 'DX Cluster', cluster, '\uE701', 'DX E CONTEST', 'tutti gli spot in tempo reale dai nodi scelti'],
   ['onair', 'On Air', onair, '\uE7F6', 'DX E CONTEST', 'DXpedition ascoltate adesso dai cluster'],
@@ -45,6 +43,7 @@ const navEl = document.getElementById('nav');
 let current = null, cleanup = null, currentParams = null;
 
 function go(name, params) {
+  if (name === 'radio' || name === 'cw') name = 'ssbcw'; // le vecchie schede Radio e CW sono diventate una
   const v = VIEWS.find(x => x[0] === name) || VIEWS[0];
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } }
   cleanup = null; current = v[0]; currentParams = params;
