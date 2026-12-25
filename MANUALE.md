@@ -138,17 +138,8 @@ Il pulsante **Contest** nell'intestazione del Nuovo QSO apre le impostazioni: no
 - Con il contest attivo, sopra il modulo vedi il **numero da inviare** in grande (in fonia lo leggi tu), il campo **Ricevuto** per lo scambio dell'altra stazione e il contatore dei QSO.
 - **DOPPIO** in rosso: quel nominativo è già a log nel contest, sulla stessa banda e nello stesso modo. Il programma lo dice, ma non ti impedisce di salvare.
 - Ogni QSO salvato riceve CONTEST_ID, il numero inviato (STX), lo scambio fisso (STX_STRING) e quanto hai scritto in Ricevuto (SRX se è un numero, altrimenti SRX_STRING). Poi il numero avanza da solo; riparte dall'ultimo salvato con quel nome anche dopo una chiusura.
-- **In CW** i tasti F1-F12 usano un gruppo di testi da contest (CQ TEST, scambio, TU…) con {NR} per il numero e {EXCH} per lo scambio fisso; si cambiano con ☰ mentre il contest è attivo. **In fonia** gli stessi tasti mandano i messaggi vocali.
+- **In CW** i tasti F1-F12 usano un gruppo di testi da contest (CQ TEST, scambio, TU…) con {NR} per il numero e {EXCH} per lo scambio fisso; si cambiano con ☰ mentre il contest è attivo.
 - Spegni il contest dallo stesso pulsante: il Nuovo QSO torna normale.
-
-### Messaggi vocali (voice keyer)
-
-Il pulsante **🎙** nella riga di trasmissione della Lettura CW apre i 12 messaggi vocali (CQ, nominativo, rapporto, grazie 73…). Per ognuno: **Registra** dal microfono del PC (fino a 90 secondi; un secondo clic ferma), **Importa WAV…** da un file, **Ascolta**, **×** per cancellare; il nome si cambia. Il programma toglie il silenzio all'inizio e alla fine e regola il volume.
-
-- Con la radio in **SSB, AM o FM**, i tasti **F1-F12** della pagina SSB-CW trasmettono il messaggio: PTT come nella scheda FT8-FT4-FT2, audio dalla stessa uscita verso la radio. Un secondo clic sullo stesso tasto, oppure **Esc**, lo ferma. In CW gli stessi tasti mandano i testi CW.
-- **Livello di trasmissione**: regolalo la prima volta guardando l'ALC, a bassa potenza.
-- Sulla **FT-710** nel menu la sorgente della modulazione SSB deve essere l'**ingresso USB (posteriore)** e non il microfono, altrimenti la radio va in trasmissione senza il messaggio. Il nome esatto della voce va controllato sul manuale della radio.
-- Il messaggio non parte fuori banda, durante un'altra trasmissione, o se manca l'uscita audio.
 
 ### Registrazione dei QSO
 
@@ -248,9 +239,9 @@ Si configurano in **Impostazioni**; lo stato e i comandi sono in **Sincronizzazi
 |---|---|
 | **LoTW** | TQSL installato, con certificato e *Station Location* già creati. Scrivi il nome esatto della Station Location. Per scaricare le conferme servono utente e password del sito LoTW. |
 | **QRZ.com Logbook** | La chiave API del tuo logbook (su QRZ.com: Logbook → Settings → API). Richiede un abbonamento QRZ. Carica i QSO e, con **Scarica da QRZ** nella pagina Sincronizzazione, scarica il logbook: i QSO che sono su QRZ ma non nel log vengono aggiunti, quelli già presenti vengono segnati come caricati, e quelli confermati dall'altra stazione come confermati su QRZ. La prima volta scarica tutto, poi solo i QSO cambiati. |
-| **Club Log** | Email e una *app password* (Club Log → Settings → App Passwords). **Non serve la chiave API.** Club Log vuole che il caricamento in tempo reale segua il ritmo dei QSO: i QSO arretrati partono pochi alla volta, ogni 5 minuti. Per un arretrato grande premi **Esporta ADIF**, carica il file su clublog.org (Upload) e poi **Segna come già inviati**. |
+| **Club Log** | Il **token API** personale: su clublog.org apri *Settings → API*, scrivi un nome e premi *Create token*, poi copia il codice che comincia con `cl_` (Club Log lo mostra una volta sola) nel campo **Token API** e premi **Prova connessione**. Email, password e app password non servono più: la vecchia interfaccia di Club Log rispondeva «403 Forbidden» ai programmi nuovi. I QSO partono fino a 100 per volta. Il nominativo deve essere un log del tuo account Club Log. |
 | **eQSL.cc** | Utente e password, scritti come su eQSL con le stesse maiuscole, e il *QTH Nickname* (My Profile → QTH Profiles) se hai più profili. Le date del profilo devono comprendere i QSO. |
-| **HRDLog.net** | Nominativo e codice di upload (te lo manda HRDLog.net per email). |
+| **HRDLog.net** | Nominativo e codice di upload (te lo manda HRDLog.net per email). HRDLog.net permette solo di caricare: non offre lo scarico del log o delle conferme. |
 | **Lookup nominativi** | HamQTH (gratuito) oppure QRZ.com XML (abbonamento): compila nome, QTH e locatore. |
 
 Con **Carica ogni QSO in tempo reale** ogni nuovo QSO parte subito. Senza rete resta in coda e viene ritentato ogni 5 minuti. Se un servizio rifiuta le credenziali, DxStation si ferma per quel servizio finché non le correggi.
@@ -258,6 +249,29 @@ Con **Carica ogni QSO in tempo reale** ogni nuovo QSO parte subito. Senza rete r
 Se un servizio rifiuta **un solo QSO** (per esempio eQSL con «Bad Mode: DATA», o QRZ con una data fuori dal logbook), quel QSO resta in coda con il motivo e il nominativo, e gli altri partono lo stesso. La pagina Sincronizzazione indica quanti sono i **Rifiutati dal servizio**: correggi il QSO nel log e premi **Riprova la coda adesso**, oppure svuota la coda.
 
 Dopo aver importato un log già caricato in passato, usa **Segna come già inviati** per non ricaricare tutto.
+
+### Caricare e scaricare
+
+Ogni servizio nella pagina **Sincronizzazione** ha **Carica i non inviati** e **Scarica conferme**:
+
+| Servizio | Cosa fa «Scarica conferme» |
+|---|---|
+| **LoTW** | Le conferme LoTW arrivate dall'ultimo scarico. |
+| **QRZ.com** | Tutto il logbook QRZ (poi solo i QSO cambiati): aggiunge i QSO che mancano, segna quelli già caricati e le conferme QRZ. |
+| **eQSL** | Le cartoline ricevute nell'inbox. |
+| **Club Log** | Segna come caricati i QSO che sono già su Club Log, segna le conferme LoTW che Club Log conosce e gli **abbinamenti** (il QSO è nel log dell'altra stazione, utile per le DXpedition e l'OQRS). Dice anche quanti QSO di Club Log non sono nel tuo log. |
+| **HRDLog** | Non disponibile: HRDLog.net non lo permette. |
+
+### Il modo «DATA»
+
+Alcuni QSO importati da altri programmi hanno come modo **DATA**, che non è un modo ADIF: eQSL, QRZ e Club Log li rifiutano («Bad Mode: DATA»). All'invio DxStation li manda come **FT8**, **FT4** o **FT2** quando la frequenza è quella abituale di quel modo. Gli altri restano rifiutati: correggi il modo nel log e premi **Riprova la coda adesso**.
+
+## Registro errori
+
+**Altro → Registro errori** mostra gli errori del programma, dal più recente: caricamenti sui servizi online, radio, audio, ricevitore, comandi non riusciti e problemi dell'interfaccia. Le righe nuove arrivano da sole.
+
+- Il menu in alto sceglie **Solo errori**, **Errori e avvisi** o **Tutto**; la casella cerca un testo, per esempio *Club Log* o *eQSL*.
+- **Copia** mette negli appunti le righe mostrate, da incollare in un messaggio quando chiedi aiuto; **Salva…** le scrive in un file di testo; **Apri la cartella** mostra il file `dxstation.log`.
 
 ## Dove mi sentono (PSK Reporter)
 
@@ -292,7 +306,7 @@ La pagina **DX e contest → Propagazione** mostra, per ogni banda, **in quali o
 
 In **Impostazioni → Aspetto e dati → Copia di sicurezza completa e ripristino**:
 
-- **Crea copia completa adesso** salva in un file ZIP log, impostazioni, password, messaggi vocali e, se vuoi, le registrazioni dei QSO. Le copie stanno in `%APPDATA%\DxStation\backup` (le ultime 10, o quante scegli).
+- **Crea copia completa adesso** salva in un file ZIP log, impostazioni, password e, se vuoi, le registrazioni dei QSO. Le copie stanno in `%APPDATA%\DxStation\backup` (le ultime 10, o quante scegli).
 - **Copia automatica**: venti minuti dopo l'ultimo QSO della sessione, e alla chiusura del programma se il log è cambiato.
 - **Cartella del cloud**: il programma trova da solo OneDrive, Google Drive per desktop e Dropbox; scegline una (o un'altra cartella) e ogni copia va anche lì, nella sottocartella `DxStation`. Il programma del cloud la carica su internet da solo. DxStation non si collega direttamente a Google o Microsoft.
 - **Ripristina** (da una copia dell'elenco o da un file): il programma controlla la copia, si riavvia e rimette log e impostazioni com'erano. I dati di prima non si perdono: finiscono in `backup\prima-del-ripristino_…`.

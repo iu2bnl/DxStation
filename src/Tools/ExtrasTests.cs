@@ -64,20 +64,14 @@ static class ExtrasTests
                 Do("qso.delete", "{\"ids\":[" + id1 + "]}"); Tests.Check(Do("rec.has", "{\"ids\":[\"" + id1 + "\"]}").AsArray().Count == 0, "registratore: cancellato il QSO, cancellata la registrazione");
                 Do("rx.listen", """{"on":false}""");
 
-                // ---------- messaggi vocali ----------
-                Tests.Check(Why("voice.play", """{"slot":1}""").Contains("non è ancora registrato"), "voce: messaggio vuoto rifiutato");
-                var msg = new float[12000 * 3]; for (int i = 6000; i < 30000; i++) msg[i] = (float)(0.4 * Math.Sin(2 * Math.PI * 500 * i / 12000.0));
-                var v = Do("voice.upload", "{\"slot\":1,\"data\":\"" + Convert.ToBase64String(DxStation.Core.Wav.Write(msg, 12000)) + "\"}");
-                Tests.Check(v["slots"]![0]!["has"]!.GetValue<bool>() && v["slots"]![0]!["seconds"]!.GetValue<double>() is > 1.8 and < 2.2, "voce: messaggio salvato e ripulito dal silenzio");
-                Do("voice.set", """{"level":50}"""); r.SwrRaw = 126; // ROS 3
-                Do("voice.play", """{"slot":1}"""); Tests.Check(CwTests.Wait(() => r.Tx, 1) && Sink.Plays == 1 && Sink.Samples > 48000 * 1.8 && Math.Abs(Sink.LastGain - Math.Pow(0.5, 1.5)) < 0.01, "voce: in onda con il PTT del CAT");
-                Tests.Check(Why("rig.setFreq", """{"mhz":14.25}""").Length > 0 && Why("cw.send", """{"text":"E"}""").Length > 0, "voce: in trasmissione niente cambi di frequenza o CW");
-                Tests.Check(CwTests.Wait(() => !r.Tx && !Do("voice.status")["on"]!.GetValue<bool>(), 5), "voce: a fine messaggio torna in ricezione");
+                // ---------- trasmissione a pulsante premuto, con un ROS di 3 ----------
+                r.SwrRaw = 126; // ROS 3
+                Do("rig.mox", """{"on":true}"""); Tests.Check(CwTests.Wait(() => r.Tx, 1), "MOX: in trasmissione");
+                for (int k = 0; k < 6; k++) { Thread.Sleep(400); Do("rig.mox", """{"keep":"true"}"""); }
+                Do("rig.mox", """{"on":false}"""); Tests.Check(CwTests.Wait(() => !r.Tx, 2), "MOX: torna in ricezione");
                 // ---------- ROS: 3 contro l'abituale 1,5 ----------
                 Tests.Check(CwTests.Wait(() => { lock (toasts) return toasts.Any(t => t.Contains("ROS") && t.Contains("20m")); }, 3), "ROS: avviso quando cambia rispetto ai giorni scorsi");
                 var sw = Do("swr.status")["bands"]!.AsArray().First(x => x!["band"]!.ToString() == "20m")!; Tests.Check(sw["warn"]!.GetValue<bool>() && Math.Abs(sw["ref"]!.GetValue<double>() - 1.5) < 0.05 && sw["swr"]!.GetValue<double>() > 2.5, "ROS: misura e valore abituale per banda");
-                Do("voice.play", """{"slot":1}"""); CwTests.Wait(() => r.Tx, 1); Do("voice.stop"); Tests.Check(CwTests.Wait(() => !r.Tx, 1), "voce: fermata a metà");
-                r.ModeA = '3'; CwTests.Wait(() => Do("rig.status")["mode"]!.ToString() == "CW", 3); Tests.Check(Why("voice.play", """{"slot":1}""").Contains("fonia"), "voce: rifiutata in CW");
 
                 // ---------- propagazione ----------
                 var pr = Do("prop.query", """{"target":"JA1ABC","days":30}"""); var b20 = pr["bands"]!.AsArray().First(x => x!["band"]!.ToString() == "20m")!; var b15 = pr["bands"]!.AsArray().First(x => x!["band"]!.ToString() == "15m")!;
@@ -101,7 +95,7 @@ static class ExtrasTests
                 JsonNode Do(string c, string a = "{}") => JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(b.Handle(c, JsonNode.Parse(a)).GetAwaiter().GetResult(), Backend.Json))!;
                 var calls = Do("qso.list", """{"limit":50}""").ToJsonString();
                 Tests.Check(calls.Contains("JA1XX") && !calls.Contains("VK2ZZ"), "ripristino: il log torna com'era nella copia");
-                Tests.Check(Do("voice.status")["slots"]![0]!["has"]!.GetValue<bool>() && Do("contest.state")["settings"]!["name"]!.ToString() == "TEST-SSB", "ripristino: messaggi vocali e impostazioni tornati");
+                Tests.Check(Do("contest.state")["settings"]!["name"]!.ToString() == "TEST-SSB" && StationTests.Err(() => Do("voice.status")).Length > 0, "ripristino: impostazioni tornate; i messaggi vocali non ci sono più");
                 Tests.Check(Directory.GetDirectories(Path.Combine(dir, "backup"), "prima-del-ripristino_*").Length == 1, "ripristino: i dati di prima messi da parte");
             }
         }

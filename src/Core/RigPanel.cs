@@ -202,7 +202,7 @@ public sealed partial class Backend
         var y = _rig.Yaesu; bool on = _rig.Connected; var v = on ? y?.Panel() : null;
         return new
         {
-            full = y != null, omni = _rig.IsOmni, rig = RigStatus(), mox = _mox || _cwKey.Active || _voiceOn, rx = _rx.Running, wanted = ModeOk ? "" : WantedMode, values = v ?? new(), ranges = YaesuCat.Controls.ToDictionary(c => c.Id, c => new[] { c.Min, c.Max, c.Kind == RigValue.Decimal ? 0.5 : c.Scale }),
+            full = y != null, omni = _rig.IsOmni, rig = RigStatus(), mox = _mox || _cwKey.Active, rx = _rx.Running, wanted = ModeOk ? "" : WantedMode, values = v ?? new(), ranges = YaesuCat.Controls.ToDictionary(c => c.Id, c => new[] { c.Min, c.Max, c.Kind == RigValue.Decimal ? 0.5 : c.Scale }),
             a = y?.FreqA ?? 0, b = y?.FreqB ?? 0, modeA = y?.ModeA ?? "", modeB = y?.ModeB ?? "", onB = y?.OnB ?? false,
         };
     }
@@ -228,7 +228,7 @@ public sealed partial class Backend
         lock (_moxLock)
         {
             _moxSeen = DateTime.UtcNow; if (_mox) return;
-            if (_tx.Armed || _tx.Transmitting || _cwKey.Active || _voiceOn) throw new Exception("Ferma prima la trasmissione");
+            if (_tx.Armed || _tx.Transmitting || _cwKey.Active) throw new Exception("Ferma prima la trasmissione");
             if (!_rig.Connected) throw new Exception("La radio non è collegata");
             if (!Geo.InBand(_rig.Yaesu?.TxMHz() ?? _rig.FreqMHz, 0, Region)) throw new Exception("La frequenza è fuori dalle bande radioamatoriali: trasmissione bloccata");
             _moxStart = DateTime.UtcNow; _mox = true;
@@ -243,7 +243,7 @@ public sealed partial class Backend
     {
         if (cmd == "rig.panel") return PanelStatus();
         if (cmd == "rig.mox") { if (S(a, "keep") == "true") _moxSeen = DateTime.UtcNow; else await Task.Run(() => Mox(S(a, "on") == "true")); return _mox; }
-        if (_tx.Transmitting || _mox || _cwKey.Active || _voiceOn) throw new Exception("Ferma prima la trasmissione");
+        if (_tx.Transmitting || _mox || _cwKey.Active) throw new Exception("Ferma prima la trasmissione");
         if (cmd != "rig.memories" && _tx.Armed && cmd != "rig.set") _tx.StopNow(); // cambiare VFO, banda o modo a metà QSO lo farebbe proseguire sulla frequenza sbagliata
         switch (cmd)
         {

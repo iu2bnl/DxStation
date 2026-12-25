@@ -49,9 +49,27 @@ public sealed class Online
 
     public static string UploadRecord(IReadOnlyDictionary<string, string> q)
     {
-        var sb = new StringBuilder();
-        foreach (var f in UploadFields) sb.Append(Adif.Field(f, q.GetValueOrDefault(f, "")));
+        var sb = new StringBuilder(); var (mode, sub) = UploadMode(q);
+        foreach (var f in UploadFields) sb.Append(Adif.Field(f, f == "mode" ? mode : f == "submode" ? sub : q.GetValueOrDefault(f, "")));
         return sb.Append("<EOR>").ToString();
+    }
+
+    // frequenze abituali (kHz) dei modi digitali: servono a riconoscere i QSO salvati con il modo generico DATA
+    private static readonly double[] Ft8Dial = [1840, 3573, 5357, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313, 50323, 70154, 144174];
+    private static readonly double[] Ft4Dial = [3575, 7047.5, 10140, 14080, 18104, 21140, 24919, 28180, 50318, 144170];
+    private static readonly double[] Ft2Dial = [1843, 3578, 5360, 7052, 10144, 14084, 18108, 21144, 24923, 28184];
+
+    /// <summary>
+    /// MODE e SUBMODE da inviare. «DATA» (come lo chiama la radio) non è un modo ADIF e i servizi lo rifiutano:
+    /// se la frequenza è quella di FT8, FT4 o FT2 si manda quel modo, altrimenti resta com'è.
+    /// </summary>
+    public static (string Mode, string Submode) UploadMode(IReadOnlyDictionary<string, string> q)
+    {
+        var mode = q.GetValueOrDefault("mode", ""); var sub = q.GetValueOrDefault("submode", "");
+        if (!mode.Equals("DATA", StringComparison.OrdinalIgnoreCase) && !mode.Equals("PKT", StringComparison.OrdinalIgnoreCase) || sub.Length > 0 && !sub.Equals("DATA", StringComparison.OrdinalIgnoreCase)) return (mode, sub);
+        double khz = Geo.ParseDouble(q.GetValueOrDefault("freq", "")) * 1000;
+        bool Near(double[] l) => l.Any(f => khz >= f - 0.2 && khz <= f + 3.5);
+        return Near(Ft4Dial) ? ("MFSK", "FT4") : Near(Ft2Dial) ? ("MFSK", "FT2") : Near(Ft8Dial) ? ("FT8", "") : (mode, sub);
     }
 
     private static string? El(XContainer? x, string name) =>
@@ -285,25 +303,138 @@ public sealed class Online
         return all;
     }
 
+    // ---------- Club Log: API REST con il token personale (clublog.org → Settings → API) ----------
+    public static string ClubLogBase { get; set; } = "https://clublog.org/api/v1/";
+    public string ClubLogCall => (_cfg("clublog.callsign").Trim().Length > 0 ? _cfg("clublog.callsign") : _cfg("callsign")).Trim().ToUpperInvariant();
+
+    private HttpRequestMessage ClubLogReq(HttpMethod m, string path, string? json = null)
+    {
+        var r = new HttpRequestMessage(m, ClubLogBase + path);
+        r.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _secret("clublog.token").Trim());
+        // Club Log vuole nome e versione del programma e, tra parentesi, il nominativo di chi usa il token
+        r.Headers.TryAddWithoutValidation("User-Agent", $"{AppInfo.UserAgent} ({ClubLogCall})");
+        if (json != null) r.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        return r;
+    }
+
+    private static string ClubLogMsg(string body)
+    {
+        try { var j = JsonNode.Parse(body); var m = (j?["error"]?["message"] ?? j?["message"])?.ToString(); if (!string.IsNullOrWhiteSpace(m)) return m.Trim(); } catch { }
+        return Snip(body);
+    }
+
+    /// <summary>Esito di una risposta di errore di Club Log; null se è andata bene.</summary>
+    public static Result? ClubLogFail(int code, string body, string who = "") => code switch
+    {
+        >= 200 and < 300 => null,
+        401 => new Result(false, "Club Log: token non valido o revocato. Creane uno nuovo su clublog.org (Settings → API) e scrivilo nelle impostazioni", true),
+        403 => new Result(false, "Club Log: accesso negato (" + ClubLogMsg(body) + "). Il nominativo deve appartenere all'account del token", true),
+        404 => new Result(false, "Club Log: log non trovato per questo nominativo (" + ClubLogMsg(body) + ")", true),
+        422 => new Result(false, "Club Log ha rifiutato il QSO" + (who.Length > 0 ? " " + who : "") + ": " + ClubLogMsg(body), Rejected: who.Length > 0),
+        429 => new Result(false, "Club Log: troppe richieste, si riprova più tardi"),
+        444 => new Result(false, "Club Log ha chiuso la connessione per troppe richieste", true),
+        _ => new Result(false, $"Club Log: errore {code} {ClubLogMsg(body)}"),
+    };
+
+    private string? ClubLogMissing() =>
+        _secret("clublog.token").Trim().Length == 0 ? "token API di Club Log mancante: crealo su clublog.org (Settings → API)" :
+        ClubLogCall.Length == 0 ? "nominativo per Club Log mancante" : null;
+
+    private static Result ClubLogItem(JsonNode? j, string who)
+    {
+        var st = j?["status"]?.ToString() ?? "";
+        var msg = (j?["message"] ?? j?["error"]?["message"])?.ToString() ?? "";
+        var warn = j?["warning"]?.ToString() ?? "";
+        return st switch
+        {
+            "created" => new Result(true, warn.Length > 0 ? "OK (" + warn + ")" : "OK"),
+            "updated" => new Result(true, "aggiornato"),
+            "duplicate" => new Result(true, "già presente"),
+            "rejected" => new Result(false, $"Club Log ha rifiutato il QSO {who}: {(msg.Length > 0 ? msg : "dati non validi")}", Rejected: true),
+            _ => new Result(false, "Club Log: risposta inattesa " + (j?.ToJsonString() ?? "")),
+        };
+    }
+
+    private object ClubLogQso(IReadOnlyDictionary<string, string> q) => new { call = ClubLogCall, adif = UploadRecord(q) };
+
     private async Task<Result> UploadClubLog(IReadOnlyDictionary<string, string> q)
     {
-        var email = _cfg("clublog.email"); var pwd = _secret("clublog.password");
-        if (email.Length == 0 || pwd.Length == 0) return new Result(false, "email o app password di Club Log mancanti", true);
-        // Basta l'app password creata su Club Log (Settings > App Passwords): nessuna chiave API.
-        var form = new Dictionary<string, string>
+        if (ClubLogMissing() is { } miss) return new Result(false, miss, true);
+        using var resp = await _http.SendAsync(ClubLogReq(HttpMethod.Post, "qso", System.Text.Json.JsonSerializer.Serialize(ClubLogQso(q))));
+        var body = await resp.Content.ReadAsStringAsync();
+        if (ClubLogFail((int)resp.StatusCode, body, Who(q)) is { } fail) return fail;
+        try { return ClubLogItem(JsonNode.Parse(body), Who(q)); } catch { return new Result(true, "OK"); }
+    }
+
+    /// <summary>Carica fino a 100 QSO in una sola richiesta: un esito per QSO, nello stesso ordine.</summary>
+    public async Task<List<Result>> UploadClubLogBatch(IReadOnlyList<IReadOnlyDictionary<string, string>> qs)
+    {
+        List<Result> All(Result r) => qs.Select(_ => r).ToList();
+        try
         {
-            ["email"] = email, ["password"] = pwd,
-            ["callsign"] = _cfg("clublog.callsign").Length > 0 ? _cfg("clublog.callsign") : _cfg("callsign"),
-            ["adif"] = UploadRecord(q),
-        };
-        using var resp = await _http.PostAsync("https://clublog.org/realtime.php", new FormUrlEncodedContent(form));
-        var body = (await resp.Content.ReadAsStringAsync()).Trim();
-        if (resp.IsSuccessStatusCode)
-            return body.Contains("Dupe", StringComparison.OrdinalIgnoreCase) ? new Result(true, "già presente") : new Result(true, body.Length > 0 ? Snip(body) : "OK");
-        // Club Log blocca l'indirizzo IP dopo ripetuti 403: mai ritentare in automatico.
-        if (resp.StatusCode == HttpStatusCode.Forbidden) return new Result(false, "Club Log: accesso negato. Controlla email, app password e nominativo. " + Snip(body), true);
-        if (resp.StatusCode == HttpStatusCode.BadRequest) return new Result(false, $"Club Log ha rifiutato il QSO {Who(q)}: {Snip(body)}", Rejected: true);
-        return new Result(false, $"Club Log: errore {(int)resp.StatusCode} {Snip(body)}");
+            if (ClubLogMissing() is { } miss) return All(new Result(false, miss, true));
+            using var resp = await _http.SendAsync(ClubLogReq(HttpMethod.Post, "qso/batch", System.Text.Json.JsonSerializer.Serialize(new { qsos = qs.Select(ClubLogQso).ToList() })));
+            var body = await resp.Content.ReadAsStringAsync();
+            if (ClubLogFail((int)resp.StatusCode, body) is { } fail) return All(fail);
+            var res = JsonNode.Parse(body)?["results"] as JsonArray ?? [];
+            return qs.Select((q, i) => i < res.Count ? ClubLogItem(res[i], Who(q)) : new Result(false, "Club Log: nessun esito per questo QSO")).ToList();
+        }
+        catch (TaskCanceledException) { return All(new Result(false, "tempo scaduto (rete assente?)")); }
+        catch (HttpRequestException ex) { return All(new Result(false, "errore di rete: " + ex.Message)); }
+        catch (Exception ex) { return All(new Result(false, "Club Log: " + ex.Message)); }
+    }
+
+    /// <summary>Legge un elenco di Club Log pagina per pagina (fino a 5000 righe per pagina).</summary>
+    private async Task<List<JsonNode>> ClubLogList(string what, string key, string since)
+    {
+        if (ClubLogMissing() is { } miss) throw new Exception(miss);
+        var all = new List<JsonNode>(); string? cursor = null;
+        for (int page = 0; page < 40; page++)
+        {
+            var url = $"logs/{Uri.EscapeDataString(ClubLogCall)}/{what}?limit=5000" + (since.Length > 0 ? "&since=" + since : "") + (cursor != null ? "&cursor=" + Uri.EscapeDataString(cursor) : "");
+            using var resp = await _http.SendAsync(ClubLogReq(HttpMethod.Get, url));
+            var body = await resp.Content.ReadAsStringAsync();
+            if (ClubLogFail((int)resp.StatusCode, body) is { } fail) throw new Exception(fail.Message);
+            var j = JsonNode.Parse(body);
+            foreach (var r in j?[key] as JsonArray ?? []) if (r != null) all.Add(r);
+            cursor = j?["next_cursor"]?.ToString();
+            if (string.IsNullOrEmpty(cursor)) break;
+            await Task.Delay(1100); // al massimo 60 richieste al minuto
+        }
+        return all;
+    }
+
+    /// <summary>Una riga di Club Log (dxcall, qsodate, band, mode…) come QSO ADIF, per cercarla nel log.</summary>
+    public static Dictionary<string, string> ClubLogRow(JsonNode r)
+    {
+        var d = new Dictionary<string, string> { ["call"] = (r["dxcall"]?.ToString() ?? "").Trim().ToUpperInvariant() };
+        if (DateTime.TryParse(r["qsodate"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t))
+        { d["qso_date"] = t.ToString("yyyyMMdd"); d["time_on"] = t.ToString("HHmmss"); }
+        var b = (r["band"]?.ToString() ?? "").Trim().ToLowerInvariant();
+        d["band"] = b.Length == 0 || b.EndsWith('m') ? b : b == "0.7" ? "70cm" : b == "0.23" ? "23cm" : b + "m";
+        var (m, s) = Geo.AdifMode(r["mode"]?.ToString() ?? ""); d["mode"] = m; if (s.Length > 0) d["submode"] = s;
+        if (r["qsoid"] != null) d["app_clublog_qsoid"] = r["qsoid"]!.ToString();
+        if (r["lotw"] != null) d["app_clublog_lotw"] = r["lotw"]!.ToString();
+        return d;
+    }
+
+    /// <summary>QSO presenti su Club Log, QSO confermati da LoTW secondo Club Log, QSO abbinati al log dell'altra stazione.</summary>
+    public async Task<(List<Dictionary<string, string>> Qsos, List<Dictionary<string, string>> Lotw, List<Dictionary<string, string>> Matches)> DownloadClubLog(string since)
+    {
+        var qsos = (await ClubLogList("qsos", "qsos", "")).Select(ClubLogRow).ToList();
+        await Task.Delay(1100);
+        var lotw = (await ClubLogList("lotw-state", "qsos", since)).Select(ClubLogRow).Where(r => r.GetValueOrDefault("app_clublog_lotw") is "C" or "G").ToList();
+        await Task.Delay(1100);
+        var matches = (await ClubLogList("matches", "matches", since)).Select(ClubLogRow).ToList();
+        return (qsos, lotw, matches);
+    }
+
+    public async Task<Result> TestClubLog()
+    {
+        if (ClubLogMissing() is { } miss) return new Result(false, miss);
+        using var resp = await _http.SendAsync(ClubLogReq(HttpMethod.Get, $"logs/{Uri.EscapeDataString(ClubLogCall)}/qsos?limit=1"));
+        var body = await resp.Content.ReadAsStringAsync();
+        return ClubLogFail((int)resp.StatusCode, body) is { } f ? new Result(false, f.Message) : new Result(true, $"Token valido: accesso al log di {ClubLogCall} su Club Log");
     }
 
     private async Task<Result> UploadHrdLog(IReadOnlyDictionary<string, string> q)

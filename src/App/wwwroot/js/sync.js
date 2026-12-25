@@ -3,9 +3,22 @@ import { call, on, h, toast, confirmDialog, num, nav } from './core.js';
 const INFO = {
   lotw: 'Firma e invio tramite TQSL installato sul PC. Le conferme si scaricano con utente e password LoTW.',
   qrz: 'Caricamento dei QSO e scarico del logbook con la chiave API di QRZ.com: i QSO che mancano vengono aggiunti al log e le conferme QRZ segnate.',
-  clublog: 'Caricamento in tempo reale con email e app password (niente chiave API). I QSO arretrati partono pochi alla volta, come chiede Club Log.',
+  clublog: 'Caricamento con il token API personale di Club Log, fino a 100 QSO per volta. Lo scarico segna i QSO già presenti su Club Log, le conferme LoTW e gli abbinamenti con il log dell\'altra stazione.',
   eqsl: 'Caricamento dei QSO e scarico delle conferme ricevute (inbox).',
-  hrdlog: 'Caricamento in tempo reale con nominativo e codice di upload.',
+  hrdlog: 'Caricamento in tempo reale con nominativo e codice di upload. HRDLog.net non permette di scaricare né il log né le conferme.',
+};
+
+const DL = {
+  lotw: 'Scarica da LoTW le conferme arrivate dall\'ultimo scarico',
+  qrz: 'Scarica il logbook QRZ: aggiunge al log i QSO che mancano, segna quelli già su QRZ e le conferme QRZ',
+  eqsl: 'Scarica dall\'inbox di eQSL le conferme ricevute',
+  clublog: 'Segna i QSO già presenti su Club Log, le conferme LoTW e gli abbinamenti con il log dell\'altra stazione',
+};
+const DONE = {
+  lotw: r => `LoTW: ${num(r.total)} conferme ricevute, ${num(r.matched)} abbinate al log`,
+  eqsl: r => `eQSL: ${num(r.total)} conferme ricevute, ${num(r.matched)} abbinate al log`,
+  qrz: r => `QRZ.com: ${num(r.total)} QSO letti, ${num(r.matched)} già nel log, ${num(r.added)} aggiunti`,
+  clublog: r => `Club Log: ${num(r.total)} QSO sul servizio, ${num(r.matched)} trovati nel log (${num(r.uploaded)} segnati come caricati), ${num(r.lotw)} conferme LoTW nuove, ${num(r.matches)} abbinamenti nuovi` + (r.unmatched ? `. ${num(r.unmatched)} QSO di Club Log non sono nel log.` : ''),
 };
 
 export default function (view) {
@@ -28,6 +41,7 @@ export default function (view) {
           s.id === 'lotw' ? [h('dt', null, 'TQSL'), h('dd', null, st.tqsl || 'non trovato'), h('dt', null, 'Ultimo scarico'), h('dd', null, st.lotwLastSync || 'mai')] : null,
           s.id === 'eqsl' ? [h('dt', null, 'Ultimo scarico'), h('dd', null, st.eqslLastSync || 'mai')] : null,
           s.id === 'qrz' ? [h('dt', null, 'Ultimo scarico'), h('dd', null, st.qrzLastSync || 'mai')] : null,
+          s.id === 'clublog' ? [h('dt', null, 'Ultimo scarico'), h('dd', null, st.clublogLastSync || 'mai')] : null,
           s.rejected ? [h('dt', null, 'Rifiutati dal servizio'), h('dd', null, num(s.rejected))] : null),
         s.lastError ? h('div', { class: 'note', style: 'margin-top:10px;border-color:var(--err)' }, 'Ultimo errore: ' + s.lastError,
           s.rejected ? h('div', { class: 'hint', style: 'margin-top:4px' }, `${num(s.rejected)} QSO sono stati rifiutati da ${s.name} (per esempio per il modo o le date): correggili nel log e premi «Riprova la coda adesso», oppure svuota la coda.`) : null) : null,
@@ -41,18 +55,12 @@ export default function (view) {
             if (!await confirmDialog('Segnare come già inviati?', `${num(s.notSent)} QSO verranno segnati come già presenti su ${s.name}, senza caricarli.`, 'Segna')) return;
             await call('sync.markAllSent', { service: s.id }).catch(e => toast(e.message, 'error')); load();
           } }, 'Segna come già inviati'),
-          (s.id === 'lotw' || s.id === 'eqsl') ? h('button', { disabled: !s.enabled, onclick: async e => {
-            e.target.disabled = true; toast(`Scarico delle conferme da ${s.name}…`);
-            try { const r = await call('sync.download', { service: s.id }); toast(`${s.name}: ${num(r.total)} conferme ricevute, ${num(r.matched)} abbinate al log`, 'ok', 8000); }
-            catch (err) { toast(err.message, 'error', 8000); }
+          s.id === 'hrdlog' ? h('button', { disabled: true, title: 'HRDLog.net non offre lo scarico del log o delle conferme' }, 'Scarica conferme') : h('button', { disabled: !s.enabled, title: DL[s.id], onclick: async e => {
+            e.target.disabled = true; toast(`Scarico da ${s.name}…`);
+            try { const r = await call('sync.download', { service: s.id }); toast(DONE[s.id](r), 'ok', 12000); }
+            catch (err) { toast(`${s.name}: ${err.message}`, 'error', 10000); }
             load();
-          } }, 'Scarica conferme') : null,
-          s.id === 'qrz' ? h('button', { disabled: !s.enabled, title: 'Scarica il logbook QRZ: aggiunge al log i QSO che mancano e segna le conferme QRZ', onclick: async e => {
-            e.target.disabled = true; toast('Scarico del logbook da QRZ.com…');
-            try { const r = await call('sync.download', { service: 'qrz' }); toast(`QRZ.com: ${num(r.total)} QSO letti, ${num(r.matched)} già nel log, ${num(r.added)} aggiunti`, 'ok', 10000); }
-            catch (err) { toast(err.message, 'error', 8000); }
-            load();
-          } }, 'Scarica da QRZ') : null,
+          } }, 'Scarica conferme'),
           s.id === 'clublog' && s.notSent ? h('button', { class: 'ghost', title: 'Per un arretrato grande: salva un file ADIF da caricare a mano su clublog.org (Upload)', onclick: async () => {
             try { const r = await call('sync.export', { service: 'clublog' }); toast(`${num(r.count)} QSO salvati in ${r.file}. Caricalo su clublog.org (Upload), poi premi «Segna come già inviati».`, 'ok', 15000); }
             catch (err) { toast(err.message, 'error'); }

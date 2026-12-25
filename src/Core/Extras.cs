@@ -27,7 +27,7 @@ public sealed partial class Backend
         var since = _db.GetSetting("backup.last"); if (DateTime.TryParse(since, null, System.Globalization.DateTimeStyles.RoundtripKind, out var t)) _backupAt = t.ToUniversalTime();
     }
 
-    private bool TxBusy => _tx.Armed || _tx.Transmitting || _mox || _cwKey.Active || _voiceOn;
+    private bool TxBusy => _tx.Armed || _tx.Transmitting || _mox || _cwKey.Active;
 
     // ================= contest =================
     private object ContestState(JsonNode? a)
@@ -79,69 +79,36 @@ public sealed partial class Backend
         Log($"Registrazione del QSO con {q.GetValueOrDefault("call")}: {x.Length / RecRate} s"); return true;
     }
 
-    // ================= messaggi vocali =================
-    private volatile bool _voiceOn; private CancellationTokenSource? _voiceStop; private IAudioSink? _voiceSink; private IPtt? _voicePtt; private int _voiceSlot;
-    private string VoiceDir => Path.Combine(_dataDir, "voice");
-    private string VoiceFile(int slot) => Path.Combine(VoiceDir, $"F{slot}.wav");
-    private static int Slot(JsonNode? a) { int s = I(a, "slot", 0); return s is >= 1 and <= 12 ? s : throw new Exception("Messaggio non valido"); }
+    // ================= registro del programma =================
+    private static readonly System.Text.RegularExpressions.Regex ErrWords = new(
+        @"\bERRORE\b|errore|non riuscit|fallit|rifiutat|impossibile|negato|non valid|mancant|scadut|exception|ATTENZIONE|non risponde|non trovato|bloccat",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex WarnWords = new(@"avviso|ROS|riprova|in coda|troppe", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    private object VoiceStatus() => new
-    {
-        on = _voiceOn, playing = _voiceOn ? _voiceSlot : 0, settings = _settings["voice"], ready = Cfg("tx.device").Length > 0,
-        slots = Enumerable.Range(1, 12).Select(i => { var f = new FileInfo(VoiceFile(i)); return new { slot = i, has = f.Exists, seconds = f.Exists ? Math.Round((f.Length - 44) / (2.0 * RecRate), 1) : 0 }; }),
-    };
+    /// <summary>error, warn o info: deciso dal testo, perché il file di log è testo semplice.</summary>
+    public static string LogLevel(string msg) =>
+        OkUpload(msg) ? "info" : ErrWords.IsMatch(msg) ? "error" : WarnWords.IsMatch(msg) ? "warn" : "info";
+    private static bool OkUpload(string m) => m.StartsWith("Upload ", StringComparison.Ordinal) && m.Contains(": OK ", StringComparison.Ordinal);
 
-    private void VoiceSave(int slot, byte[] wav)
+    /// <summary>Le righe del file di log (anche quello vecchio), dalla più recente; le righe che continuano un errore (stack) restano con la sua.</summary>
+    private object AppLogList(JsonNode? a)
     {
-        var (x, rate) = Wav.Read(wav); if (x.Length < rate / 4) throw new Exception("La registrazione è troppo corta");
-        var y = Wav.Tidy(Wav.Resample(x, rate, RecRate), RecRate); if (y.Length > RecRate * 90) throw new Exception("Il messaggio dura più di 90 secondi");
-        Directory.CreateDirectory(VoiceDir); File.WriteAllBytes(VoiceFile(slot), Wav.Write(y, RecRate));
-    }
-
-    private void VoicePlay(int slot)
-    {
-        lock (_moxLock)
+        var dir = Path.Combine(_dataDir, "logs"); var rows = new List<(string T, string Text)>();
+        foreach (var f in new[] { Path.Combine(dir, "dxstation.log.old"), Path.Combine(dir, "dxstation.log") })
         {
-            if (_voiceOn) VoiceEnd(_voiceStop, "");
-            if (TxBusy) throw new Exception("Ferma prima la trasmissione");
-            if (!_rig.Connected) throw new Exception("La radio non è collegata");
-            if (_rig.Mode is not ("USB" or "LSB" or "AM" or "AMN" or "FM" or "FMN")) throw new Exception("La radio non è in fonia: metti SSB prima di trasmettere un messaggio");
-            if (!Geo.InBand(_rig.Yaesu?.TxMHz() ?? _rig.FreqMHz, 0, Region)) throw new Exception("La frequenza è fuori dalle bande radioamatoriali: trasmissione bloccata");
-            if (!File.Exists(VoiceFile(slot))) throw new Exception($"Il messaggio F{slot} non è ancora registrato");
-            if (Cfg("tx.device").Length == 0) throw new Exception("Scegli prima l'uscita audio verso la radio, nella scheda FT8-FT4-FT2 → Trasmissione");
-            var (x, rate) = Wav.Read(File.ReadAllBytes(VoiceFile(slot)));
-            var sink = AudioSink(Cfg("tx.device")); IPtt? ptt = null;
-            try
+            if (!File.Exists(f)) continue;
+            string[] lines; try { using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var r = new StreamReader(fs); lines = r.ReadToEnd().Split('\n'); } catch { continue; }
+            foreach (var raw in lines)
             {
-                var y = Wav.Resample(x, rate, sink.Rate); ptt = OpenPtt(); ptt.Set(true); _rig.NoteTx(true);
-                _voiceOn = true; _voiceSlot = slot; _voiceSink = sink; _voicePtt = ptt; var cts = _voiceStop = new CancellationTokenSource();
-                double lead = Math.Clamp(CfgInt("tx.delay", 200), 50, 500) / 1000.0;
-                sink.Failed += m => { Log("Messaggio vocale: " + m); VoiceEnd(cts, "Uscita audio: " + m); };
-                sink.Play(y, TxEngine.Now() + lead, () => (float)Math.Pow(Math.Clamp(CfgInt("voice.level", 50), 0, 100) / 100.0, 1.5));
-                double secs = y.Length / (double)sink.Rate + lead + 0.35;
-                _ = Task.Delay(TimeSpan.FromSeconds(secs), cts.Token).ContinueWith(t => { if (!t.IsCanceled) VoiceEnd(cts, ""); }, TaskScheduler.Default);
+                var l = raw.TrimEnd('\r'); if (l.Length == 0) continue;
+                if (l.Length > 21 && l[4] == '-' && l[10] == ' ' && l[19] == 'Z') rows.Add((l[..19], l[21..]));
+                else if (rows.Count > 0) rows[^1] = (rows[^1].T, rows[^1].Text + "\n" + l);
             }
-            catch { try { ptt?.Set(false); } catch { } ptt?.Dispose(); sink.Dispose(); _voiceOn = false; _rig.NoteTx(false); throw; }
         }
-        Log($"Messaggio vocale F{slot}"); Emit("voice", VoiceStatus());
+        int limit = Math.Clamp(I(a, "limit", 3000), 50, 20000);
+        var items = rows.AsEnumerable().Reverse().Take(limit).Select(r => new { t = r.T, level = LogLevel(r.Text), text = r.Text }).ToList();
+        return new { items, file = Path.Combine(dir, "dxstation.log"), total = rows.Count };
     }
-
-    private void VoiceEnd(CancellationTokenSource? cts, string why)
-    {
-        lock (_moxLock)
-        {
-            if (!_voiceOn || cts != _voiceStop) return;
-            _voiceStop?.Cancel(); try { _voiceSink?.Dispose(); } catch { }
-            for (int i = 0; ; i++)
-                try { _voicePtt?.Set(false); break; }
-                catch (Exception ex) { if (i < 3) { Thread.Sleep(150); continue; } Log("PTT del messaggio vocale: " + ex.Message); Emit("toast", new { kind = "error", text = "ATTENZIONE: la radio non conferma la fine della trasmissione. Spegnila o ferma la trasmissione a mano." }); break; }
-            try { _voicePtt?.Dispose(); } catch { }
-            _voiceSink = null; _voicePtt = null; _voiceOn = false; _rig.NoteTx(false);
-        }
-        if (why.Length > 0) Emit("toast", new { kind = "error", text = why });
-        Emit("voice", VoiceStatus());
-    }
-    private void VoiceStop() { try { VoiceEnd(_voiceStop, ""); } catch { } }
 
     // ================= propagazione =================
     private readonly Dictionary<(string Day, int Hour, string Band, string Dxcc, string Src), int> _prop = new(); private readonly HashSet<string> _propSeen = new(); private DateTime _propFlushed = DateTime.UtcNow; private string _propHour = "";
@@ -374,18 +341,14 @@ public sealed partial class Backend
             case "rec.delete": { var f = RecFile(I(a, "id", 0)); if (File.Exists(f)) File.Delete(f); return true; }
             case "rec.set": SetSection("rec", a, "on"); return _settings["rec"];
 
-            case "voice.status": return VoiceStatus();
-            case "voice.set": SetSection("voice", a, "level", "names"); return VoiceStatus();
-            case "voice.upload": VoiceSave(Slot(a), Convert.FromBase64String(S(a, "data"))); return VoiceStatus();
-            case "voice.import":
+            case "applog.list": return AppLogList(a);
+            case "applog.js": Log("Errore nell'interfaccia: " + S(a, "text").Trim()[..Math.Min(2000, S(a, "text").Trim().Length)]); return true;
+            case "applog.folder":
             {
-                int slot = Slot(a); var f = PickWav?.Invoke(); if (string.IsNullOrEmpty(f)) return VoiceStatus();
-                VoiceSave(slot, await File.ReadAllBytesAsync(f)); return VoiceStatus();
+                var dir = Path.Combine(_dataDir, "logs"); Directory.CreateDirectory(dir);
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = true }); } catch (Exception ex) { throw new Exception("Non riesco ad aprire la cartella: " + ex.Message); }
+                return dir;
             }
-            case "voice.get": { var f = VoiceFile(Slot(a)); if (!File.Exists(f)) throw new Exception("Messaggio non registrato"); return new { data = Convert.ToBase64String(await File.ReadAllBytesAsync(f)) }; }
-            case "voice.delete": { var f = VoiceFile(Slot(a)); if (File.Exists(f)) File.Delete(f); return VoiceStatus(); }
-            case "voice.play": { int s = Slot(a); await Task.Run(() => VoicePlay(s)); return VoiceStatus(); }
-            case "voice.stop": await Task.Run(VoiceStop); return VoiceStatus();
 
             case "prop.query": return PropQuery(a);
             case "awards.missing": return Missing(a);

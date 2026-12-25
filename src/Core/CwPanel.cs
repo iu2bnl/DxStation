@@ -114,7 +114,7 @@ public sealed partial class Backend
         {
             if (!_cwKey.Active)
             {
-                if (_tx.Armed || _tx.Transmitting || _mox || _voiceOn) throw new Exception("Ferma prima la trasmissione");
+                if (_tx.Armed || _tx.Transmitting || _mox) throw new Exception("Ferma prima la trasmissione");
                 if (_rig.Connected && !Geo.InBand(_rig.Yaesu?.TxMHz() ?? _rig.FreqMHz, 0, Region)) throw new Exception("La frequenza è fuori dalle bande radioamatoriali: trasmissione bloccata");
             }
             _cwKey.Send(text);

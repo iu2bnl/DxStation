@@ -53,7 +53,7 @@ public sealed partial class Backend : IDisposable
 
     private static readonly string[] SecretNames =
     [
-        "lookup.qrzPassword", "lookup.hamqthPassword", "qrz.apiKey", "clublog.password", "clublog.apiKey",
+        "lookup.qrzPassword", "lookup.hamqthPassword", "qrz.apiKey", "clublog.token", "clublog.password", "clublog.apiKey",
         "eqsl.password", "hrdlog.code", "lotw.password",
     ];
 
@@ -64,7 +64,7 @@ public sealed partial class Backend : IDisposable
       "tx": {"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
              "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
-      "contest": {"on":false,"name":"","start":1,"exch":"","cut":false,"macros":[]}, "voice": {"level":50,"names":[]}, "rec": {"on":true}, "swr": {"on":true},
+      "contest": {"on":false,"name":"","start":1,"exch":"","cut":false,"macros":[]}, "rec": {"on":true}, "swr": {"on":true},
       "backup": {"auto":true,"cloud":"","rec":true,"keep":10},
       "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true},
       "log": {"how":"auto","rtty":false,"reports":false,"distance":false,"clearDx":false,"myCall":false,"myGrid":false,"sinceOn":false,"since":""},
@@ -74,7 +74,7 @@ public sealed partial class Backend : IDisposable
               "tcp":false,"tcpHost":"127.0.0.1","tcpPort":52001,"udp2":false,"udp2Host":"127.0.0.1","udp2Port":2333},
       "lookup": {"provider":"none","qrzUser":"","hamqthUser":""},
       "qrz": {"enabled":false,"realtime":true},
-      "clublog": {"enabled":false,"realtime":true,"email":"","callsign":""},
+      "clublog": {"enabled":false,"realtime":true,"callsign":""},
       "eqsl": {"enabled":false,"realtime":true,"user":"","qthNickname":""},
       "hrdlog": {"enabled":false,"realtime":true,"callsign":""},
       "lotw": {"enabled":false,"realtime":false,"user":"","location":"","tqslPath":""},
@@ -136,7 +136,9 @@ public sealed partial class Backend : IDisposable
         {
             var file = Path.Combine(_dataDir, "logs", "dxstation.log");
             if (File.Exists(file) && new FileInfo(file).Length > 2_000_000) File.Move(file, file + ".old", true);
-            lock (_sync) File.AppendAllText(file, $"{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z {msg}\r\n");
+            var now = DateTime.UtcNow;
+            lock (_sync) File.AppendAllText(file, $"{now:yyyy-MM-dd HH:mm:ss}Z {msg}\r\n");
+            Emit("applog", new { t = now.ToString("yyyy-MM-dd HH:mm:ss"), level = LogLevel(msg), text = msg });
         }
         catch { }
     }
@@ -320,7 +322,6 @@ public sealed partial class Backend : IDisposable
     private string? TxForbidden()
     {
         if (_mox) return "Stai già trasmettendo dalla pagina Radio";
-        if (_voiceOn) return "Sta andando in onda un messaggio vocale";
         if (_cwKey.Active) return "Stai già trasmettendo dalla pagina CW";
         if (!TxReady) return "Configura prima la trasmissione: uscita audio e comando della radio";
         if (Cfg("callsign").Trim().Length == 0) return "Imposta prima il tuo nominativo nelle Impostazioni";
@@ -664,11 +665,24 @@ public sealed partial class Backend : IDisposable
                 foreach (var q in lotw) Finish(long.Parse(q["id"]), "lotw", r);
                 Report("lotw", r, lotw.Count);
             }
-            foreach (var grp in items.Where(i => i.Service != "lotw").GroupBy(i => i.Service))
+            // Club Log: fino a 100 QSO per richiesta
+            var cl = items.Where(i => i.Service == "clublog").Select(i => (i.QsoId, Q: _db.Get(i.QsoId))).ToList();
+            foreach (var (id, _) in cl.Where(x => x.Q == null)) _db.Dequeue(id, "clublog");
+            cl = cl.Where(x => x.Q != null).ToList();
+            for (int at = 0; at < cl.Count; at += 100)
+            {
+                var part = cl.Skip(at).Take(100).ToList();
+                var rs = part.Count == 1 ? [await _online.Upload("clublog", part[0].Q!)] : await _online.UploadClubLogBatch(part.Select(x => (IReadOnlyDictionary<string, string>)x.Q!).ToList());
+                for (int i = 0; i < part.Count; i++) Finish(part[i].QsoId, "clublog", rs[i]);
+                var bad = rs.FirstOrDefault(r => !r.Ok && !r.Rejected); var rej = rs.Where(r => r.Rejected).ToList();
+                Report("clublog", bad ?? rej.FirstOrDefault() ?? rs[0], rs.Count(r => r.Ok), rej.Count);
+                if (bad != null) break;
+                if (at + 100 < cl.Count) await Task.Delay(2000);
+            }
+            foreach (var grp in items.Where(i => i.Service is not ("lotw" or "clublog")).GroupBy(i => i.Service))
             {
                 Online.Result? last = null, rejected = null; int ok = 0, no = 0;
-                // Club Log vuole realtime.php solo al ritmo di chi sta facendo QSO: pochi alla volta, ben distanziati
-                var list = grp.Key == "clublog" ? grp.Take(ClubLogBurst).ToList() : grp.ToList();
+                var list = grp.ToList();
                 foreach (var it in list)
                 {
                     var q = _db.Get(it.QsoId);
@@ -678,7 +692,7 @@ public sealed partial class Backend : IDisposable
                     if (last.Ok) ok++;
                     else if (last.Rejected) { no++; rejected = last; continue; } // solo questo QSO non va: si passa al successivo
                     if (last.Fatal || !last.Ok) break; // al primo errore di rete o di accesso ci si ferma: si ritenterà dopo
-                    if (list.Count > 1) await Task.Delay(grp.Key == "clublog" ? 3000 : 400);
+                    if (list.Count > 1) await Task.Delay(400);
                 }
                 if (last != null) Report(grp.Key, last.Ok && rejected != null ? rejected : last, ok, no);
             }
@@ -702,9 +716,6 @@ public sealed partial class Backend : IDisposable
             if (r.Fatal) _blocked.Add(service);
         }
     }
-
-    /// <summary>QSO mandati a Club Log in una passata della coda (una ogni 5 minuti, o subito dopo un nuovo QSO).</summary>
-    public static int ClubLogBurst { get; set; } = 6;
 
     private void Report(string service, Online.Result r, int count, int rejected = 0)
     {
@@ -732,7 +743,7 @@ public sealed partial class Backend : IDisposable
                 lastError = queue.Where(q => q.Service == s && q.LastError.Length > 0).Select(q => q.LastError).LastOrDefault() ?? "",
             }).ToList(),
             lotwLastSync = _db.GetSetting("lotw.lastSync") ?? "", eqslLastSync = _db.GetSetting("eqsl.lastSync") ?? "",
-            qrzLastSync = _db.GetSetting("qrz.lastSync") ?? "",
+            qrzLastSync = _db.GetSetting("qrz.lastSync") ?? "", clublogLastSync = _db.GetSetting("clublog.lastSync") ?? "",
             tqsl = _online.FindTqsl() ?? "",
         };
     }
@@ -802,6 +813,41 @@ public sealed partial class Backend : IDisposable
             Emit("log.changed", null);
             return new { total, matched, unmatched, added = unmatched };
         }
+        else if (service == "clublog")
+        {
+            // Club Log: i QSO già presenti vengono segnati come caricati, le conferme LoTW e gli abbinamenti con il log dell'altra stazione segnati nel log
+            var since = _db.GetSetting("clublog.lastSync") ?? "";
+            var (qsos, lotw, matches) = await _online.DownloadClubLog(since);
+            int up = 0, lotwNew = 0, match = 0; total = qsos.Count;
+            long? Find(Dictionary<string, string> r)
+            {
+                if (_db.FindDuplicate(r, 900) is { } id) return id;
+                if (r.GetValueOrDefault("mode") == "SSB") foreach (var sb in new[] { "USB", "LSB" }) { r["submode"] = sb; if (_db.FindDuplicate(r, 900) is { } i2) return i2; }
+                return null;
+            }
+            foreach (var r in qsos)
+            {
+                if (Find(r) is not { } id) { unmatched++; continue; }
+                matched++; _db.Dequeue(id, "clublog");
+                var q = _db.Get(id)!; if (q.GetValueOrDefault("clublog_qso_upload_status") == "Y") continue;
+                q["clublog_qso_upload_status"] = "Y"; q.TryAdd("clublog_qso_upload_date", DateTime.UtcNow.ToString("yyyyMMdd")); _db.Save(q); up++;
+            }
+            foreach (var r in lotw)
+            {
+                if (Find(r) is not { } id) continue; var q = _db.Get(id)!; if (q.GetValueOrDefault("lotw_qsl_rcvd") == "Y") continue;
+                q["lotw_qsl_rcvd"] = "Y"; q.TryAdd("lotw_qslrdate", DateTime.UtcNow.ToString("yyyyMMdd")); _db.Save(q); lotwNew++;
+            }
+            foreach (var r in matches)
+            {
+                if (Find(r) is not { } id) continue; var q = _db.Get(id)!; if (q.GetValueOrDefault("app_dxstation_clublog_match") == "Y") continue;
+                q["app_dxstation_clublog_match"] = "Y"; _db.Save(q); match++;
+            }
+            _db.SetSetting("clublog.lastSync", DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd"));
+            InvalidateSets();
+            Log($"Download Club Log: {total} QSO sul servizio, {matched} trovati nel log ({up} segnati come caricati), {unmatched} non nel log, {lotwNew} conferme LoTW nuove, {match} abbinamenti nuovi");
+            Emit("log.changed", null);
+            return new { total, matched, unmatched, uploaded = up, lotw = lotwNew, matches = match };
+        }
         else throw new Exception("servizio non valido");
         Log($"Download conferme {service}: {total} ricevute, {matched} abbinate");
         Emit("log.changed", null);
@@ -852,7 +898,7 @@ public sealed partial class Backend : IDisposable
 
             case "settings.save":
             {
-                _tx.StopNow(); VoiceStop(); await Task.Run(() => _cwKey.Stop()); await EndSplit();
+                _tx.StopNow(); await Task.Run(() => _cwKey.Stop()); await EndSplit();
                 if ((a as JsonObject)?["settings"] is JsonObject incoming)
                 {
                     var s = JsonNode.Parse(DefaultSettings)!.AsObject();
@@ -1163,6 +1209,7 @@ public sealed partial class Backend : IDisposable
                     {
                         "lookup" => await _online.TestLookup(),
                         "qrz" => await _online.TestQrzLogbook(),
+                        "clublog" => await _online.TestClubLog(),
                         "lotw" => _online.FindTqsl() is { } p ? new Online.Result(true, "TQSL trovato: " + p) : new Online.Result(false, "TQSL non trovato su questo PC"),
                         _ => new Online.Result(true, "Questo servizio non offre una prova senza inviare dati: verrà verificato al primo caricamento"),
                     };
@@ -1187,7 +1234,7 @@ public sealed partial class Backend : IDisposable
             }
 
             default:
-                if (cmd is "contest.state" or "contest.set" || cmd.Split('.')[0] is "rec" or "voice" or "prop" or "swr" or "backup" || cmd is "awards.missing" or "sync.enqueue") return await HandleExtras(cmd, a) ?? throw new Exception("Comando sconosciuto: " + cmd);
+                if (cmd is "contest.state" or "contest.set" || cmd.Split('.')[0] is "rec" or "prop" or "swr" or "backup" || cmd.StartsWith("applog.") || cmd is "awards.missing" or "sync.enqueue") return await HandleExtras(cmd, a) ?? throw new Exception("Comando sconosciuto: " + cmd);
                 return await HandleDx(cmd, a);
         }
     }
@@ -1213,11 +1260,11 @@ public sealed partial class Backend : IDisposable
     public static string EventJson(string name, object? data) => JsonSerializer.Serialize(new { @event = name, data }, Json);
 
     /// <summary>Arresto d'emergenza della trasmissione, per quando il programma sta per chiudersi.</summary>
-    public void PanicStop() { VoiceStop(); try { _cwKey.Stop(); } catch { } try { MoxOff(); } catch { } try { _tx.StopNow(); } catch { } }
+    public void PanicStop() { try { _cwKey.Stop(); } catch { } try { MoxOff(); } catch { } try { _tx.StopNow(); } catch { } }
 
     public void Dispose()
     {
-        ClosingStep = "trasmettitore"; VoiceStop(); _cwKey.Stop(); _tx.Dispose(); ClosingStep = "radio"; try { EndSplit().Wait(2000); SaveDial(); } catch { }
+        ClosingStep = "trasmettitore"; _cwKey.Stop(); _tx.Dispose(); ClosingStep = "radio"; try { EndSplit().Wait(2000); SaveDial(); } catch { }
         ClosingStep = "ricevitore"; _rx.Dispose(); _listen.Dispose(); ClosingStep = "uscite"; _psk?.Dispose(); _outUdp?.Dispose(); _timer5s.Dispose(); _timerQueue.Dispose();
         ClosingStep = "cluster"; _dxTimer?.Dispose(); _refresh?.Cancel(); _cluster.Dispose(); ClosingStep = "CAT"; _rig.Dispose(); PropFlush(true);
         ClosingStep = "copia di sicurezza"; if (Cfg("backup.auto") != "false" && _logChangedAt > _backupAt) try { FullNow("chiusura", true).Wait(4000); } catch (Exception ex) { Log("Copia alla chiusura non riuscita: " + ex.Message); }

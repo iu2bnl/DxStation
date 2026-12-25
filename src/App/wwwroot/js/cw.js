@@ -1,6 +1,5 @@
 import { S, call, on, h, t, toast, select, field, download, openModal, closeModal } from './core.js';
 import radio from './radio.js';
-import { voiceSetup, VNAMES } from './voice.js';
 
 const MACROS = [
   ['CQ SHORT', 'CQ CQ DE {MYCALL} {MYCALL} K'], ['CQ LONG', 'CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} PSE K'], ['ANSWER', '{CALL} DE {MYCALL} {MYCALL} K'],
@@ -12,19 +11,17 @@ const CMACROS = [
   ['CQ TEST', 'CQ TEST {MYCALL} {MYCALL} TEST'], ['SCAMBIO', '{CALL} 5NN {NR}'], ['TU', 'TU {MYCALL}'], ['MY CALL', '{MYCALL}'], ['HIS CALL', '{CALL}'], ['NR', '{NR} {NR}'],
   ['?', '?'], ['AGN', 'AGN'], ['NR?', 'NR?'], ['CALL?', 'CL?'], ['SCAMBIO FISSO', '{CALL} 5NN {EXCH}'], ['QRL?', 'QRL?'],
 ];
-const PHONE = ['LSB', 'USB', 'AM', 'AMN', 'FM', 'FMN'];
 const CALL = /^(?:[A-Z0-9]{1,3}\/)?(?:[A-Z]{1,2}|[A-Z]\d|\d[A-Z])\d{1,3}[A-Z]{1,4}(?:\/[A-Z0-9]{1,4})?$/, RST = /^[1-5][1-9N][1-9N]$/;
 const COLORS = ['#34d399', '#f5a623', '#60a5fa', '#f472b6', '#c084fc', '#facc15'];
 
 /** Scheda SSB-CW: i comandi della radio, il nuovo QSO, la lettura del CW e la trasmissione da tastiera. */
 export default (view, params) => radio(view, params, cwPanel);
 
-function cwPanel({ scope, qso, inCw, toCw, contest, mode }) {
-  let light = { on: false, tone: 0, tail: '', rest: '' }, set = S.settings.cw || {}, wasTx = false, trace = '', voice = { on: false, playing: 0, slots: [], settings: {} };
+function cwPanel({ scope, qso, inCw, toCw, contest }) {
+  let light = { on: false, tone: 0, tail: '', rest: '' }, set = S.settings.cw || {}, wasTx = false, trace = '';
   const lines = new Map(), own = () => (S.settings.callsign || '').toUpperCase();
-  const inContest = () => !!(contest && contest.get().on), phone = () => PHONE.includes(mode());
+  const inContest = () => !!(contest && contest.get().on);
   const macros = () => { if (inContest()) { const c = S.settings.contest || {}; return CMACROS.map((m, i) => c.macros && c.macros[i] || m); } return MACROS.map((m, i) => set.macros && set.macros[i] || m); };
-  const vname = i => (voice.settings && voice.settings.names && voice.settings.names[i]) || VNAMES[i];
 
   // ---------- lettura ----------
   const read = h('div', { class: 'cwread mono' }), empty = h('div', { class: 'cwempty' }), info = h('span', { class: 'cwinfo mono' });
@@ -88,19 +85,13 @@ function cwPanel({ scope, qso, inCw, toCw, contest, mode }) {
     try { update(await call('cw.send', { text: s })); if (typed) inp.value = ''; } catch (e) { toast(e.message, 'error', 6000); }
   }
   const mac = h('div', { class: 'cwmac' }); let macKey = '';
-  // in fonia i tasti F mandano i messaggi vocali registrati, in CW i testi
-  const play = async i => { try { voice = await call('voice.play', { slot: i + 1 }); drawMacros(); } catch (e) { toast(e.message, 'error', 6000); } };
-  const stopVoice = () => call('voice.stop').then(v => { voice = v; drawMacros(); }).catch(e => toast(e.message, 'error'));
-  const press = i => phone() ? (voice.playing === i + 1 ? stopVoice() : play(i)) : send(macros()[i][1]);
+  const press = i => send(macros()[i][1]);
   function drawMacros() {
-    const ph = phone(), k = [ph, inContest(), voice.playing, JSON.stringify(voice.slots.map(x => x.has)), JSON.stringify(ph ? voice.settings : macros())].join('|'); if (k === macKey) return; macKey = k;
-    mac.classList.toggle('voice', ph);
-    mac.replaceChildren(...(ph ? VNAMES.map((_, i) => { const sl = voice.slots[i] || {}; return h('button', { class: (sl.has ? '' : 'empty') + (voice.playing === i + 1 ? ' on' : ''), title: sl.has ? `Messaggio vocale, ${sl.seconds} s: clic per trasmetterlo, di nuovo per fermarlo` : 'Messaggio non registrato: preparalo con 🎙', onclick: () => press(i) }, h('small', null, 'F' + (i + 1)), h('span', null, vname(i))); })
-      : macros().map(([n, s], i) => h('button', { title: s, onclick: () => press(i) }, h('small', null, 'F' + (i + 1)), h('span', null, n)))));
+    const k = [inContest(), JSON.stringify(macros())].join('|'); if (k === macKey) return; macKey = k;
+    mac.replaceChildren(...macros().map(([n, s], i) => h('button', { title: s, onclick: () => press(i) }, h('small', null, 'F' + (i + 1)), h('span', null, n))));
   }
   const keys = e => {
     if (e.key === 'Escape' && light.tx) { e.preventDefault(); e.stopPropagation(); halt(); return; }
-    if (e.key === 'Escape' && voice.on) { e.preventDefault(); e.stopPropagation(); stopVoice(); return; }
     if (!document.getElementById('modal').classList.contains('hidden')) return;
     const m = /^F(\d+)$/.exec(e.key); if (!m || +m[1] > 12 || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
     e.preventDefault(); if (!e.repeat) press(m[1] - 1);
@@ -155,14 +146,13 @@ function cwPanel({ scope, qso, inCw, toCw, contest, mode }) {
     info.textContent = l.tx ? `TX ${l.txWpm} WPM` : l.on && l.tone ? [`${l.tone} Hz`, l.signal && `${l.wpm} WPM`, l.snr != null && `SNR ${l.snr} dB`].filter(Boolean).join(' · ') : '';
     auto.classList.toggle('hidden', !l.hold); cwBtn.classList.toggle('hidden', inCw() !== false);
     empty.textContent = l.on ? 'In ascolto: il testo compare qui appena arriva un segnale CW. Con un clic sul waterfall scegli tu la nota.' : 'Avvia la ricezione per leggere il CW.';
-    go.textContent = l.tx ? 'Ferma' : 'Trasmetti'; go.classList.toggle('on', !!l.tx); panel.classList.toggle('air', !!l.tx || voice.on); drawMacros();
+    go.textContent = l.tx ? 'Ferma' : 'Trasmetti'; go.classList.toggle('on', !!l.tx); panel.classList.toggle('air', !!l.tx); drawMacros();
     foot.textContent = !set.port ? 'Tasto CW da configurare' : `Tasto ${(set.key || '').toUpperCase()} su ${set.port} · PTT ${{ cat: 'CAT', none: 'break-in' }[set.ptt] || (set.ptt || '').toUpperCase()} · Esc ferma la trasmissione`;
   }
   const panel = h('section', { class: 'rpanel cwp' }, h('header', null, h('b', null, 'Lettura CW'), info, auto, copy, wipe, save), cv, h('div', { class: 'cwbox' }, read, empty),
-    h('div', { class: 'cwtx' }, h('span', { class: 'lab' }, 'TX'), inp, h('label', { class: 'lab' }, 'WPM', wpm), go, h('button', { title: 'Messaggi vocali per la fonia: registra, ascolta, importa', onclick: () => voiceSetup(v => { voice = v; macKey = ''; drawMacros(); }) }, '🎙'), h('button', { title: 'Tasto, ingresso audio, registrazione dei QSO e testi F1-F12', onclick: setup }, '☰')), mac,
+    h('div', { class: 'cwtx' }, h('span', { class: 'lab' }, 'TX'), inp, h('label', { class: 'lab' }, 'WPM', wpm), go, h('button', { title: 'Tasto, ingresso audio, registrazione dei QSO e testi F1-F12', onclick: setup }, '☰')), mac,
     h('div', { class: 'cwfoot' }, h('label', { class: 'chk' }, grey, 'Mostra in grigio ciò che può ancora cambiare'), cwBtn, foot));
-  const offV = [on('voice', v => { voice = v; draw(); }), on('contest', () => { macKey = ''; drawMacros(); })];
-  call('voice.status').then(v => { voice = v; draw(); }).catch(() => {});
+  const offV = [on('contest', () => { macKey = ''; drawMacros(); })];
   const off = on('cw', e => { if (e.line) { light = e.light; show(e.line); } update(e.light); }), ro = new ResizeObserver(() => { drawTrace(); fit(); }); ro.observe(cv);
   // la lettura prende lo spazio che resta, così tasti e testi pronti si vedono senza scorrere
   function fit() {
@@ -172,5 +162,5 @@ function cwPanel({ scope, qso, inCw, toCw, contest, mode }) {
   setTimeout(() => { const g = panel.closest('.rgrid'); if (g && !panel.closest('.qcell')) { ro.observe(g); ro.observe(panel.previousSibling); ro.observe(mac); ro.observe(panel.lastChild); } fit(); });
   scope.el.addEventListener('click', e => { const hz = Math.round(scope.hz(e.clientX)); if (hz >= 150 && hz <= 3000) tone(hz); }); scope.el.style.cursor = 'crosshair'; scope.el.title = 'Clic: legge la nota in quel punto';
   drawMacros(); draw(); call('cw.on').then(r => load(r)).catch(e => toast(e.message, 'error'));
-  return { el: panel, draw, close() { off(); offV.forEach(f => f()); if (voice.on) stopVoice(); ro.disconnect(); document.removeEventListener('keydown', keys, true); if (light.tx) halt(); } };
+  return { el: panel, draw, close() { off(); offV.forEach(f => f()); ro.disconnect(); document.removeEventListener('keydown', keys, true); if (light.tx) halt(); } };
 }

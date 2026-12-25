@@ -446,7 +446,6 @@ button.small.active { border-color: var(--accent); color: var(--amber); }
 .salert .sal b { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; } .salert .sal.snew b { color: var(--new); } .salert .sal.sband b { color: var(--warn); }
 .salert .sal .call { font-size: 15px; font-weight: 700; } .salert .sal span:not(.call) { color: var(--muted); font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes salin { from { opacity: 0; transform: translateY(-4px); } }
-.cwmac.voice button { border-style: solid; } .cwmac button.empty { opacity: .5; } .cwmac button.on { background: var(--dx); border-color: var(--dx); color: #fff; } .cwmac button.on small { color: #fff; }
 .vrows { display: flex; flex-direction: column; gap: 5px; }
 .vrow { display: grid; grid-template-columns: 34px minmax(110px, 1fr) 54px auto auto auto auto; gap: 6px; align-items: center; } .vrow .vlen { font-size: 12px; text-align: right; } .vrow button.on { background: var(--dx); border-color: var(--dx); color: #fff; }
 .swrlist { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; font-size: 12px; }
@@ -461,3 +460,12 @@ table.prop th.now { color: var(--accent); }
 .qslgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 10px; } .qslref table { font-size: 12px; width: 100%; }
 .qchip { display: inline-block; min-width: 22px; text-align: center; border-radius: 4px; font-weight: 700; padding: 0 4px; }
 .qchip.c { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); } .qchip.s { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); } .qchip.n { color: var(--muted); }
+/* registro errori */
+.alog { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; max-height: calc(100vh - 290px); overflow: auto; font-size: 12px; }
+.alog .aline { display: grid; grid-template-columns: 150px 64px 1fr; gap: 10px; padding: 5px 10px; border-bottom: 1px solid var(--line); align-items: start; }
+.alog .aline .ax { white-space: pre-wrap; word-break: break-word; }
+.alog .aline .at { color: var(--muted); }
+.alog .aline.error .al { color: var(--err); font-weight: 700; }
+.alog .aline.warn .al { color: var(--warn); font-weight: 700; }
+.alog .aline.info .al { color: var(--muted); }
+.alog .empty { padding: 30px; text-align: center; color: var(--muted); }

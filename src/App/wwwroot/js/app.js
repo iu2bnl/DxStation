@@ -12,11 +12,17 @@ import prop from './prop.js';
 import awardmaps, { marathon } from './awardmaps.js';
 import awards from './awards.js';
 import sync from './sync.js';
+import applog from './applog.js';
 import settings, { wizard } from './settings.js';
 import { stopTx } from './tx.js';
 import { askPending } from './station.js';
 import { startEnglish, untranslated } from './i18n.js';
 window.dxstationUntranslated = untranslated;
+// gli errori dell'interfaccia finiscono nel registro del programma
+let jsErrors = 0;
+const noteJs = text => { if (++jsErrors <= 50) call('applog.js', { text }).catch(() => {}); };
+window.addEventListener('error', e => noteJs(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
+window.addEventListener('unhandledrejection', e => noteJs(String(e.reason && (e.reason.stack || e.reason.message) || e.reason)));
 
 // [id, titolo, schermata, icona (Segoe MDL2 Assets), gruppo del menu, descrizione]
 const VIEWS = [
@@ -37,6 +43,7 @@ const VIEWS = [
   ['awardmaps', 'Mappe dei diplomi', awardmaps, '\uE707', 'DIPLOMI', 'contee, province, prefetture, isole, castelli e parchi'],
   ['marathon', 'CQ Marathon', marathon, '\uE916', 'DIPLOMI', 'paesi e zone collegati nell\'anno'],
   ['sync', 'Sincronizzazione', sync, '\uE895', 'ALTRO', 'caricamento e conferme dei log online'],
+  ['applog', 'Registro errori', applog, '\uE7BA', 'ALTRO', 'errori e avvisi del programma, dal più recente'],
   ['settings', 'Impostazioni', settings, '\uE713', 'ALTRO', 'stazione, radio, servizi e aspetto'],
 ];
 

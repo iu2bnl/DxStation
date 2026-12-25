@@ -6,14 +6,14 @@ using Microsoft.Data.Sqlite;
 namespace DxStation.Core;
 
 /// <summary>
-/// Copia di sicurezza completa in un file ZIP: log, impostazioni, password cifrate, messaggi vocali, registrazioni dei QSO e posizione della finestra.
+/// Copia di sicurezza completa in un file ZIP: log, impostazioni, password cifrate, registrazioni dei QSO e posizione della finestra.
 /// Il ripristino si prepara in una cartella a parte e si applica al riavvio, prima di aprire il log.
 /// </summary>
 public static class FullBackup
 {
     public const string Manifest = "dxstation-backup.json", Prefix = "dxstation_completo_";
     private const string Staging = "restore.new", Ready = "READY";
-    private static readonly string[] Dirs = ["voice", "rec"];
+    private static readonly string[] Dirs = ["rec"];
 
     public sealed record Info(string File, DateTime Created, long Qsos, string Callsign, string Version, bool WithRec, long Size);
 
@@ -121,7 +121,11 @@ public static class FullBackup
         }
         foreach (var d in Dirs) { var f = Path.Combine(dataDir, d); if (Directory.Exists(f)) Directory.Move(f, Path.Combine(keep, d)); }
         foreach (var f in Directory.GetFiles(st)) if (Path.GetFileName(f) != Ready) File.Move(f, Path.Combine(dataDir, Path.GetFileName(f)), true);
-        foreach (var d in Directory.GetDirectories(st)) Directory.Move(d, Path.Combine(dataDir, Path.GetFileName(d)));
+        foreach (var d in Directory.GetDirectories(st))
+        {
+            var to = Path.Combine(dataDir, Path.GetFileName(d)); if (Directory.Exists(to)) Directory.Move(to, Path.Combine(keep, Path.GetFileName(d))); // per esempio i vecchi messaggi vocali
+            Directory.Move(d, to);
+        }
         Directory.Delete(st, true);
         return $"Ripristinata la copia {Path.GetFileName(from)}; i dati di prima sono in {keep}";
     }
