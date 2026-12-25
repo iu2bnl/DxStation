@@ -10,6 +10,8 @@ const W_SSB = [0, 300, 400, 600, 850, 1100, 1200, 1500, 1650, 1800, 1950, 2100, 
 const W_CW = [0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 800, 1200, 1400, 1700, 2000, 2400, 3000, 3200, 3500, 4000];
 const SPANS = ['1 kHz', '2 kHz', '5 kHz', '10 kHz', '20 kHz', '50 kHz', '100 kHz', '200 kHz', '500 kHz', '1 MHz'];
 const SCOPES = ['3DSS · centro', '3DSS · cursore', '3DSS · fisso', 'Waterfall · centro', 'Waterfall · centro, medio', 'Waterfall · centro, piccolo', 'Waterfall · cursore', 'Waterfall · cursore, medio', 'Waterfall · cursore, piccolo', 'Waterfall · fisso', 'Waterfall · fisso, medio', 'Waterfall · fisso, piccolo'];
+// la FT-710 non distingue le grandezze del waterfall e accetta solo questi codici
+const SCOPES710 = { 0: SCOPES[0], 1: SCOPES[1], 2: SCOPES[2], 4: 'Waterfall · centro', 7: 'Waterfall · cursore', 10: 'Waterfall · fisso' };
 const METERS = ['PO', 'COMP', 'ALC', 'VDD', 'ID', 'SWR'], SPEEDS = ['Lenta 1', 'Lenta 2', 'Veloce 1', 'Veloce 2', 'Veloce 3'];
 const POS = ['CENTER', 'CURSOR', 'FIX'], SPD = ['SLOW1', 'SLOW2', 'FAST1', 'FAST2', 'FAST3'];
 // scMode della radio: 0-2 3DSS, poi waterfall per posizione e grandezza
@@ -66,8 +68,11 @@ export default function (view, _params, addon) {
     return el;
   }
   function pick(id, label, names) {
-    const s = select(names.map((n, i) => [String(i), n]), '', { onchange: () => set(id, +s.value) }), el = row(label, s);
-    updates.push(() => { mark(el, id); s.disabled = !usable(id); if (!pending[id]) s.value = String(v(id) ?? ''); });
+    const s = select(names.map((n, i) => [String(i), n]), '', { onchange: () => set(id, +s.value) }), el = row(label, s); let m710 = false;
+    updates.push(() => {
+      if (id === 'scMode' && !m710 && rig.model === 'FT-710') { m710 = true; s.replaceChildren(...Object.entries(SCOPES710).map(([k, n]) => h('option', { value: k }, n))); }
+      mark(el, id); s.disabled = !usable(id); if (!pending[id]) s.value = String(v(id) ?? '');
+    });
     return el;
   }
   function slider(id, label, fmt = x => x, scale) {
@@ -244,7 +249,7 @@ export default function (view, _params, addon) {
   const widthSel = h('select', { onchange: () => set('width', +widthSel.value) }), widthRow = row('Larghezza filtro', widthSel); let wKind = '';
   updates.push(() => {
     const k = ['LSB', 'USB'].includes(rig.mode) ? 'ssb' : ['AM', 'AMN', 'FM', 'FMN', 'PKTFM', 'PKTFMN'].includes(rig.mode) ? '' : 'cw'; mark(widthRow, 'width'); widthSel.disabled = !usable('width') || !k;
-    if (k !== wKind) { wKind = k; widthSel.replaceChildren(...(k === 'ssb' ? W_SSB : k ? W_CW : []).map((w, i) => h('option', { value: i }, i ? w + ' Hz' : 'Predefinita'))); }
+    if (k !== wKind) { wKind = k; widthSel.replaceChildren(...(k === 'ssb' ? W_SSB : k ? W_CW : []).map((w, i) => h('option', { value: i, hidden: !i }, i ? w + ' Hz' : 'Predefinita'))); }
     if (!pending.width && document.activeElement !== widthSel) widthSel.value = String(v('width') ?? '');
   });
   const signed = x => (x > 0 ? '+' : '') + x + ' Hz';

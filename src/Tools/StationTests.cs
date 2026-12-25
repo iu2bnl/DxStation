@@ -47,6 +47,8 @@ sealed class FakeYaesu
         public void Dispose() => _closed = true;
     }
 
+    /// <summary>Come la FT-710 vera: SV passa all'altro VFO invece di scambiare le frequenze.</summary>
+    public bool SwapToggles; public int MaxPower = 100;
     private void Key(bool on) { if (on && !Tx) OnAir.Add(Split ? (B, ModeB) : (A, ModeA)); Tx = on; }
 
     private string? Run(string c)
@@ -71,6 +73,8 @@ sealed class FakeYaesu
             case "VS": if (c.Length == 2) return "VS" + (OnB ? 1 : 0); OnB = c[2] == '1'; return null;
             case "AB": B = A; ModeB = ModeA; return null;
             case "BA": A = B; ModeA = ModeB; return null;
+            case "PC" when c.Length == 5 && int.Parse(c[2..]) > MaxPower: Set["PC"] = MaxPower.ToString("000"); return null;
+            case "SV" when SwapToggles: OnB = !OnB; return null;
             case "SV": (A, B, ModeA, ModeB) = (B, A, ModeB, ModeA); return null;
             case "BS": { long to = c[2..] switch { "03" => 7100000, "05" => 14200000, "09" => 28500000, "10" => 50313000, _ => 3700000 }; if (OnB) B = to; else { A = to; ModeA = to < 10_000_000 ? '1' : '2'; } return null; }
             case "MT": return c switch { "MT001" => "MT001014195000+000000" + "2110000" + "DX 20m      ", "MT007" => "MT007007030000+000000" + "3110000" + "CW 40        ", _ => "?" };
@@ -117,6 +121,8 @@ static class StationTests
         Tests.Check(y.Set("meter", 0) == 0 && r.Set["MS"] == "2", "pagina Radio: misuratore a una cifra"); r.Set["MS"] = "50"; Tests.Check(y.Set("meter", 2) == 2 && r.Set["MS"] == "20", "pagina Radio: misuratore a due cifre");
         y.SetVfoFreq(true, 14074830); Tests.Check(r.B == 14074830 && r.A == 14074000, "pagina Radio: frequenza del VFO B"); y.SelectVfo(true); Tests.Check(r.OnB && Math.Abs(rig.FreqMHz - 14.07483) < 1e-9, "pagina Radio: ricezione sul VFO B"); y.SelectVfo(false);
         y.VfoCopy("SV"); Tests.Check(r.A == 14074830 && r.B == 14074000, "pagina Radio: scambio A/B"); y.VfoCopy("AB"); Tests.Check(r.B == 14074830, "pagina Radio: copia A in B"); y.SetSplitOn(true); Tests.Check(r.Split && rig.Split, "pagina Radio: split"); y.SetSplitOn(false);
+        r.B = 21042300; r.SwapToggles = true; y.VfoCopy("SV"); Tests.Check(y.OnB && Math.Abs(rig.FreqMHz - 21.0423) < 1e-9, "pagina Radio: scambio A/B della FT-710, passa al VFO B"); y.VfoCopy("SV"); Tests.Check(!y.OnB && Math.Abs(rig.FreqMHz - 14.07483) < 1e-9, "pagina Radio: secondo scambio, torna al VFO A"); r.SwapToggles = false;
+        y.Set("power", 50); r.MaxPower = 90; Tests.Check(Err(() => y.Set("power", 100)).Contains("90 W") && rig.Meters.PowerSet == 90, "pagina Radio: limite di potenza della radio spiegato"); r.MaxPower = 100; y.Set("power", 25);
         y.SelectBand("40m"); Tests.Check(rig.FreqMHz == 7.1 && rig.Mode == "LSB", "pagina Radio: tasto di banda"); y.StartTuner(); Tests.Eq(r.Tuned, 1, "pagina Radio: accordatore");
         var m = y.Memories(); Tests.Check(m.Count == 2 && m[0] is { No: 1, MHz: 14.195, Mode: "USB", Tag: "DX 20m" } && m[1].Mode == "CW", "pagina Radio: memorie: " + string.Join(", ", m));
         Thread.Sleep(5600); int n = r.Log.Count; Thread.Sleep(900); Tests.Check(r.Log.Count - n < 20, "pagina Radio: chiusa la pagina, la radio non viene più interrogata su tutto");

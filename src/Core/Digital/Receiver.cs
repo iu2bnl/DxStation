@@ -36,7 +36,38 @@ public sealed class WasapiSource : IAudioSource
         return l;
     }
 
-    public WasapiSource(string id, string channel)
+    // la definizione di NAudio non ripete i metodi di IAudioClient e chiamerebbe quelli sbagliati
+    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("726778CD-F60A-4EDA-82DE-E47610CD78AA"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioClient2
+    {
+        void Initialize(); void GetBufferSize(); void GetStreamLatency(); void GetCurrentPadding(); void IsFormatSupported(); void GetMixFormat(); void GetDevicePeriod(); void Start(); void Stop(); void Reset(); void SetEventHandle(); void GetService();
+        void IsOffloadCapable();
+        [System.Runtime.InteropServices.PreserveSig] int SetClientProperties(IntPtr properties);
+    }
+
+    /// <summary>L'audio arriva senza gli effetti di Windows.</summary>
+    public bool Raw { get; }
+
+    /// <summary>
+    /// Chiede l'audio senza elaborazioni. Windows tratta la scheda della radio come un microfono e può agganciarle la «pulizia della voce»,
+    /// che spegne il fruscio e con lui i segnali deboli. Se la scheda non lo permette si resta all'audio normale.
+    /// </summary>
+    private static bool AskRaw(WasapiCapture cap)
+    {
+        const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var mem = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
+        try
+        {
+            var client = typeof(WasapiCapture).GetField("audioClient", F)?.GetValue(cap);
+            if (client?.GetType().GetField("audioClientInterface", F)?.GetValue(client) is not IAudioClient2 c2) return false;
+            // AudioClientProperties: dimensione, niente offload, categoria «altro», opzione RAW
+            int[] v = [16, 0, 0, 1]; System.Runtime.InteropServices.Marshal.Copy(v, 0, mem, 4); return c2.SetClientProperties(mem) >= 0;
+        }
+        catch { return false; }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(mem); }
+    }
+
+    public WasapiSource(string id, string channel, bool raw = true)
     {
         using var e = new MMDeviceEnumerator();
         MMDevice d;
@@ -47,6 +78,7 @@ public sealed class WasapiSource : IAudioSource
         }
         catch { throw new Exception(id.Length > 0 ? "L'ingresso audio scelto non è collegato: scegline un altro" : "Nessun ingresso audio collegato al PC"); }
         _cap = d.DataFlow == DataFlow.Render ? new WasapiLoopbackCapture(d) : new WasapiCapture(d, false, 60);
+        Raw = raw && d.DataFlow == DataFlow.Capture && AskRaw(_cap);
         Rate = _cap.WaveFormat.SampleRate; _channel = channel switch { "right" => 1, "both" => 2, _ => 0 };
         _cap.DataAvailable += OnData;
         _cap.RecordingStopped += (_, a) => { if (!_closing) Failed?.Invoke(a.Exception?.Message ?? "la scheda audio si è fermata"); };

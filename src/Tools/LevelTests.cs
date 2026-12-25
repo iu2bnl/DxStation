@@ -18,6 +18,9 @@ static class LevelTests
         }
         var s = new AutoLevel(); double q = 0.2; for (int i = 0; i < 20; i++) { var (w, x) = Radio(q, 0.2, 25); q = s.Step(q, x, w, 25, 1.2); } for (int i = 0; i < 20; i++) { var (w, x) = Radio(q, 0.4, 100); q = s.Step(q, x, w, 100, 1.2); } Tests.Check(Radio(q, 0.4, 100).Watt > 96, "livello automatico: alzando la potenza della radio risale");
         q = 0.3; s = new(); for (int i = 0; i < 20; i++) q = s.Step(q, 0, 0, 25, 1); Tests.Check(q <= 0.7 && s.State == "limit", "livello automatico: senza potenza non sale all'infinito"); q = 0.3; s = new(); for (int i = 0; i < 20; i++) q = s.Step(q, 0, 8, 25, 4); Tests.Eq(q, 0.3, "livello automatico: con ROS alto non spinge");
+        // misurato sulla FT-710: l'ALC interviene poco prima della potenza piena e poi il suo misuratore scende piano
+        q = 0.11; s = new(); double slow = 0, low = 1; for (int i = 0; i < 60; i++) { double w = 50 * Math.Pow(q / 0.145, 2), x = Math.Max(0, (q / 0.138 - 1) * 4); slow = Math.Max(x, slow - 0.025); double b = s.Step(q, slow, w, 50, 1.07); if (b < q) low = Math.Min(low, b); q = b; }
+        Tests.Check(q is > 0.128 and < 0.141 && low > 0.12, $"livello automatico con l'ALC lento della FT-710: {50 * Math.Pow(q / 0.145, 2):0} W su 50 (minimo toccato {low:0.000})");
         q = 0.3; s = new(); for (int i = 0; i < 40; i++) { var (w, x) = Radio(q, 0.5, 50); q = s.Step(q, x, null, null, null); } Tests.Check(q is > 0.45 and < 0.52, $"livello automatico con il solo ALC ({q:0.00})");
     }
 

@@ -18,6 +18,8 @@ return args.FirstOrDefault() switch
     "ftx" => FtxTools.Run(args),
     "sync" => SyncTests.Only(args[1]),
     "extra" => ExtrasTests.Only(args[1]),
+    "cwrec" => CwAir.Rec(args),
+    "cwread" => CwAir.Read(args),
     "level" => ExtrasTests.Only(args[1], LevelTests.Run),
     "contest" => ExtrasTests.Only(args[1], ContestTests2.Run),
     "cwnet" => CwTests.NetCheck(args[1], args[2]),

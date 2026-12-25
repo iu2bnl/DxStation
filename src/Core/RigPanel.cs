@@ -18,9 +18,9 @@ public sealed partial class YaesuCat
     [
         new("preamp", "PA0", 0, 2), new("att", "RA0", 0, 3), new("agc", "GT0", 0, 4, Kind: RigValue.Agc), new("af", "AG0", 0, 255), new("rf", "RG0", 0, 255), new("sql", "SQ0", 0, 100),
         new("nb", "NB0", 0, 1), new("nbLevel", "NL0", 0, 10), new("nr", "NR0", 0, 1), new("nrLevel", "RL0", 1, 15), new("dnf", "BC0", 0, 1), new("notch", "BP00", 0, 1), new("notchHz", "BP01", 10, 3200, Scale: 10),
-        new("width", "SH0", 0, 23, 2), new("shift", "IS0", -1200, 1200, 5, Kind: RigValue.Signed), new("narrow", "NA0", 0, 1), new("contour", "CO00", 0, 1), new("contourHz", "CO01", 10, 3200), new("apf", "CO02", 0, 1), new("apfHz", "CO03", -250, 250, Scale: 10, Offset: -250),
+        new("width", "SH0", 1, 23, 2), new("shift", "IS0", -1200, 1200, 5, Kind: RigValue.Signed), new("narrow", "NA0", 0, 1), new("contour", "CO00", 0, 1), new("contourHz", "CO01", 10, 3200), new("apf", "CO02", 0, 1), new("apfHz", "CO03", -250, 250, Scale: 10, Offset: -250),
         new("rit", "CF000", 0, 1, Kind: RigValue.Digit), new("xit", "CF000", 0, 1, Kind: RigValue.Digit, At: 1), new("clar", "CF001", -9990, 9990, 5, Kind: RigValue.Signed),
-        new("power", "PC", 5, 100), new("mic", "MG", 0, 100), new("proc", "PR0", 0, 1, Kind: RigValue.Processor), new("procLevel", "PL", 0, 100), new("vox", "VX", 0, 1), new("voxGain", "VG", 0, 100), new("moni", "ML0", 0, 1), new("moniLevel", "ML1", 0, 100),
+        new("power", "PC", 5, 100), new("mic", "MG", 0, 100), new("proc", "PR0", 0, 1, Kind: RigValue.Processor), new("procLevel", "PL", 1, 100), new("vox", "VX", 0, 1), new("voxGain", "VG", 0, 100), new("moni", "ML0", 0, 1), new("moniLevel", "ML1", 0, 100),
         new("tuner", "AC", 0, 1, 1), new("keyer", "KR", 0, 1), new("speed", "KS", 4, 60), new("pitch", "KP", 300, 1050, Scale: 10, Offset: 300), new("breakIn", "BI", 0, 1), new("lock", "LK", 0, 1),
         new("scSpeed", "SS00", 0, 4, Kind: RigValue.Digit), new("scPeak", "SS01", 0, 4, Kind: RigValue.Digit), new("scMarker", "SS02", 0, 1, Kind: RigValue.Digit), new("scColor", "SS03", 0, 10, Kind: RigValue.Digit), new("scLevel", "SS04", -30, 30, 5, Kind: RigValue.Decimal),
         new("scSpan", "SS05", 0, 9, Kind: RigValue.Digit), new("scMode", "SS06", 0, 11, Kind: RigValue.Digit), new("scHold", "SS08", 0, 1, Kind: RigValue.Digit), new("meter", "MS", 0, 5, Kind: RigValue.Meter),
@@ -107,7 +107,15 @@ public sealed partial class YaesuCat
             {
                 int n = c.Digits > 0 ? c.Digits : p.Length; body = p[..^n] + ((int)Math.Round((v - c.Offset) / c.Scale)).ToString("D" + n);
             }
-            var r2 = Do(c.Read + body, c.Read, r => Parse(c, r) == v, "accettato il valore", 2); var got = Parse(c, r2); Keep(c, got);
+            string r2;
+            try { r2 = Do(c.Read + body, c.Read, r => Parse(c, r) == v, "accettato il valore", 2); }
+            catch when (id == "power")
+            {
+                // la radio può avere nel suo menu un massimo più basso: si ferma lì senza protestare
+                double w = Parse(c, Ask(c.Read)); Keep(c, w); Meters = Meters with { PowerSet = (int)w };
+                if (w < v) throw new Exception($"la radio è rimasta a {w:0} W: nel suo menu può esserci un limite di potenza"); throw;
+            }
+            var got = Parse(c, r2); Keep(c, got);
             if (id == "power") Meters = Meters with { PowerSet = (int)got };
             return got;
         }
@@ -129,7 +137,10 @@ public sealed partial class YaesuCat
     {
         lock (_io)
         {
-            long a = Hz(Ask("FA")), b = Hz(Ask("FB")); Fire(cmd); Thread.Sleep(60); long a2 = Hz(Ask("FA")), b2 = Hz(Ask("FB"));
+            char VfoNow() { try { return Ask("VS")[2]; } catch (Exception ex) when (ex is RefusedException or TimeoutException) { return '?'; } }
+            long a = Hz(Ask("FA")), b = Hz(Ask("FB")); char v = VfoNow(); Fire(cmd); Thread.Sleep(60); long a2 = Hz(Ask("FA")), b2 = Hz(Ask("FB"));
+            // la FT-710 non scambia le due frequenze: passa all'altro VFO. Per chi opera è lo stesso
+            if (cmd == "SV" && a2 == a && b2 == b && VfoNow() is var v2 && v2 != v && v2 is '0' or '1') { _vfo = v2; Refresh(); return; }
             if (!(cmd switch { "AB" => b2 == a, "BA" => a2 == b, _ => a2 == b && b2 == a })) throw new Exception("la radio non ha eseguito il comando sui VFO");
         }
         Refresh();

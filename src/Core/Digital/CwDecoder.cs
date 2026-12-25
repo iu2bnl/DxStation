@@ -27,7 +27,7 @@ public sealed class CwDecoder
     private const int Rate = 12000, Dec = 24, Every = 3600, RingLen = Rate * 40; // inviluppo a 500 Hz
     private readonly float[] _ring = new float[RingLen];
     private long _n, _from, _due; private bool _idle = true, _open; private string _last = "";
-    private double _dot = 60, _tone; private bool _locked; private int _toneVotes; private double _toneNew; private bool _toneOk;
+    private double _dot = 60, _tone; private bool _locked; private int _toneVotes; private double _toneNew; private bool _toneOk; private int _toneRun;
     private readonly List<(char Id, double Tone, double Dot)> _stations = []; private char _station = 'A';
 
     public double MinHz { get; set; } = 300;
@@ -94,7 +94,7 @@ public sealed class CwDecoder
 
     private void Step()
     {
-        Keying = Rest; FindTone();
+        Keying = Rest; FindTone(); _toneRun = _toneOk ? _toneRun + 1 : 0;
         if (ToneHz <= 0) { Signal = false; Tail = ""; _from = Math.Max(_from, _n - 2 * Rate); _idle = true; Updated?.Invoke(); return; }
         if (_n - _from > 14 * Rate) { _from = _n - 8 * Rate; _idle = true; _last = ""; } // non dovrebbe succedere: si riparte dagli ultimi secondi
         long a = Math.Max(Math.Max(0, _n - RingLen + Rate), _from - 3 * Rate); a -= a % Dec;
@@ -103,7 +103,7 @@ public sealed class CwDecoder
         if (signal && (_open || _toneOk)) { var k = new char[Rest.Length]; for (int i = 0; i < k.Length; i++) k[i] = llr[env.Length - 40 - 5 * (k.Length - i)] > 0 ? '1' : '0'; Keying = new string(k); }
         if (!signal && Tail.Length == 0) { _from = Math.Max(_from, _n - 2 * Rate); _idle = true; _open = false; Updated?.Invoke(); return; }
 
-        if (!_open && !_toneOk) { Tail = _last = ""; _from = Math.Max(_from, _n - 2 * Rate); _idle = true; _locked = false; Updated?.Invoke(); return; } // non c'è ancora una nota chiara: niente lettere a caso
+        if (!_open && _toneRun < 2) { Tail = _last = ""; _from = Math.Max(_from, _n - 2 * Rate); _idle = true; _locked = false; Updated?.Invoke(); return; } // la nota deve restare chiara per due letture di fila: niente lettere a caso. Gli ultimi due secondi si rileggono, quindi non si perde l'inizio
 
         // velocità: intorno a quella attuale, oppure tutte quando il passaggio è appena cominciato
         Path? best = null; double bestDot = _dot;
@@ -184,7 +184,9 @@ public sealed class CwDecoder
         // un segnale manipolato: molto forte quando il tasto è giù. Il rumore si misura su tutta la banda cercata
         var top = new double[w]; var low = new double[w];
         for (int i = 0; i < w; i++) { Array.Sort(p[i]); int a = frames * 3 / 4; double s = 0; for (int f = a; f < frames; f++) s += p[i][f]; top[i] = s / (frames - a); low[i] = p[i][frames / 3]; }
-        var med = top.Order().ElementAt(w / 3); int b = 0; for (int i = 1; i < w; i++) if (top[i] > top[b]) b = i;
+        // il filtro della radio può essere più stretto della banda cercata: fuori c'è silenzio e non conta come rumore, altrimenti il fruscio nel filtro sembrerebbe una nota
+        double full = low.Order().ElementAt(w * 92 / 100); var inside = Enumerable.Range(0, w).Where(i => low[i] >= full / 10).Select(i => top[i]).Order().ToArray();
+        var med = inside[inside.Length / 3]; int b = 0; for (int i = 1; i < w; i++) if (top[i] > top[b]) b = i;
         double ratio = top[b] / Math.Max(med, 1e-20); 
         double Peak(int i) { if (i <= 0 || i >= w - 1) return (lo + i) * hz; double l = Math.Log(top[i - 1] + 1e-20), c = Math.Log(top[i] + 1e-20), r = Math.Log(top[i + 1] + 1e-20), d = l - 2 * c + r; return (lo + i + (d < 0 ? 0.5 * (l - r) / d : 0)) * hz; }
         double t = Peak(b); bool near = Math.Abs(t - (FixedHz > 0 ? FixedHz : _tone)) < 14; _toneOk = ratio >= 4 && (near || _tone <= 0); if (FixedHz > 0) { _tone = FixedHz; if (!_toneOk) { int c = (int)Math.Round(FixedHz / hz) - lo; _toneOk = c < 1 || c >= w - 1 || Math.Max(top[c], Math.Max(top[c - 1], top[c + 1])) > 4 * med; } return; }

@@ -72,6 +72,7 @@ static class CwTests
         Parallel.Invoke(new ParallelOptions { MaxDegreeOfParallelism = 3 },
             () => T("12 parole al minuto", 0.01, Make(Qso, 12, 600, 6, 1)), () => T("20 parole al minuto, segnale debole", 0.02, Make(Qso, 20, 700, 3, 2)), () => T("35 parole al minuto", 0.01, Make(Qso, 35, 500, 10, 3)), () => T("manipolazione a mano", 0.03, Make(Qso, 20, 650, 12, 4, 0.12)),
             () => { var r = Read(Two(), D()); Tests.Check(r.Stations == "ABA" && r.Text == "CQ CQ DE IK1ABC K IK1ABC DE DL5XYZ DL5XYZ K DL5XYZ DE IK1ABC UR 599 K", $"{E}: due stazioni riconosciute ({r.Stations} {r.Text})"); },
+            () => Tests.Eq(Read(Filtered(450, 950), D()).Text, "", $"{E}: rumore nel filtro a 500 Hz della radio, non esce testo"), () => Tests.Eq(Read(Filtered(575, 825), D()).Text, "", $"{E}: rumore nel filtro a 250 Hz della radio, non esce testo"),
             () => { var q = new Random(3); var n = new float[12000 * 60]; for (int i = 0; i < n.Length; i++) n[i] = (float)(0.05 * (q.NextDouble() + q.NextDouble() + q.NextDouble() - 1.5)); Tests.Eq(Read(n, D()).Text, "", $"{E}: dal solo rumore non esce testo"); },
             () => { var x = Make("CQ TEST DE IK1ABC", 25, 600, 15, 5); var y = Make("ZZZZZZZ ZZZZ ZZZZ", 25, 900, 22, 6); for (int i = 0; i < x.Length && i < y.Length; i++) x[i] += y[i]; Tests.Check(Read(x, new CwDecoder { FixedHz = 600, UseNet = net }).Text.Contains("DE IK1ABC"), $"{E}: con la nota scelta a mano legge quella, non la più forte"); });
     }
@@ -122,6 +123,15 @@ static class CwTests
     }
 
     /// <summary>Solo le prove CW.</summary>
+    /// <summary>Cinque secondi di silenzio assoluto e poi il fruscio come esce dalla radio, solo dentro il suo filtro.</summary>
+    private static float[] Filtered(double lo, double hi)
+    {
+        const int L = 300; var q = new Random(9); var h = new double[2 * L + 1]; for (int i = -L; i <= L; i++) h[i + L] = (i == 0 ? 2 * (hi - lo) / 12000 : (Math.Sin(2 * Math.PI * hi * i / 12000) - Math.Sin(2 * Math.PI * lo * i / 12000)) / (Math.PI * i)) * (0.5 + 0.5 * Math.Cos(Math.PI * i / L));
+        var w = new double[12000 * 35]; for (int i = 60000; i < w.Length; i++) w[i] = 0.1 * (q.NextDouble() + q.NextDouble() + q.NextDouble() - 1.5);
+        var o = new float[w.Length]; for (int i = 60000 + 2 * L; i < o.Length; i++) { double s = 0; for (int k = 0; k <= 2 * L; k++) s += h[k] * w[i - k]; o[i] = (float)s; }
+        return o;
+    }
+
     public static int Only(string res) { Parallel.Invoke(Decoder, () => Station(res), LevelTests.Rule, () => LevelTests.Run(res)); Keyer(); return 0; }
 
     /// <summary>Condizioni d'aria per le prove più dure.</summary>
