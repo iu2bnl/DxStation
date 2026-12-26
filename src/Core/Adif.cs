@@ -84,6 +84,6 @@ public static class Adif
 
 public static class AppInfo
 {
-    public const string Version = "2.9.4";
-    public const string UserAgent = "DxStation/2.9.4";
+    public const string Version = "2.9.5";
+    public const string UserAgent = "DxStation/2.9.5";
 }

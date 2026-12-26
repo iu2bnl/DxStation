@@ -214,6 +214,15 @@ In fonia parli tu: il programma non trasmette nulla.
 
 **Limiti**: il punteggio è una stima, quello ufficiale lo calcola l'organizzatore. Le regole possono cambiare ogni anno: **leggi sempre il regolamento**. Nei contest VHF non ci sono i bonus e manca il formato EDI. Non ci sono due radio insieme (SO2R), più computer in rete, né messaggi vocali; RTTY si registra ma non si trasmette da qui.
 
+## Livestream
+
+In **DX e contest → Livestream** scrivi un nominativo, o scegli una delle stazioni **in diretta su Club Log**, e premi **Apri**. A sinistra vedi la pagina di livestream di Club Log: ultimi QSO, bande, mappa e ritmo. A destra:
+
+- **nel tuo log**: la griglia bande × fonia, CW e digitali, con arancione = collegato e verde = confermato, e i tuoi ultimi QSO con quella stazione
+- **Spot del cluster** di quella stazione: doppio clic per portare la radio sulla frequenza e preparare il QSO
+
+La pagina e i dati sono di clublog.org: servono internet e una stazione che carica il log in diretta su Club Log. Il nominativo scelto resta per la volta dopo.
+
 ## Calendario contest
 
 Calendario dei contest italiani, europei e mondiali, con filtri per area, modo e banda e il collegamento al regolamento. Gli orari della settimana vengono dal WA7BNM Contest Calendar; gli altri sono calcolati dalle regole abituali di ogni contest: **controlla sempre il regolamento**.
@@ -251,6 +260,8 @@ Nel **Log** (`Ctrl+L`) il doppio clic apre la modifica di un QSO; `Canc` lo elim
 
 - **Tutti i campi**: DxStation conserva, mostra ed esporta tutti i campi ADIF del file, compresi quelli propri di Log4OM. La finestra **Modifica** li divide in Collegamento, Corrispondente, QSL e servizi, La mia stazione, Sole e contest, Altri campi.
 - **QSL e servizi**: nei dettagli del QSO vedi inviata e ricevuta, con la data, per LoTW, eQSL e **QRZ.com**. Per QRZ.com «ricevuta» vuol dire che QRZ dichiara il QSO confermato dall'altra stazione. «Sì» = confermato, «No» = non confermato, «—» = non si sa ancora: succede con i QSO importati da altri programmi, che segnano solo se il QSO è stato **scaricato** da QRZ. Per saperlo premi **Scarica** in Sincronizzazione.
+- **Colonna QSL** del log: **L** LoTW, **E** eQSL, **Q** QRZ.com, **C** Club Log, **P** QSL cartacea. La lettera è verde solo se il QSO è **confermato**. Per Club Log vuol dire che il QSO è anche nel log dell'altra stazione: lo sa dopo **Scarica** in Sincronizzazione.
+- **QSL cartacea**: clic sulla **P** del QSO, scegli come è arrivata (Bureau, Diretta, Manager) e la data, poi **Segna ricevuta**. Per toglierla, **Non ricevuta**. Le conferme eQSL che altri programmi salvano come «QSL ricevuta via E» non contano come cartacee.
 - **Colonne**: scegli quali campi vedere nell'elenco e in che ordine.
 - **Cerca…** guarda anche in note, QTH, IOTA, POTA, SOTA, indirizzo, email, contea e QSL manager.
 - I **QSO nuovi** prendono da soli i dati della tua stazione (Impostazioni → Stazione), distanza e coordinate, e flusso solare con indici A e K dal bollettino pubblico del NOAA. Quest'ultimo si può disattivare nella stessa pagina.
@@ -345,6 +356,7 @@ In **Impostazioni → Programma e copie → Copia di sicurezza completa e ripris
 
 ## Altre funzioni
 
+- **Dashboard**: totali, ultimi 12 mesi, bande, modi e paesi; poi conferme per servizio, paesi DXCC per banda (confermati / collegati), continenti, l'anno in corso (QSO, paesi nuovi, giorno migliore) e i cinque DX più lontani dal tuo locatore.
 - **Mappa**: stazioni ricevute, QSO del log (colore = banda), linea giorno/notte, griglia dei locatori, spot del cluster, confini delle **zone CQ** e **ITU**. Il livello **Paesi DXCC** mette un segno su ognuna delle 340 entità: verde confermata, giallo collegata, vuoto mancante (anche per singola banda). Un clic su un punto disegna il percorso dalla tua stazione.
 - **Aggiornamenti**: DxStation controlla una volta al giorno se su GitHub (`iu2bnl/DxStation`) c'è una versione nuova e la installa solo se premi **Installa**.
 - **Radio**: Yaesu via USB, Hamlib `rigctld` oppure **OmniRig** (Impostazioni → Radio).

@@ -3,6 +3,17 @@
 // (anche i messaggi che arrivano dal motore) viene tradotto al volo con questo dizionario.
 
 const EXACT = {
+  'il log in diretta di una stazione su Club Log, con i tuoi QSO e gli spot': "a station's live log on Club Log, with your QSOs and the spots",
+  'Apri': 'Open', 'Apri nel browser': 'Open in the browser', 'Dati e pagina di clublog.org': 'Data and page from clublog.org', 'In diretta su Club Log': 'Live on Club Log',
+  'Scrivi un nominativo': 'Enter a callsign', 'Scegli una stazione': 'Choose a station', 'Scrivi un nominativo o scegline uno in diretta': 'Enter a callsign or pick one that is live',
+  'Fonia': 'Phone', 'nel tuo log': 'in your log', 'Nessun QSO con questa stazione': 'No QSO with this station', 'confermato': 'confirmed',
+  'Spot del cluster': 'Cluster spots', 'Nessuno spot recente di questa stazione': 'No recent spots of this station',
+  // --- 2.9.5: dashboard e QSL cartacea ---
+  'Conferme per servizio': 'Confirmations by service', 'DXCC per banda': 'DXCC by band', 'confermati / collegati': 'confirmed / worked',
+  'Asia': 'Asia', 'Africa': 'Africa', 'Oceania': 'Oceania', 'Anno': 'Year', "QSO quest'anno": 'QSOs this year', 'QSO questo mese': 'QSOs this month',
+  "Paesi nuovi quest'anno": 'New countries this year', 'Nominativi diversi': 'Unique callsigns', 'Giorni di attività': 'Days on the air', 'Giorno migliore': 'Best day',
+  'Primo QSO': 'First QSO', 'DX più lontani': 'Farthest DX', 'Scrivi il tuo locatore nelle Impostazioni': 'Enter your locator in the Settings',
+  'Ricevuta via': 'Received via', 'Bureau': 'Bureau', 'Diretta': 'Direct', 'Manager': 'Manager', 'Data di ricezione': 'Date received', 'Segna ricevuta': 'Mark received', 'Non ricevuta': 'Not received',
   'collegati': 'worked', 'collegato': 'worked', 'confermati': 'confirmed', 'Diplomi': 'Awards', 'Cartacea, eQSL': 'Paper, eQSL', 'LoTW, Cartacea': 'LoTW, Paper', 'LoTW, Cartacea, eQSL': 'LoTW, Paper, eQSL', 'Copia salvata in': 'Copy saved in',
   'Chiudi': 'Close', 'nessun file': 'no file',
   'Tutti i modi': 'All modes', 'Tutte le bande': 'All bands', 'Stati: Natural Earth · posizioni dai QSO del log': 'States: Natural Earth · positions from the log', 'Contee: US Census Bureau (us-atlas) · Stati: Natural Earth': 'Counties: US Census Bureau (us-atlas) · States: Natural Earth', 'Confini: Natural Earth': 'Borders: Natural Earth',
@@ -1236,6 +1247,10 @@ const PART = { 'il numero progressivo': 'the serial number', 'la zona CQ': 'the 
 const part = x => x.split(' e ').map(p => PART[p] || p).join(' and '), MT = { Paesi: 'Countries', Zone: 'Zones', Prefissi: 'Prefixes', Province: 'Provinces', Sezioni: 'Sections', Stati: 'States' }, mt = x => x.split(' + ').map(p => MT[p] || p).join(' + ');
 
 const RULES = [
+  [/^(\d+) QSO · (\d+) confermati$/, '$1 QSOs · $2 confirmed'], [/^Elenco dei livestream non disponibile: (.+)$/, 'Live stream list not available: $1'], [/^(\S+) nel tuo log$/, '$1 in your log'],
+  [/^(\d) continenti su 7$/, '$1 of 7 continents'], [/^QSL cartacea di (\S+) segnata$/, 'Paper QSL from $1 marked'], [/^QSL cartacea di (\S+) tolta$/, 'Paper QSL from $1 removed'],
+  [/^Ultimi paesi nuovi: (.+)$/, 'Latest new countries: $1'], [/^QSL cartacea: (.+)$/, (_, a) => 'Paper QSL: ' + a.replace('ricevuta il ', 'received on ').replace('non ricevuta', 'not received').replace('ricevuta', 'received').replace(' · clic per segnarla', ' · click to mark it')],
+  [/^Club Log: confermato, c'è anche nel log dell'altra stazione$/, "Club Log: confirmed, it is also in the other station's log"], [/^Club Log: caricato, non ancora nel log dell'altra stazione$/, "Club Log: uploaded, not yet in the other station's log"],
   [/^«(.+)» non è (.+)$/, (m, a, b) => PART[b] ? `“${a}” is not ${PART[b]}` : m], [/^«(.+)» è di troppo$/, '“$1” is one item too many'], [/^Manca (il numero progressivo|l[aoe'].*|il .*)$/, (m, a) => PART[a] ? 'Missing: ' + PART[a] : m],
   [/^Ricevi (.+)$/, (_, a) => 'You receive ' + part(a)], [/^(\S+) non vale in questo contest$/, '$1 does not count in this contest'], [/^(\S+) è già a log in (\S+)$/, '$1 is already logged on $2'], [/^Per questo testo manca (\{\w+\})$/, 'This message needs $1'],
   [/^(\d+) moltiplicatori nuovi$/, '$1 new multipliers'], [/^(Paesi|Zone|Prefissi|Province|Sezioni|Stati): (\S+)$/, (_, a, b) => `${mt(a)}: ${b}`], [/^(?:Paesi|Zone|Prefissi|Province|Sezioni|Stati|Oblast|IOTA|HQ)(?: \+ (?:Paesi|Zone|Prefissi|Province|Sezioni|Stati|Oblast|IOTA|HQ))+$/, m => mt(m)], [/^(Paesi|Zone|Prefissi|Province|Sezioni|Stati)( · .+)?$/, (_, a, b) => mt(a) + (b || '')],

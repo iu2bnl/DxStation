@@ -3,16 +3,37 @@ import { S, call, on, h, t, esc, toast, openModal, closeModal, confirmDialog, do
 import { loadQrzCard } from './qrzcard.js';
 import { saveStation } from './settings.js';
 import { refreshLog } from './logrefresh.js';
-import { awardPage, FIELD_GROUPS, columns, colLabel, template, tableWidth, cell, details, input, otherKeys, qrzOk } from './fields.js';
+import { awardPage, FIELD_GROUPS, columns, colLabel, template, tableWidth, cell, details, input, otherKeys, qrzOk, paperOk, clublogOk } from './fields.js';
 
 const ROW = 32, PAGE = 200;
 
 function qslBadges(q) {
-  const b = (on, l, title) => `<span class="badge ${on ? 'ok' : ''}" title="${title}">${l}</span>`;
+  const b = (on, l, title, extra = '') => `<span class="badge ${on ? 'ok' : ''}" title="${title}"${extra}>${l}</span>`;
   return b(q.lotw_qsl_rcvd === 'Y', 'L', 'LoTW: ' + (q.lotw_qsl_rcvd === 'Y' ? 'confermato' : q.lotw_qsl_sent === 'Y' ? 'inviato' : 'non inviato')) +
     b(q.eqsl_qsl_rcvd === 'Y', 'E', 'eQSL: ' + (q.eqsl_qsl_rcvd === 'Y' ? 'confermato' : q.eqsl_qsl_sent === 'Y' ? 'inviato' : 'non inviato')) +
     b(qrzOk(q), 'Q', 'QRZ.com: ' + (qrzOk(q) ? 'confermato' : q.app_qrzlog_status === 'N' ? 'non confermato' : q.qrzcom_qso_upload_status === 'Y' ? 'inviato, conferma non nota' : 'non inviato')) +
-    b(q.clublog_qso_upload_status === 'Y', 'C', 'Club Log: ' + (q.clublog_qso_upload_status === 'Y' ? 'caricato' : 'non caricato'));
+    b(clublogOk(q), 'C', 'Club Log: ' + (clublogOk(q) ? "confermato, c'è anche nel log dell'altra stazione" : q.clublog_qso_upload_status === 'Y' ? "caricato, non ancora nel log dell'altra stazione" : 'non caricato')) +
+    b(paperOk(q), 'P', 'QSL cartacea: ' + (paperOk(q) ? 'ricevuta' + (q.qslrdate ? ' il ' + fmtDate(q.qslrdate) : '') : 'non ricevuta') + ' · clic per segnarla', ' data-paper="1" style="cursor:pointer"');
+}
+
+/** Segna a mano la QSL cartacea ricevuta (o la toglie). */
+function paperDialog(q, onSaved) {
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, ''), had = paperOk(q);
+  const via = select([['B', 'Bureau'], ['D', 'Diretta'], ['M', 'Manager']], had ? String(q.qsl_rcvd_via || 'B').toUpperCase() : 'B');
+  const date = h('input', { type: 'date', value: (had && q.qslrdate || today).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3') });
+  const save = async on => {
+    const out = { ...q };
+    if (on) Object.assign(out, { qsl_rcvd: 'Y', qsl_rcvd_via: via.value, qslrdate: (date.value || '').replace(/-/g, '') || today });
+    else Object.assign(out, { qsl_rcvd: 'N', qsl_rcvd_via: '', qslrdate: '' });
+    try { await call('qso.save', { qso: out }); closeModal(); toast(on ? `QSL cartacea di ${q.call} segnata` : `QSL cartacea di ${q.call} tolta`, 'ok'); onSaved && onSaved(); }
+    catch (e) { toast(e.message, 'error'); }
+  };
+  openModal(h('div', { class: 'dialog narrow' }, h('header', null, `QSL cartacea — ${q.call}`),
+    h('div', { class: 'body' }, h('div', { style: 'flex:1;min-width:0' },
+      h('div', { class: 'hint', style: 'margin-bottom:10px' }, `${fmtDate(q.qso_date)} ${fmtTime(q.time_on)} UTC · ${q.band} · ${modeOf(q)}`),
+      h('div', { class: 'form' }, field('Ricevuta via', via, 'c6'), field('Data di ricezione', date, 'c6')))),
+    h('footer', null, had ? h('button', { class: 'danger', onclick: () => save(false) }, 'Non ricevuta') : null,
+      h('button', { onclick: closeModal }, t('Annulla')), h('button', { class: 'primary', onclick: () => save(true) }, 'Segna ricevuta'))));
 }
 
 /** Modifica multipla: applica gli stessi valori a tutti i QSO selezionati. */
@@ -249,6 +270,7 @@ export default function (view) {
 
   rows.addEventListener('click', e => {
     const r = e.target.closest('.trow'); if (!r || !r.dataset.id) return;
+    if (e.target.closest('[data-paper]')) { const q = findRow(r.dataset.id); if (q) paperDialog(q, () => reload(true)); return; }
     const id = r.dataset.id, idx = +r.dataset.idx;
     if (e.shiftKey && lastSel != null) {
       // intervallo dall'ultima riga cliccata a questa (solo le righe già caricate)

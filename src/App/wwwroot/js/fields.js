@@ -30,6 +30,10 @@ const YN = k => /(_qsl_sent|_qsl_rcvd|^qsl_sent|^qsl_rcvd|_upload_status|_downlo
 /** Stato di conferma su QRZ.com: C lo dichiara QRZ; "scaricato" (download_status) non è una conferma. */
 const QRZST = { C: 'Sì', N: 'No' };
 export const qrzOk = q => q.app_qrzlog_status === 'C';
+// cartacea: QSL_RCVD con via E è una conferma elettronica (eQSL) salvata da altri programmi, non una cartolina
+export const paperOk = q => q.qsl_rcvd === 'Y' && String(q.qsl_rcvd_via || '').toUpperCase() !== 'E';
+// Club Log: confermato quando il QSO è anche nel log dell'altra stazione
+export const clublogOk = q => q.app_dxstation_clublog_match === 'Y';
 
 const VIA = { B: 'bureau', D: 'diretta', E: 'elettronica', M: 'manager' };
 /** Valore leggibile di un campo ('' se non dice nulla). */
@@ -73,7 +77,7 @@ export function awardPage(q) {
 }
 
 const SERVICES = [['LoTW', 'lotw_qsl_sent', 'lotw_qslsdate', 'lotw_qsl_rcvd', 'lotw_qslrdate'], ['eQSL', 'eqsl_qsl_sent', 'eqsl_qslsdate', 'eqsl_qsl_rcvd', 'eqsl_qslrdate'], ['Cartacea', 'qsl_sent', 'qslsdate', 'qsl_rcvd', 'qslrdate'],
-  ['QRZ.com', 'qrzcom_qso_upload_status', 'qrzcom_qso_upload_date', 'app_qrzlog_status', 'app_qrzlog_qsldate'], ['Club Log', 'clublog_qso_upload_status', 'clublog_qso_upload_date'], ['HRDLog', 'hrdlog_qso_upload_status', 'hrdlog_qso_upload_date'], ['HamQTH', 'hamqth_qso_upload_status', 'hamqth_qso_upload_date']];
+  ['QRZ.com', 'qrzcom_qso_upload_status', 'qrzcom_qso_upload_date', 'app_qrzlog_status', 'app_qrzlog_qsldate'], ['Club Log', 'clublog_qso_upload_status', 'clublog_qso_upload_date', 'app_dxstation_clublog_match', ''], ['HRDLog', 'hrdlog_qso_upload_status', 'hrdlog_qso_upload_date'], ['HamQTH', 'hamqth_qso_upload_status', 'hamqth_qso_upload_date']];
 const OPEN = 'dxstation.details', OPEN0 = ['Collegamento', 'Corrispondente', 'QSL e servizi'];
 let open; try { open = new Set(JSON.parse(localStorage.getItem(OPEN)) || OPEN0); } catch { open = new Set(OPEN0); }
 
@@ -88,7 +92,7 @@ export function details(q) {
   const out = [];
   for (const [g, fs] of Object.entries(GROUPS)) {
     if (g === 'QSL e servizi') {
-      const yes = s => q[s] === 'Y' || s === 'app_qrzlog_status' && qrzOk(q);
+      const yes = s => s === 'qsl_rcvd' ? paperOk(q) : q[s] === 'Y' || s === 'app_qrzlog_status' && qrzOk(q);
       const td = (s, d) => h('td', { class: yes(s) ? 'yes' : '' }, yes(s) ? (q[d] ? fmtDate(q[d]) : 'Sì') : q[s] ? show(s, q[s]) : '—');
       const rows = SERVICES.filter(s => q[s[1]] || q[s[3]] || ['LoTW', 'eQSL', 'QRZ.com'].includes(s[0])).map(s => h('tr', null, h('td', null, s[0]), td(s[1], s[2]), s[3] ? td(s[3], s[4]) : h('td')));
       const rest = ['qsl_via', 'qslmsg', 'qsl_sent_via', 'qsl_rcvd_via'].filter(k => q[k] && !(k === 'qsl_sent_via' && q.qsl_sent !== 'Y') && !(k === 'qsl_rcvd_via' && q.qsl_rcvd !== 'Y')).map(k => [FIELD[k].label, show(k, q[k])]);
@@ -118,7 +122,7 @@ export function input(k, q) {
 }
 
 // ---------- colonne della tabella ----------
-const COLKEY = 'dxstation.columns', SPECIAL = { _mode: 64, _qsl: 110 };
+const COLKEY = 'dxstation.columns', SPECIAL = { _mode: 64, _qsl: 136 };
 const DEFAULT = ['qso_date', 'time_on', 'call', 'band', '_mode', 'freq', 'rst_sent', 'rst_rcvd', 'name', 'gridsquare', 'country', '_qsl'];
 const SHORT = { time_on: 'UTC', freq: 'MHz', rst_sent: 'Dato', rst_rcvd: 'Ric.' };
 const okCols = l => Array.isArray(l) ? l.filter((k, i) => (FIELD[k] || SPECIAL[k]) && l.indexOf(k) === i) : [];

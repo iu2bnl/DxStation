@@ -356,7 +356,7 @@ public sealed class Db : IDisposable
     }
 
     // ---------- statistiche ----------
-    public object Stats()
+    public object Stats(string myGrid = "")
     {
         List<object> Group(string expr, string order = "n DESC") =>
             Query($"SELECT {expr} AS k, COUNT(*) AS n FROM qso GROUP BY k HAVING k<>'' ORDER BY {order}")
@@ -379,7 +379,42 @@ public sealed class Db : IDisposable
             byCont = Group("cont"),
             topCountries = Query("SELECT country AS k, COUNT(*) AS n FROM qso WHERE country<>'' GROUP BY k ORDER BY n DESC LIMIT 10")
                 .Select(r => (object)new { k = Convert.ToString(r["k"]), n = (long)r["n"]! }).ToList(),
+            // conferme per servizio: Club Log conta i QSO presenti anche nel log dell'altra stazione, la cartacea esclude le eQSL salvate come QSL_RCVD via E
+            conf = new
+            {
+                lotw = S("SELECT COUNT(*) FROM qso WHERE lotw_qsl_rcvd='Y'"),
+                eqsl = S("SELECT COUNT(*) FROM qso WHERE eqsl_qsl_rcvd='Y'"),
+                qrz = S($"SELECT COUNT(*) FROM qso WHERE {Extra("app_qrzlog_status")}='C'"),
+                clublog = S($"SELECT COUNT(*) FROM qso WHERE {Extra("app_dxstation_clublog_match")}='Y'"),
+                paper = S($"SELECT COUNT(*) FROM qso WHERE qsl_rcvd='Y' AND upper({Extra("qsl_rcvd_via")})<>'E'"),
+            },
+            dxccByBand = Query($"SELECT band AS k, COUNT(DISTINCT dxcc) AS w, COUNT(DISTINCT CASE WHEN {ConfirmedSql} THEN dxcc END) AS c FROM qso WHERE dxcc NOT IN ('','0') AND band<>'' GROUP BY band")
+                .Select(r => (object)new { k = Convert.ToString(r["k"]), w = Convert.ToInt64(r["w"]), c = Convert.ToInt64(r["c"]) }).ToList(),
+            calls = S("SELECT COUNT(DISTINCT upper(call)) FROM qso"),
+            first = Convert.ToString(Scalar("SELECT MIN(qso_date) FROM qso WHERE qso_date<>''")) ?? "",
+            days = S("SELECT COUNT(DISTINCT qso_date) FROM qso"),
+            year = S("SELECT COUNT(*) FROM qso WHERE substr(qso_date,1,4)=strftime('%Y','now')"),
+            month = S("SELECT COUNT(*) FROM qso WHERE substr(qso_date,1,6)=strftime('%Y%m','now')"),
+            newDxccYear = Query("SELECT dxcc, MAX(country) AS country, MIN(qso_date) AS d FROM qso WHERE dxcc NOT IN ('','0') GROUP BY dxcc HAVING substr(MIN(qso_date),1,4)=strftime('%Y','now') ORDER BY d DESC")
+                .Select(r => (object)new { country = Convert.ToString(r["country"]), date = Convert.ToString(r["d"]) }).ToList(),
+            bestDay = Query("SELECT qso_date AS k, COUNT(*) AS n FROM qso WHERE qso_date<>'' GROUP BY k ORDER BY n DESC, k DESC LIMIT 1")
+                .Select(r => (object)new { date = Convert.ToString(r["k"]), n = (long)r["n"]! }).FirstOrDefault(),
+            farthest = Farthest(myGrid),
         };
+    }
+
+    /// <summary>I cinque QSO più lontani dal mio locatore, uno per nominativo.</summary>
+    private List<object> Farthest(string myGrid)
+    {
+        if (Geo.GridToLatLon(myGrid) is not { } me) return [];
+        var best = new Dictionary<string, (double Km, Dictionary<string, object?> R)>();
+        foreach (var r in Query("SELECT call, gridsquare, qso_date, band, country, dxcc, (CASE WHEN submode<>'' THEN submode ELSE mode END) AS m FROM qso WHERE length(gridsquare)>=4"))
+        {
+            if (Geo.GridToLatLon(Convert.ToString(r["gridsquare"])) is not { } p) continue;
+            double km = Geo.DistanceKm(me.Lat, me.Lon, p.Lat, p.Lon); var c = Convert.ToString(r["call"])!.ToUpperInvariant();
+            if (!best.TryGetValue(c, out var b) || km > b.Km) best[c] = (km, r);
+        }
+        return best.OrderByDescending(x => x.Value.Km).Take(5).Select(x => (object)new { call = x.Key, km = Math.Round(x.Value.Km), date = Convert.ToString(x.Value.R["qso_date"]), band = Convert.ToString(x.Value.R["band"]), mode = Convert.ToString(x.Value.R["m"]), country = Convert.ToString(x.Value.R["country"]), dxcc = Convert.ToString(x.Value.R["dxcc"]), grid = Convert.ToString(x.Value.R["gridsquare"]) }).ToList();
     }
 
     public object Awards()

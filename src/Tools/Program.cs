@@ -474,6 +474,10 @@ static class Tests
                 var stats = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(db.Stats(), Backend.Json))!;
                 Eq((int)stats["total"]!, 3, "statistiche totale"); Eq((int)stats["dxccWorked"]!, 2, "statistiche DXCC collegati");
                 Eq((int)stats["dxccConfirmed"]!, 2, "statistiche DXCC confermati");
+                var st2 = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(db.Stats("JN55"), Backend.Json))!;
+                var ls = Backend.ParseLivestreams("""[["9N1CA","369","2026-12-26 12:57","https:\/\/clublog.org\/livestream\/9N1CA"],["x"],[]]""");
+                Check(ls.Count == 1 && System.Text.Json.JsonSerializer.Serialize(ls[0]).Contains("\"qsos\":369") && Backend.LivestreamFrameOk("https://clublog.org/livestream/VK9XY") && !Backend.LivestreamFrameOk("https://clublog.org/logsearch/VK9XY") && !Backend.LivestreamFrameOk("https://evil.example/https://clublog.org/livestream/"), "livestream: elenco di Club Log e sole pagine livestream nella cornice");
+                Check(st2["conf"]!["lotw"] != null && (int)st2["calls"]! >= 1 && st2["dxccByBand"]!.AsArray().Count >= 1 && st2["farthest"] is JsonArray, "dashboard: conferme, DXCC per banda e DX più lontani");
                 var aw = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(db.Awards(), Backend.Json))!;
                 Eq(aw["dxcc"]!.AsArray().Count, 2, "diplomi: entità"); Eq(aw["waz"]!["25"]!.ToString(), "C", "WAZ zona 25 confermata");
                 db.Enqueue(id, "qrz"); db.Enqueue(id, "qrz"); Eq(db.Queue().Count, 1, "coda senza doppioni");

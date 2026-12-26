@@ -1082,7 +1082,7 @@ public sealed partial class Backend : IDisposable
 
             case "psk.fetch": return await PskFetch();
 
-            case "stats": return _db.Stats();
+            case "stats": return _db.Stats(Cfg("grid"));
             case "awards": return _db.Awards();
 
             case "map.qsos":

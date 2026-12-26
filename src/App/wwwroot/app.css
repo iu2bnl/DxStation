@@ -489,3 +489,22 @@ table.prop th.now { color: var(--accent); }
 .ctmap { max-height: 46vh; overflow: auto; } .ctspot { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; width: 100%; padding: 3px 8px; margin-bottom: 1px; border-color: transparent; background: none; text-align: left; align-items: baseline; } .ctspot small { color: var(--muted); } .ctspot.old { opacity: .45; } .ctspot.mult b, .ctspot.mult small { color: var(--new); } .cthere { font: 700 12px var(--mono); color: var(--accent); border-bottom: 1px solid var(--accent); padding: 2px 8px; }
 .ctmults { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 10px; } .ctmults span { min-width: 30px; text-align: center; padding: 1px 5px; border-radius: 4px; font: 600 11.5px var(--mono); border: 1px solid var(--line); color: var(--muted); } .ctmults .have { background: color-mix(in srgb, var(--ok) 22%, transparent); border-color: var(--ok); color: var(--text); }
 @media (max-width: 1150px) { .ctgrid { grid-template-columns: minmax(0, 1fr); } .cttiles { grid-template-columns: repeat(3, 1fr); } }
+
+/* Livestream di Club Log */
+.lspage { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 12px 14px; gap: 10px; box-sizing: border-box; }
+.lsbar { gap: 8px; flex-wrap: wrap; }
+.lschips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; max-height: 64px; overflow: auto; }
+.lschips button.active { border-color: var(--amber); color: var(--amber); }
+.lsmain { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; }
+.lsframe { min-height: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+.lsframe iframe { width: 100%; height: 100%; border: 0; display: block; }
+.lsside { min-height: 0; overflow: auto; }
+.lsmatrix { border-collapse: separate; border-spacing: 2px; width: 100%; font-size: 11px; }
+.lsmatrix th { color: var(--muted); font-weight: 600; font-family: var(--mono); padding: 0 2px; text-align: center; }
+.lsmatrix tbody th { text-align: left; white-space: nowrap; }
+.lsmatrix td { height: 16px; border-radius: 3px; background: var(--panel2); border: 1px solid var(--line); }
+.lsmatrix td.w, .lslegend .w { background: var(--amber); border-color: var(--amber); }
+.lsmatrix td.c, .lslegend .c { background: var(--ok); border-color: var(--ok); }
+.lslegend { gap: 6px; font-size: 11px; color: var(--muted); margin-top: 6px; }
+.lslegend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+@media (max-width: 1100px) { .lsmain { grid-template-columns: 1fr; grid-template-rows: minmax(420px, 1fr) auto; } }

@@ -10,6 +10,7 @@ import { active, planned, dxmap } from './dxped.js';
 import contest from './contest.js';
 import contestcal from './contestcal.js';
 import prop from './prop.js';
+import livestream from './livestream.js';
 import awardmaps, { marathon } from './awardmaps.js';
 import awards from './awards.js';
 import sync from './sync.js';
@@ -41,6 +42,7 @@ const VIEWS = [
   ['contest', 'Contest', contest, '\uE7C1', 'DX E CONTEST', 'inserimento veloce, doppi, moltiplicatori, punteggio e file Cabrillo'],
   ['contestcal', 'Calendario contest', contestcal, '\uE787', 'DX E CONTEST', 'contest italiani, europei e mondiali, con date e orari'],
   ['prop', 'Propagazione', prop, '\uE753', 'DX E CONTEST', 'le ore migliori per banda verso il paese che cerchi'],
+  ['livestream', 'Livestream', livestream, '\uE714', 'DX E CONTEST', 'il log in diretta di una stazione su Club Log, con i tuoi QSO e gli spot'],
   ['awards', 'Diplomi', awards, '\uE734', 'DIPLOMI', 'tutti i diplomi, collegati e confermati'],
   ['awardmaps', 'Mappe dei diplomi', awardmaps, '\uE707', 'DIPLOMI', 'contee, province, prefetture, isole, castelli e parchi'],
   ['marathon', 'CQ Marathon', marathon, '\uE916', 'DIPLOMI', 'paesi e zone collegati nell\'anno'],

@@ -16,6 +16,28 @@ public sealed partial class Backend
     public Action<string>? InstallUpdate { get; set; }
 
     private static readonly HttpClient DxHttp = MakeHttp();
+
+    // ---------- livestream di Club Log ----------
+    public const string LivestreamBase = "https://clublog.org/livestream/";
+    /// <summary>Solo le pagine di livestream di Club Log possono aprirsi dentro la cornice della pagina Livestream.</summary>
+    public static bool LivestreamFrameOk(string uri) => uri.StartsWith(LivestreamBase, StringComparison.OrdinalIgnoreCase);
+    private object? _lsCache; private DateTime _lsAt;
+    /// <summary>Elenco pubblico dei livestream attivi su Club Log (al massimo una richiesta al minuto).</summary>
+    private async Task<object> Livestreams()
+    {
+        if (_lsCache != null && DateTime.UtcNow - _lsAt < TimeSpan.FromSeconds(60)) return _lsCache;
+        var list = ParseLivestreams(await DxHttp.GetStringAsync("https://clublog.org/livestreams.php?api=1"));
+        _lsCache = list; _lsAt = DateTime.UtcNow; return list;
+    }
+    /// <summary>[["9N1CA","369","2026-12-26 12:57","https://..."], ...] → nominativo, QSO, ultimo QSO (UTC).</summary>
+    public static List<object> ParseLivestreams(string json)
+    {
+        var o = new List<object>();
+        foreach (var r in JsonNode.Parse(json) as JsonArray ?? [])
+            if (r is JsonArray a && a.Count >= 3 && a[0]?.ToString() is { Length: > 0 } c)
+                o.Add(new { call = c.ToUpperInvariant(), qsos = long.TryParse(a[1]?.ToString(), out var n) ? n : 0, last = a[2]?.ToString() ?? "" });
+        return o;
+    }
     private static HttpClient MakeHttp()
     {
         var h = new HttpClient(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(30) };
@@ -532,6 +554,7 @@ public sealed partial class Backend
         {
             case "test.spot": if (_dxTimer == null && ClusterClient.ParseSpot(S(a, "line")) is { } ts) OnSpot(ts); return true; // solo per le prove, mai con internet attivo
             case "dx.list": return DxList();
+            case "livestreams": return await Livestreams();
             case "dx.refresh": if (!CfgBool("dx.enabled")) throw new Exception("Gli elenchi delle DXpedition sono disattivati nelle Impostazioni"); if (DateTime.UtcNow - _dxAt < TimeSpan.FromMinutes(2)) throw new Exception("Elenchi aggiornati da poco: riprova fra un paio di minuti"); await RefreshDx(false); return DxList();
             case "dx.spots": lock (_sync) return _spotRows.Select(x => x.Row).ToList();
             case "dx.favorite":

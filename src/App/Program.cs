@@ -218,7 +218,8 @@ public sealed class MainWindow : Window
                 e.Cancel = true; OpenExternal(e.Uri);
             };
             // le mappe sono in cornici: anche da lì i collegamenti si aprono nel browser
-            core.FrameNavigationStarting += (_, e) => { if (e.Uri.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !e.Uri.StartsWith("https://app.dxstation/", StringComparison.OrdinalIgnoreCase)) { e.Cancel = true; OpenExternal(e.Uri); } };
+            // eccezione: la pagina Livestream mostra in una cornice il livestream di Club Log
+            core.FrameNavigationStarting += (_, e) => { if (e.Uri.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !e.Uri.StartsWith("https://app.dxstation/", StringComparison.OrdinalIgnoreCase) && !Backend.LivestreamFrameOk(e.Uri)) { e.Cancel = true; OpenExternal(e.Uri); } };
             core.Navigate("https://app.dxstation/index.html");
             if (Program.Minimized && WindowState == WindowState.Minimized) Hide();
             if (Environment.GetEnvironmentVariable("DXSTATION_OFFLINE") != "1") _backend.StartOnline();
