@@ -218,7 +218,8 @@ static class Tests
         double At(double el) { while (true) { var n = TxEngine.Now(); if (n % T >= el && n % T < el + 0.06) return Math.Floor(n / T) * T; Thread.Sleep(5); } }
         Thread.Sleep(4000);
         double s0 = At(0.6); st.Tx.Call("CQ K1XYZ FN42", "K1XYZ", -5, s0 - T); Wait(() => st.Radio.Ptt, 0.3); st.Tx.StopNow(); st.Tx.Call("CQ K1XYZ FN42", "K1XYZ", -5, s0 - T); Check(Wait(() => st.Radio.Ptt, 0.3), "fermata e richiamata nello stesso turno: riparte subito"); st.Tx.StopNow(); Thread.Sleep(500);
-        s0 = At(0.85); st.Tx.Call("CQ K1XYZ FN42", "K1XYZ", -5, s0 - T); Check(st.Tx.NextIn() == 0 && Wait(() => st.Radio.Ptt, 0.3), "doppio clic a turno iniziato: in trasmissione subito");
+        s0 = At(0.85); st.Tx.Call("CQ K1XYZ FN42", "K1XYZ", -5, s0 - T); double lateIn = st.Tx.NextIn(), lateEl = TxEngine.Now() - s0; var lateSw = System.Diagnostics.Stopwatch.StartNew(); bool lateOn = Wait(() => st.Radio.Ptt, 0.3);
+        Check(lateIn == 0 && lateOn, $"doppio clic a turno iniziato: in trasmissione subito (clic a {lateEl:0.00} s, attesa prevista {lateIn:0.00} s, PTT {(lateOn ? $"dopo {lateSw.ElapsedMilliseconds} ms" : "non premuto entro 0,3 s")})");
         Check(Wait(() => !st.Radio.Ptt, 4) && st.Radio.OffAt < s0 + 0.5 + FtxMode.Ft2.Duration + 0.4, $"la trasmissione in ritardo finisce al momento solito ({st.Radio.OffAt - s0:0.00} s)");
         Check(Heard("K1XYZ IK1ABC JN45", 3), "messaggio senza l'inizio decodificato dall'altra stazione"); st.Tx.StopNow();
         s0 = At(1.9); int k = st.Radio.Keys; st.Tx.Call("CQ K1XYZ FN42", "K1XYZ", -5, s0 - T); double w = st.Tx.NextIn(); Thread.Sleep(600); Check(st.Radio.Keys == k && w > 5 && w < 5.8, $"troppo tardi: aspetta il turno dopo ({w:0.0} s)"); st.Tx.StopNow();
@@ -289,8 +290,17 @@ static class Tests
     public static async Task<int> Live(string resDir)
     {
         ThreadPool.SetMinThreads(64, 64);
-        foreach (var l in new[] { Task.Run(TxSafety1), Task.Run(TxLate), Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), Task.Run(TxSafety2), Task.Run(TxSafety3), Task.Run(TxCat), Task.Run(() => TxBackend(resDir)), Task.Run(StationTests.Cat), Task.Run(StationTests.Psk), Task.Run(StationTests.Audio), Task.Run(StationTests.Jtdx), Task.Run(() => StationTests.Full(resDir)) }) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
-        Console.WriteLine("FINE"); return 0;
+        await RunLive(resDir);
+        Console.WriteLine($"RISULTATO: {_pass} superati, {_fail} falliti");
+        return _fail == 0 ? 0 : 1;
+    }
+
+    /// <summary>Le prove in tempo reale, una alla volta: insieme saturano un PC da 4 core e i tempi misurati (decimi di secondo) non tornano.</summary>
+    private static async Task RunLive(string resDir)
+    {
+        Console.WriteLine("== Trasmissione in tempo reale ==");
+        Func<Task>[] live = [() => Task.Run(TxSafety1), () => Task.Run(TxLate), () => Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), () => Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), () => Task.Run(TxSafety2), () => Task.Run(TxSafety3), () => Task.Run(TxCat), () => TxBackend(resDir), () => Task.Run(StationTests.Cat), () => Task.Run(StationTests.Psk), () => Task.Run(StationTests.Audio), () => Task.Run(StationTests.Jtdx), () => Task.Run(() => StationTests.Full(resDir))];
+        foreach (var l in live) try { await l(); } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
     }
 
     /// <summary>Senza le prove in tempo reale, da eseguire a parte con «live» quando il PC è carico.</summary>
@@ -299,12 +309,11 @@ static class Tests
     public static async Task<int> Run(string resDir)
     {
         resDir = Path.GetFullPath(resDir);
-        // prove della trasmissione in tempo reale: indipendenti fra loro, quindi in parallelo con le altre
+        // prove della trasmissione in tempo reale: girano una alla volta dopo le altre (RunLive)
         foreach (var fm in new[] { FtxMode.Ft8, FtxMode.Ft4, FtxMode.Ft2 })
             Check(new[] { 0.0, 0.1, 0.2, 0.5 }.All(d => TxEngine.HoldUntil(fm, d) <= TxEngine.LastStart(fm, d) - 0.1), $"{fm.Name}: con il PC occupato il turno di trasmissione non salta");
         // le prove in tempo reale occupano un thread ciascuna: senza questi in più, timer e audio simulato resterebbero in coda
         ThreadPool.SetMinThreads(64, 64);
-        var live = Quiet ? [] : new[] { Task.Run(TxSafety1), Task.Run(TxLate), Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), Task.Run(TxSafety2), Task.Run(TxSafety3), Task.Run(TxCat), Task.Run(() => TxBackend(resDir)), Task.Run(StationTests.Cat), Task.Run(StationTests.Psk), Task.Run(StationTests.Audio), Task.Run(StationTests.Jtdx), Task.Run(() => StationTests.Full(resDir)) };
         Console.WriteLine("== Trasmissione ==");
         TxMessages();
         Console.WriteLine("== ADIF ==");
@@ -628,10 +637,12 @@ static class Tests
         finally { try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(tmp, true); } catch { } }
 
         Console.WriteLine();
-        // seconda ondata: all'avvio toglierebbero tempo alle prove di trasmissione, che misurano decimi di secondo
+        // prove con la radio simulata, in parallelo con le altre: finiscono prima delle prove in tempo reale
         var radio = new[] { Task.Run(StationTests.Panel), Task.Run(() => StationTests.Mox(resDir)), Task.Run(() => CwTests.Station(resDir)), Task.Run(() => LevelTests.Run(resDir)) };
         await DxStation.Tools.DxTests.Run(resDir);
-        foreach (var l in live.Concat(radio)) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
+        foreach (var l in radio) try { await l; } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
+        // a PC libero e una alla volta: misurano decimi di secondo con l'orologio vero
+        if (!Quiet) await RunLive(resDir);
         ContestTests2.Run(resDir); ExtrasTests.Wav(); ExtrasTests.Run(resDir);
         SyncTests.Run(resDir); // da sola: per qualche secondo i servizi online rispondono finti a tutto il programma
         // dopo le prove che misurano i tempi: la decodifica CW occupa il processore, il manipolatore misura i millisecondi
