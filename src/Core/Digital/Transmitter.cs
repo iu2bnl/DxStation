@@ -142,7 +142,7 @@ public sealed class TxEngine : IDisposable
     private readonly object _st = new(), _io = new();
     private readonly Timer _tick, _kill; private int _inTick;
     private IPtt? _ptt; private IAudioSink? _sink;
-    private volatile bool _armed, _keyed, _abort; private bool _tune;
+    private volatile bool _armed, _keyed, _abort, _starting; private bool _tune; // _starting: turno già preso, audio e PTT in apertura
     private double _end, _watch; private long _done = long.MinValue, _heardSlot = long.MinValue, _lateSlot = long.MinValue; private TxStep _stepOnAir;
     private double _lastFrom, _lastTo;
     private readonly List<TxLine> _lines = new();
@@ -207,7 +207,7 @@ public sealed class TxEngine : IDisposable
     /// <summary>Secondi che mancano alla prossima trasmissione; 0 se si sta trasmettendo o si parte adesso.</summary>
     public double NextIn()
     {
-        if (!_armed || _keyed) return 0;
+        if (!_armed || _keyed || _starting) return 0;
         var m = _rx.Mode; double now = Now(); long slot = (long)Math.Floor(now / m.Slot); double el = now - slot * m.Slot;
         if (slot % 2 == Parity) { if (slot != _done && el <= (slot == _lateSlot ? LateStart(m, PttDelay) : LastStart(m, PttDelay))) return 0; return 2 * m.Slot - el; }
         return m.Slot - el;
@@ -331,9 +331,14 @@ public sealed class TxEngine : IDisposable
             string? msg; TxStep step;
             lock (_st) { msg = Seq.Next(); step = Seq.Step; }
             if (msg == null) return;
-            _done = slot; _stepOnAir = step;
-            if (Key((r, f) => Compose(m, msg, step, f, r), s0 + 0.5 - m.Lead, s0 + 0.5 + (slot == _lateSlot ? (MaxLost + 0.05) * m.Duration : MaxLate(m) + 0.2), msg, false))
-                Add(_lineOnAir = new TxLine(DateTime.UnixEpoch.AddSeconds(s0), true, msg, 0, Freq));
+            // fra il turno preso e il PTT premuto passano alcuni millisecondi: intanto NextIn deve dire «si parte adesso», non «il turno dopo»
+            _starting = true; _done = slot; _stepOnAir = step;
+            try
+            {
+                if (Key((r, f) => Compose(m, msg, step, f, r), s0 + 0.5 - m.Lead, s0 + 0.5 + (slot == _lateSlot ? (MaxLost + 0.05) * m.Duration : MaxLate(m) + 0.2), msg, false))
+                    Add(_lineOnAir = new TxLine(DateTime.UnixEpoch.AddSeconds(s0), true, msg, 0, Freq));
+            }
+            finally { _starting = false; }
             Changed?.Invoke();
         }
         catch (Exception ex) { Fail(ex.Message); }
