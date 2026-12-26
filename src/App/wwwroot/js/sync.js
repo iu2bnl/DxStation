@@ -17,7 +17,7 @@ const DL = {
 const DONE = {
   lotw: r => `LoTW: ${num(r.total)} conferme ricevute, ${num(r.matched)} abbinate al log`,
   eqsl: r => `eQSL: ${num(r.total)} conferme ricevute, ${num(r.matched)} abbinate al log`,
-  qrz: r => `QRZ.com: ${num(r.total)} QSO letti, ${num(r.matched)} già nel log, ${num(r.added)} aggiunti`,
+  qrz: r => `QRZ.com: ${num(r.total)} QSO letti, ${num(r.matched)} già nel log, ${num(r.added)} aggiunti, ${num(r.confirmed)} confermati`,
   clublog: r => `Club Log: ${num(r.total)} QSO sul servizio, ${num(r.matched)} trovati nel log (${num(r.uploaded)} segnati come caricati), ${num(r.lotw)} conferme LoTW nuove, ${num(r.matches)} abbinamenti nuovi` + (r.unmatched ? `. ${num(r.unmatched)} QSO di Club Log non sono nel log.` : ''),
 };
 

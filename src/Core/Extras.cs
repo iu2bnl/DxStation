@@ -191,7 +191,7 @@ public sealed partial class Backend
                 {
                     id = Q(q, "id"), call = Q(q, "call"), date = Q(q, "qso_date"), time = Q(q, "time_on"), band = Q(q, "band"), mode = Db.DisplayMode(q),
                     lotw = St(Q(q, "lotw_qsl_rcvd") == "Y", Q(q, "lotw_qsl_sent") == "Y"), eqsl = St(Q(q, "eqsl_qsl_rcvd") == "Y", Q(q, "eqsl_qsl_sent") == "Y"),
-                    qrz = St(Q(q, "qrzcom_qso_download_status") == "Y", Q(q, "qrzcom_qso_upload_status") == "Y"), card = St(Q(q, "qsl_rcvd") == "Y", Q(q, "qsl_sent") == "Y"),
+                    qrz = St(Q(q, "app_qrzlog_status") == "C", Q(q, "qrzcom_qso_upload_status") == "Y"), card = St(Q(q, "qsl_rcvd") == "Y", Q(q, "qsl_sent") == "Y"),
                 }),
                 more = Math.Max(0, x.Qsos.Count - 12),
             }),

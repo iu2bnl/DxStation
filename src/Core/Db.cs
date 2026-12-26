@@ -263,6 +263,15 @@ public sealed class Db : IDisposable
         return r as long?;
     }
 
+    /// <summary>Come FindDuplicate, ma tutti i QSO che corrispondono, dal più vicino come orario.</summary>
+    public List<long> FindDuplicates(IReadOnlyDictionary<string, string> q, int windowSec)
+    {
+        long ts = ComputeTs(q);
+        return Query($"SELECT id FROM qso WHERE call=$c AND band=$b AND {ModeSql}=$m AND ts BETWEEN $a AND $z ORDER BY abs(ts-$t), id",
+            ("$c", q.GetValueOrDefault("call", "").ToUpperInvariant()), ("$b", q.GetValueOrDefault("band", "").ToLowerInvariant()),
+            ("$m", DisplayMode(q)), ("$a", ts - windowSec), ("$z", ts + windowSec), ("$t", ts)).Select(r => Convert.ToInt64(r["id"])).ToList();
+    }
+
     public static string DisplayMode(IReadOnlyDictionary<string, string> q)
     {
         var s = q.GetValueOrDefault("submode", "");

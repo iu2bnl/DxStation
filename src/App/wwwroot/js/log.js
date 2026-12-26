@@ -3,7 +3,7 @@ import { S, call, on, h, t, esc, toast, openModal, closeModal, confirmDialog, do
 import { loadQrzCard } from './qrzcard.js';
 import { saveStation } from './settings.js';
 import { refreshLog } from './logrefresh.js';
-import { awardPage, FIELD_GROUPS, columns, colLabel, template, tableWidth, cell, details, input, otherKeys } from './fields.js';
+import { awardPage, FIELD_GROUPS, columns, colLabel, template, tableWidth, cell, details, input, otherKeys, qrzOk } from './fields.js';
 
 const ROW = 32, PAGE = 200;
 
@@ -11,7 +11,7 @@ function qslBadges(q) {
   const b = (on, l, title) => `<span class="badge ${on ? 'ok' : ''}" title="${title}">${l}</span>`;
   return b(q.lotw_qsl_rcvd === 'Y', 'L', 'LoTW: ' + (q.lotw_qsl_rcvd === 'Y' ? 'confermato' : q.lotw_qsl_sent === 'Y' ? 'inviato' : 'non inviato')) +
     b(q.eqsl_qsl_rcvd === 'Y', 'E', 'eQSL: ' + (q.eqsl_qsl_rcvd === 'Y' ? 'confermato' : q.eqsl_qsl_sent === 'Y' ? 'inviato' : 'non inviato')) +
-    b(q.qrzcom_qso_download_status === 'Y', 'Q', 'QRZ.com: ' + (q.qrzcom_qso_download_status === 'Y' ? 'confermato' : q.qrzcom_qso_upload_status === 'Y' ? 'inviato' : 'non inviato')) +
+    b(qrzOk(q), 'Q', 'QRZ.com: ' + (qrzOk(q) ? 'confermato' : q.app_qrzlog_status === 'N' ? 'non confermato' : q.qrzcom_qso_upload_status === 'Y' ? 'inviato, conferma non nota' : 'non inviato')) +
     b(q.clublog_qso_upload_status === 'Y', 'C', 'Club Log: ' + (q.clublog_qso_upload_status === 'Y' ? 'caricato' : 'non caricato'));
 }
 
@@ -31,7 +31,7 @@ function bulkEdit(ids, onSaved) {
         field('Nominativo di stazione', inp('station_callsign', 'mono'), 'c4'), field('Mio locatore', inp('my_gridsquare', 'mono'), 'c4'), field('Contest (CONTEST_ID)', inp('contest_id', 'mono'), 'c4'),
         field('Antenna', inp('my_antenna'), 'c6'), field('Radio', inp('my_rig'), 'c6'),
         field(t('Commento'), inp('comment'), 'c12'),
-        field('LoTW ricevuta', yn('lotw_qsl_rcvd'), 'c3'), field('eQSL ricevuta', yn('eqsl_qsl_rcvd'), 'c3'), field('QRZ.com inviata', yn('qrzcom_qso_upload_status'), 'c3'), field('QRZ.com ricevuta', yn('qrzcom_qso_download_status'), 'c3'),
+        field('LoTW ricevuta', yn('lotw_qsl_rcvd'), 'c3'), field('eQSL ricevuta', yn('eqsl_qsl_rcvd'), 'c3'), field('QRZ.com inviata', yn('qrzcom_qso_upload_status'), 'c3'), field('QRZ.com confermata', (f.app_qrzlog_status = select([['', 'non cambiare'], ['C', 'Sì'], ['N', 'No']], '')), 'c3'),
         field('Cartacea inviata', yn('qsl_sent'), 'c3'), field('Cartacea ricevuta', yn('qsl_rcvd'), 'c3'),
         field('Un altro campo', otherK, 'c6'), field('Valore', otherV, 'c6'))),
     h('footer', null,

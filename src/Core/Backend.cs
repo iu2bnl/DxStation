@@ -784,20 +784,29 @@ public sealed partial class Backend : IDisposable
         }
         else if (service == "qrz")
         {
-            // QRZ: si scarica tutto il logbook (poi solo i QSO cambiati). Quelli già a log vengono segnati come presenti su QRZ
-            // e, se confermati, come conferma QRZ; quelli che mancano nel log vengono aggiunti.
-            var since = _db.GetSetting("qrz.lastSync") ?? "";
-            var recs = await _online.DownloadQrz(since, n => Emit("toast", new { kind = "info", text = $"QRZ.com: {n} QSO scaricati…" }));
+            // QRZ: si scarica sempre tutto il logbook, perché una conferma dell'altra stazione può non cambiare la data di modifica
+            // del QSO. Quelli già a log prendono lo stato di QRZ (confermato o no); quelli che mancano nel log vengono aggiunti.
+            // Un collegamento può essere doppio, nel log e su QRZ: ogni riga di QRZ va al QSO più vicino non ancora abbinato, e se non ne
+            // restano una riga non confermata non copre una conferma già letta.
+            int confirmed = 0; var taken = new Dictionary<long, bool>();
+            var recs = await _online.DownloadQrz("", n => Emit("toast", new { kind = "info", text = $"QRZ.com: {n} QSO scaricati…" }));
             var add = new List<Dictionary<string, string>>();
             foreach (var rec in recs)
             {
                 total++;
                 QrzFlags(rec);
-                if (_db.FindDuplicate(rec, 900) is not { } id) { add.Add(rec); continue; }
+                if (QrzConfirmed(rec)) confirmed++;
+                var same = _db.FindDuplicates(rec, 900);
+                if (same.Count == 0) { add.Add(rec); continue; }
                 matched++;
+                var free = same.Where(x => !taken.ContainsKey(x)).ToList();
+                var id = free.Count > 0 ? free[0] : same[0];
+                if (free.Count == 0 && (taken[id] || !QrzConfirmed(rec))) continue;
+                taken[id] = QrzConfirmed(rec);
                 var q = _db.Get(id)!; bool ch = false;
-                foreach (var k in new[] { "qrzcom_qso_upload_status", "qrzcom_qso_upload_date", "qrzcom_qso_download_status", "qrzcom_qso_download_date" })
-                    if (rec.TryGetValue(k, out var v) && q.GetValueOrDefault(k) != v && !(k == "qrzcom_qso_download_status" && q.GetValueOrDefault(k) == "Y")) { q[k] = v; ch = true; }
+                foreach (var k in new[] { "qrzcom_qso_upload_status", "qrzcom_qso_upload_date", "app_qrzlog_status", "app_qrzlog_qsldate" })
+                    if (rec.TryGetValue(k, out var v) && q.GetValueOrDefault(k) != v) { q[k] = v; ch = true; }
+                if (rec.ContainsKey("app_qrzlog_status") && !QrzConfirmed(rec) && q.Remove("app_qrzlog_qsldate")) ch = true;
                 foreach (var k in new[] { "gridsquare", "name", "qth", "state", "cnty", "cqz", "ituz", "iota" })
                     if (!q.ContainsKey(k) && rec.TryGetValue(k, out var v) && v.Length > 0) { q[k] = v; ch = true; }
                 if (ch) _db.Save(q);
@@ -805,14 +814,14 @@ public sealed partial class Backend : IDisposable
             }
             if (add.Count > 0)
             {
-                foreach (var r in add) { r.Remove("app_qrzlog_logid"); r.Remove("app_qrzlog_status"); r.Remove("app_qrzlog_qsldate"); }
+                foreach (var r in add) { r.Remove("app_qrzlog_logid"); r["qrzcom_qso_download_status"] = "Y"; r["qrzcom_qso_download_date"] = DateTime.UtcNow.ToString("yyyyMMdd"); }
                 var (a, _, _) = _db.Import(add, Enrich);
                 unmatched = a; InvalidateSets();
             }
-            _db.SetSetting("qrz.lastSync", DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd"));
-            Log($"Download QRZ: {total} QSO, {matched} già a log, {unmatched} aggiunti");
+            _db.SetSetting("qrz.lastSync", DateTime.UtcNow.ToString("yyyy-MM-dd"));
+            Log($"Download QRZ: {total} QSO, {matched} già a log, {unmatched} aggiunti, {confirmed} confermati");
             Emit("log.changed", null);
-            return new { total, matched, unmatched, added = unmatched };
+            return new { total, matched, unmatched, added = unmatched, confirmed };
         }
         else if (service == "clublog")
         {
@@ -855,17 +864,20 @@ public sealed partial class Backend : IDisposable
         return new { total, matched, unmatched };
     }
 
-    /// <summary>Campi ADIF standard per un QSO letto dal logbook QRZ: è su QRZ e, se l'altro l'ha confermato, è confermato.</summary>
+    /// <summary>
+    /// Conferma dell'altra stazione su QRZ: la dice solo APP_QRZLOG_STATUS = C. QRZCOM_QSO_DOWNLOAD_STATUS = Y nello standard ADIF
+    /// vuol dire soltanto "scaricato da QRZ".
+    /// </summary>
+    public static bool QrzConfirmed(IReadOnlyDictionary<string, string> q) => q.TryGetValue("app_qrzlog_status", out var s) && s.Equals("C", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Prepara un QSO letto dal logbook QRZ: è su QRZ, e lo stato di conferma è scritto in modo uniforme.</summary>
     public static void QrzFlags(Dictionary<string, string> rec)
     {
         rec["qrzcom_qso_upload_status"] = "Y";
         if (!rec.ContainsKey("qrzcom_qso_upload_date") && rec.GetValueOrDefault("app_qrzlog_logid", "").Length > 0) rec["qrzcom_qso_upload_date"] = rec.GetValueOrDefault("qso_date", "");
-        if (rec.GetValueOrDefault("app_qrzlog_status", "").Equals("C", StringComparison.OrdinalIgnoreCase))
-        {
-            rec["qrzcom_qso_download_status"] = "Y";
-            var d = rec.GetValueOrDefault("app_qrzlog_qsldate", "").Replace("-", "");
-            if (d.Length >= 8) rec["qrzcom_qso_download_date"] = d[..8];
-        }
+        if (rec.TryGetValue("app_qrzlog_status", out var st)) rec["app_qrzlog_status"] = st.Trim().ToUpperInvariant();
+        var d = rec.GetValueOrDefault("app_qrzlog_qsldate", "").Replace("-", "");
+        if (QrzConfirmed(rec) && d.Length >= 8) rec["app_qrzlog_qsldate"] = d[..8]; else rec.Remove("app_qrzlog_qsldate");
     }
 
     // ================= comandi dall'interfaccia =================

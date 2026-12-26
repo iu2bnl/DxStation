@@ -248,7 +248,7 @@ Apri **Nuovo QSO** (`Ctrl+N`). Scrivi il nominativo: a destra compaiono paese, z
 Nel **Log** (`Ctrl+L`) il doppio clic apre la modifica di un QSO; `Canc` lo elimina. Con **Importa ADIF** carichi il log di un altro programma. I QSO già presenti non si duplicano: se il file contiene dati che nel log mancano, vengono completati.
 
 - **Tutti i campi**: DxStation conserva, mostra ed esporta tutti i campi ADIF del file, compresi quelli propri di Log4OM. La finestra **Modifica** li divide in Collegamento, Corrispondente, QSL e servizi, La mia stazione, Sole e contest, Altri campi.
-- **QSL e servizi**: nei dettagli del QSO vedi inviata e ricevuta, con la data, per LoTW, eQSL e **QRZ.com**. Per QRZ.com «ricevuta» vuol dire confermato sul Logbook: si aggiorna con **Scarica** in Sincronizzazione.
+- **QSL e servizi**: nei dettagli del QSO vedi inviata e ricevuta, con la data, per LoTW, eQSL e **QRZ.com**. Per QRZ.com «ricevuta» vuol dire che QRZ dichiara il QSO confermato dall'altra stazione. «Sì» = confermato, «No» = non confermato, «—» = non si sa ancora: succede con i QSO importati da altri programmi, che segnano solo se il QSO è stato **scaricato** da QRZ. Per saperlo premi **Scarica** in Sincronizzazione.
 - **Colonne**: scegli quali campi vedere nell'elenco e in che ordine.
 - **Cerca…** guarda anche in note, QTH, IOTA, POTA, SOTA, indirizzo, email, contea e QSL manager.
 - I **QSO nuovi** prendono da soli i dati della tua stazione (Impostazioni → Stazione), distanza e coordinate, e flusso solare con indici A e K dal bollettino pubblico del NOAA. Quest'ultimo si può disattivare nella stessa pagina.
@@ -267,7 +267,7 @@ Si configurano in **Impostazioni**; lo stato e i comandi sono in **Sincronizzazi
 | Servizio | Cosa serve |
 |---|---|
 | **LoTW** | TQSL installato, con certificato e *Station Location* già creati. Scrivi il nome esatto della Station Location. Per scaricare le conferme servono utente e password del sito LoTW. |
-| **QRZ.com Logbook** | La chiave API del tuo logbook (su QRZ.com: Logbook → Settings → API). Richiede un abbonamento QRZ. Carica i QSO e, con **Scarica da QRZ** nella pagina Sincronizzazione, scarica il logbook: i QSO che sono su QRZ ma non nel log vengono aggiunti, quelli già presenti vengono segnati come caricati, e quelli confermati dall'altra stazione come confermati su QRZ. La prima volta scarica tutto, poi solo i QSO cambiati. |
+| **QRZ.com Logbook** | La chiave API del tuo logbook (su QRZ.com: Logbook → Settings → API). Richiede un abbonamento QRZ. Carica i QSO e, con **Scarica da QRZ** nella pagina Sincronizzazione, scarica il logbook: i QSO che sono su QRZ ma non nel log vengono aggiunti, quelli già presenti vengono segnati come caricati, e di ognuno viene aggiornata la conferma dell'altra stazione. Ogni volta rilegge tutto il logbook, per non perdere le conferme arrivate dopo. |
 | **Club Log** | Il **token API** personale: su clublog.org apri *Settings → API*, scrivi un nome e premi *Create token*, poi copia il codice che comincia con `cl_` (Club Log lo mostra una volta sola) nel campo **Token API** e premi **Prova connessione**. Email, password e app password non servono più: la vecchia interfaccia di Club Log rispondeva «403 Forbidden» ai programmi nuovi. I QSO partono fino a 100 per volta. Il nominativo deve essere un log del tuo account Club Log. |
 | **eQSL.cc** | Utente e password, scritti come su eQSL con le stesse maiuscole, e il *QTH Nickname* (My Profile → QTH Profiles) se hai più profili. Le date del profilo devono comprendere i QSO. |
 | **HRDLog.net** | Nominativo e codice di upload (te lo manda HRDLog.net per email). HRDLog.net permette solo di caricare: non offre lo scarico del log o delle conferme. |
@@ -286,7 +286,7 @@ Ogni servizio nella pagina **Sincronizzazione** ha **Carica i non inviati** e **
 | Servizio | Cosa fa «Scarica conferme» |
 |---|---|
 | **LoTW** | Le conferme LoTW arrivate dall'ultimo scarico. |
-| **QRZ.com** | Tutto il logbook QRZ (poi solo i QSO cambiati): aggiunge i QSO che mancano, segna quelli già caricati e le conferme QRZ. |
+| **QRZ.com** | Tutto il logbook QRZ, ogni volta: aggiunge i QSO che mancano, segna quelli già caricati e aggiorna le conferme QRZ. |
 | **eQSL** | Le cartoline ricevute nell'inbox. |
 | **Club Log** | Segna come caricati i QSO che sono già su Club Log, segna le conferme LoTW che Club Log conosce e gli **abbinamenti** (il QSO è nel log dell'altra stazione, utile per le DXpedition e l'OQRS). Dice anche quanti QSO di Club Log non sono nel tuo log. |
 | **HRDLog** | Non disponibile: HRDLog.net non lo permette. |

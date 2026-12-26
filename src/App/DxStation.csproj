@@ -9,7 +9,7 @@
     <AssemblyName>DxStation</AssemblyName>
     <RootNamespace>DxStation.App</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>2.9.1</Version>
+    <Version>2.9.2</Version>
     <Product>DxStation</Product>
     <Description>Log di stazione per radioamatori</Description>
     <NoWarn>CA1416</NoWarn>

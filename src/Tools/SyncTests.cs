@@ -14,7 +14,8 @@ static class SyncTests
     {
         public readonly List<(string Url, Dictionary<string, string> Form)> Seen = new();
         public readonly List<(string Method, string Url, string Body, string Auth, string Agent)> Rest = new();
-        public int QrzFetches;
+        public string[] Extra = []; // altre righe del logbook QRZ, dopo le prime 251
+        public int QrzFetches; public string QrzFirst = "N"; // stato su QRZ del primo QSO (K1ABC)
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
             var body = req.Content == null ? "" : await req.Content.ReadAsStringAsync(ct);
@@ -67,14 +68,15 @@ static class SyncTests
             Interlocked.Increment(ref QrzFetches);
             long after = long.Parse(System.Text.RegularExpressions.Regex.Match(opt, @"AFTERLOGID:(\d+)").Groups[1].Value);
             var recs = new List<string>();
-            for (long id = Math.Max(1, after); id <= 251 && recs.Count < 250; id++)
+            for (long id = Math.Max(1, after); id <= 251 + Extra.Length && recs.Count < 250; id++)
             {
+                if (id > 251) { recs.Add(Extra[id - 252] + $"<app_qrzlog_logid:{id.ToString().Length}>{id}<eor>"); continue; }
                 string F(string k, string v) => $"<{k}:{v.Length}>{v}";
                 var call = id == 1 ? "K1ABC" : id == 2 ? "JA1XYZ" : $"DL{id}AB";
                 var date = id <= 2 ? "20260301" : "20250101";
                 var time = id == 1 ? "101000" : id == 2 ? "111500" : "1200";
                 recs.Add(F("call", call) + F("qso_date", date) + F("time_on", time) + F("band", "20m") + F("mode", "FT8") + F("station_callsign", "IK1ABC") +
-                         F("app_qrzlog_logid", id.ToString()) + (id <= 2 ? F("app_qrzlog_status", "C") + F("app_qrzlog_qsldate", "20260310") : F("app_qrzlog_status", "N")) +
+                         F("app_qrzlog_logid", id.ToString()) + (id == 1 && QrzFirst != "C" ? F("app_qrzlog_status", QrzFirst) : id <= 2 ? F("app_qrzlog_status", "C") + F("app_qrzlog_qsldate", "20260310") : F("app_qrzlog_status", "N")) +
                          (id == 3 ? F("comment", "73 & GL") : "") + "<eor>");
             }
             var adi = WebUtility.HtmlEncode(string.Join("\n", recs));
@@ -111,7 +113,9 @@ static class SyncTests
               "invio: il modo DATA diventa FT8 o FT4 se la frequenza è quella abituale, altrimenti resta");
         Check(Online.ClubLogFail(401, "{}")!.Fatal && Online.ClubLogFail(403, "{}")!.Fatal && Online.ClubLogFail(422, """{"error":{"message":"Bad band"}}""", "K1ABC")!.Rejected
               && Online.ClubLogFail(422, "{}", "K1ABC")!.Message.Contains("K1ABC") && !Online.ClubLogFail(429, "{}")!.Fatal && Online.ClubLogFail(201, "{}") == null, "Club Log: codici di risposta");
-        Check(f["qrzcom_qso_upload_status"] == "Y" && f["qrzcom_qso_download_status"] == "Y" && f["qrzcom_qso_download_date"] == "20260310", "QRZ: conferma nei campi ADIF standard");
+        Check(f["qrzcom_qso_upload_status"] == "Y" && Backend.QrzConfirmed(f) && f["app_qrzlog_qsldate"] == "20260310" && !f.ContainsKey("qrzcom_qso_download_status"), "QRZ: confermato solo con lo stato C, con la data");
+        Check(!Backend.QrzConfirmed(new Dictionary<string, string> { ["qrzcom_qso_download_status"] = "Y" }) && !Backend.QrzConfirmed(new Dictionary<string, string> { ["qrzcom_qso_download_status"] = "Y", ["app_qrzlog_status"] = "N" }),
+              "QRZ: «scaricato» non vuol dire confermato");
 
         // tutto il giro dentro DxStation
         var fake = new Fake();
@@ -184,17 +188,33 @@ static class SyncTests
 
             // scarico dal logbook QRZ: due pagine, un QSO già a log diventa confermato, gli altri vengono aggiunti
             var before = Do("qso.list", new { limit = 1 })["total"]!.GetValue<int>();
+            // come dopo un'importazione da un altro programma: scaricato = Sì, ma nessuna conferma dichiarata da QRZ
+            var id1 = long.Parse(Do("qso.list", new { search = "K1ABC" })["rows"]![0]!["id"]!.ToString());
+            Do("qso.bulkUpdate", new { ids = new[] { id1 }, fields = new Dictionary<string, string> { ["qrzcom_qso_download_status"] = "Y", ["qrzcom_qso_download_date"] = "20240401" } });
             var r = Do("sync.download", new { service = "qrz" });
+            Check(r["confirmed"]!.GetValue<int>() == 1, "QRZ: conta solo i QSO confermati");
             Check(r["total"]!.GetValue<int>() == 251 && r["matched"]!.GetValue<int>() == 1 && r["added"]!.GetValue<int>() == 250 && fake.QrzFetches == 2, "QRZ: logbook scaricato in due pagine");
             Check(Do("qso.list", new { limit = 1 })["total"]!.GetValue<int>() == before + 250, "QRZ: i QSO che mancano sono nel log");
             var k1 = Do("qso.list", new { search = "K1ABC" })["rows"]![0]!;
-            Check(k1["qrzcom_qso_upload_status"]?.ToString() == "Y" && k1["qrzcom_qso_download_status"]?.ToString() == "Y" && k1["rst_sent"]?.ToString() == "-10", "QRZ: il QSO già a log ha la conferma e tiene i suoi dati");
+            Check(k1["qrzcom_qso_upload_status"]?.ToString() == "Y" && k1["app_qrzlog_status"]?.ToString() == "N" && k1["qrzcom_qso_download_status"]?.ToString() == "Y" && k1["qrzcom_qso_download_date"]?.ToString() == "20240401" && k1["rst_sent"]?.ToString() == "-10", "QRZ: il QSO già a log risulta non confermato e tiene i suoi dati");
             var ja = Do("qso.list", new { search = "JA1XYZ" })["rows"]![0]!;
-            Check(ja["qrzcom_qso_upload_status"]?.ToString() == "Y" && ja["qrzcom_qso_download_status"]?.ToString() == "Y" && ja["app_qrzlog_logid"] == null && ja["country"]?.ToString() == "Japan", "QRZ: QSO aggiunto con paese e conferma, senza campi interni di QRZ");
+            Check(ja["qrzcom_qso_upload_status"]?.ToString() == "Y" && ja["app_qrzlog_status"]?.ToString() == "C" && ja["app_qrzlog_qsldate"]?.ToString() == "20260310" && ja["app_qrzlog_logid"] == null && ja["country"]?.ToString() == "Japan", "QRZ: QSO aggiunto con paese e conferma, senza campi interni di QRZ");
             Check(Do("qso.list", new { search = "DL3AB" })["rows"]![0]!["comment"]?.ToString() == "73 & GL", "QRZ: testo con & intatto");
             Check(Do("sync.status", new { })["qrzLastSync"]!.ToString().Length == 10, "QRZ: data dell'ultimo scarico");
-            fake.QrzFetches = 0; Do("sync.download", new { service = "qrz" });
-            lock (fake.Seen) Check(fake.Seen.Last(x => x.Url.Contains("qrz.com")).Form["OPTION"].Contains("MODSINCE:"), "QRZ: la volta dopo solo i QSO cambiati");
+            JsonNode K1() => Do("qso.list", new { search = "K1ABC" })["rows"]![0]!;
+            fake.QrzFetches = 0; fake.QrzFirst = "C"; r = Do("sync.download", new { service = "qrz" });
+            Check(r["confirmed"]!.GetValue<int>() == 2 && r["added"]!.GetValue<int>() == 0 && K1()["app_qrzlog_status"]?.ToString() == "C" && K1()["app_qrzlog_qsldate"]?.ToString() == "20260310", "QRZ: una conferma arrivata dopo viene segnata");
+            fake.QrzFirst = "N"; Do("sync.download", new { service = "qrz" });
+            Check(K1()["app_qrzlog_status"]?.ToString() == "N" && K1()["app_qrzlog_qsldate"] == null, "QRZ: una conferma tolta non resta segnata");
+            lock (fake.Seen) Check(!fake.Seen.Last(x => x.Url.Contains("qrz.com")).Form["OPTION"].Contains("MODSINCE:") && fake.QrzFetches == 4, "QRZ: ogni volta si rilegge tutto il logbook");
+            // lo stesso collegamento due volte nel log e tre su QRZ: ogni copia prende il suo stato, e una riga in più non toglie la conferma
+            static string Dup(string t, string s) => $"<call:6>OK1DUP<qso_date:8>20260228<time_on:{t.Length}>{t}<band:3>40m<mode:3>FT8<app_qrzlog_status:1>{s}" + (s == "C" ? "<app_qrzlog_qsldate:8>20260315" : "");
+            foreach (var tm in new[] { "191000", "191200" }) Do("qso.save", new { qso = new Dictionary<string, string> { ["call"] = "OK1DUP", ["qso_date"] = "20260228", ["time_on"] = tm, ["band"] = "40m", ["mode"] = "FT8" }, force = true });
+            fake.Extra = [Dup("191200", "C"), Dup("191000", "N"), Dup("191100", "N")];
+            Do("sync.download", new { service = "qrz" });
+            var dup = Do("qso.list", new { search = "OK1DUP" })["rows"]!.AsArray().ToDictionary(x => x!["time_on"]!.ToString(), x => x!["app_qrzlog_status"]?.ToString());
+            Check(dup.Count == 2 && dup["191200"] == "C" && dup["191000"] == "N", "QRZ: con i QSO doppi ogni copia prende il suo stato di conferma");
+            fake.Extra = [];
             var ex = Do("sync.export", new { service = "clublog" });
             Check(ex["count"]!.GetValue<int>() >= 1 && File.ReadAllText(ex["file"]!.ToString()).Contains("<EOH>"), "Club Log: file ADIF per l'arretrato");
         }

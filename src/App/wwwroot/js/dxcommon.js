@@ -43,7 +43,7 @@ export function work(c, khz, band) {
 export function sidePanel() {
   const info = h('div'), qrz = h('div'), el = h('aside', { class: 'preview dxside' });
   let cur = null, seq = 0, point = null;
-  const draw = w => { if (w.map && w.map.invalidateSize) w.map.invalidateSize(false); w.setTheme(isDark()); if (S.home) w.setHome(S.home); if (point) w.showDx(point); else w.clearDx(); };
+  const draw = w => { if (!w || !w.setTheme) return; if (w.map && w.map.invalidateSize) w.map.invalidateSize(false); w.setTheme(isDark()); if (S.home) w.setHome(S.home); if (point) w.showDx(point); else w.clearDx(); };
   const mini = frame('minimap.html', draw, 'minimap');
   const empty = h('div', { class: 'muted' }, 'Seleziona una riga per vedere i dettagli.');
   el.append(empty, info, mini, qrz); mini.classList.add('hidden');
