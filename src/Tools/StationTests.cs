@@ -125,6 +125,8 @@ static class StationTests
         y.Set("power", 50); r.MaxPower = 90; Tests.Check(Err(() => y.Set("power", 100)).Contains("90 W") && rig.Meters.PowerSet == 90, "pagina Radio: limite di potenza della radio spiegato"); r.MaxPower = 100; y.Set("power", 25);
         y.SelectBand("40m"); Tests.Check(rig.FreqMHz == 7.1 && rig.Mode == "LSB", "pagina Radio: tasto di banda"); y.StartTuner(); Tests.Eq(r.Tuned, 1, "pagina Radio: accordatore"); Thread.Sleep(550);
         r.TuneDead = true; var dead = ""; try { y.StartTuner(); } catch (Exception ex) { dead = ex.Message; } r.TuneDead = false; r.Tuned = 1; Tests.Check(dead.Contains("TUNE"), "pagina Radio: se l'accordo non parte lo si dice");
+        Tests.Check(Backend.PowerForLog(true, 50, "100") == "50" && Backend.PowerForLog(false, 50, "100") == "100" && Backend.PowerForLog(true, null, " 100 ") == "100" && Backend.PowerForLog(true, 0, "") == "",
+            "log: la potenza è quella impostata sulla radio, se collegata");
         var m = y.Memories(); Tests.Check(m.Count == 2 && m[0] is { No: 1, MHz: 14.195, Mode: "USB", Tag: "DX 20m" } && m[1].Mode == "CW", "pagina Radio: memorie: " + string.Join(", ", m));
         Thread.Sleep(5600); int n = r.Log.Count; Thread.Sleep(900); Tests.Check(r.Log.Count - n < 20, "pagina Radio: chiusa la pagina, la radio non viene più interrogata su tutto");
     }

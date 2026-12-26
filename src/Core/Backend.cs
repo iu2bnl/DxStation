@@ -383,7 +383,7 @@ public sealed partial class Backend : IDisposable
             };
             if (sub.Length > 0) q["submode"] = sub;
             if (f.Grid.Length > 0) q["gridsquare"] = f.Grid;
-            if (Cfg("power").Length > 0) q["tx_pwr"] = Cfg("power");
+            if (TxPower() is { Length: > 0 } pw) q["tx_pwr"] = pw;
             if (Cfg("operator").Length > 0) q["operator"] = Cfg("operator");
             Comments(q, Cfg("rx.mode"));
             if (Cfg("log.how") == "ask") AddPending(q); else SaveOwn(q);
@@ -391,6 +391,10 @@ public sealed partial class Backend : IDisposable
         }
         catch (Exception ex) { Log("QSO non salvato: " + ex.Message); Emit("toast", new { kind = "error", text = $"Il QSO con {f.Call} non è stato salvato: {ex.Message}" }); }
     }
+
+    /// <summary>Potenza da scrivere nel log: quella impostata sulla radio, se è collegata e la dice; altrimenti quella delle Impostazioni.</summary>
+    public static string PowerForLog(bool connected, int? set, string cfg) => connected && set is > 0 ? set.Value.ToString(CultureInfo.InvariantCulture) : cfg.Trim();
+    private string TxPower() => PowerForLog(_rig.Connected, _rig.Meters.PowerSet, Cfg("power"));
 
     /// <summary>Stato attuale del ricevitore e del trasmettitore.</summary>
     private ClientState OwnClient() => new(_rx.Running, Cfg("rx.mode"), (ulong)Math.Round(RxDial() * 1e6), _tx.Armed ? _tx.Seq.DxCall : "", _tx.Transmitting, _tx.Armed);

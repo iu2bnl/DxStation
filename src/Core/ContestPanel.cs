@@ -153,7 +153,7 @@ public sealed partial class Backend
         var now = DateTime.UtcNow; var rst = mode is "CW" or "RTTY" ? "599" : "59"; string Or(string k) => S(a, k).Trim() is { Length: > 0 } x ? x : rst;
         var q = new Dictionary<string, string>
         {
-            ["call"] = call, ["qso_date"] = now.ToString("yyyyMMdd"), ["time_on"] = now.ToString("HHmmss"), ["band"] = band, ["mode"] = mode, ["rst_sent"] = Or("rstS"), ["rst_rcvd"] = Or("rstR"), ["contest_id"] = Cfg("contest.name").Trim(), ["tx_pwr"] = Cfg("power"),
+            ["call"] = call, ["qso_date"] = now.ToString("yyyyMMdd"), ["time_on"] = now.ToString("HHmmss"), ["band"] = band, ["mode"] = mode, ["rst_sent"] = Or("rstS"), ["rst_rcvd"] = Or("rstR"), ["contest_id"] = Cfg("contest.name").Trim(), ["tx_pwr"] = TxPower(),
         };
         if (mhz > 0) q["freq"] = mhz.ToString("0.0#####", CultureInfo.InvariantCulture);
         if (IsSerial(r)) q["stx"] = NextNr(s).ToString(); if (MyExch(r) is { Length: > 0 } x) q["stx_string"] = x;

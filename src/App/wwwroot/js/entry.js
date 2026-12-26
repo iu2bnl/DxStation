@@ -6,7 +6,7 @@ import { FIELD } from './fields.js';
 const last = { band: '20m', mode: 'SSB', freq: '14.200' };
 
 export default function (view, params = {}) {
-  let timeLocked = false, checkSeq = 0, tm = null, callAt = 0;
+  let timeLocked = false, checkSeq = 0, tm = null, callAt = 0, pwrMine = false; // pwrMine: potenza scritta a mano, la radio non la cambia
   const p = params || {}, hook = p.hooks || {};
   if (p.band) last.band = p.band;
   if (p.mode) last.mode = p.mode;
@@ -21,7 +21,7 @@ export default function (view, params = {}) {
     mode: select(MODES, last.mode),
     rstS: h('input', { class: 'mono' }), rstR: h('input', { class: 'mono' }),
     name: h('input'), qth: h('input'), grid: h('input', { class: 'mono', maxlength: '8', value: p.grid || '' }),
-    pwr: h('input', { class: 'mono', value: S.settings.power || '' }),
+    pwr: h('input', { class: 'mono', value: S.settings.power || '', oninput: () => { pwrMine = true; } }),
     comment: h('input'),
   };
   // altri campi ADIF, in una sezione richiudibile
@@ -47,6 +47,7 @@ export default function (view, params = {}) {
   // nella pagina Radio banda, frequenza e modo seguono sempre la radio
   const RIG = { USB: 'SSB', LSB: 'SSB', CW: 'CW', CWR: 'CW', RTTY: 'RTTY', RTTYR: 'RTTY', AM: 'AM', AMN: 'AM', FM: 'FM', FMN: 'FM', PKTUSB: 'FT8' };
   const follow = r => {
+    if (r && r.connected && r.powerSet > 0 && !pwrMine) f.pwr.value = String(r.powerSet);
     if (!(r && r.connected && r.freq > 0)) return; f.freq.value = r.freq.toFixed(p.embed ? 4 : 3); const b = bandOf(r.freq), m = p.embed && RIG[r.mode]; let again = false;
     if (b && f.band.value !== b) { f.band.value = b; again = true; }
     if (m && f.mode.value !== m) { f.mode.value = m; defaultRst(); again = true; } if (again && p.embed) { check(); if (hook.checked) hook.checked(); }
@@ -68,7 +69,7 @@ export default function (view, params = {}) {
   function clear() {
     for (const k of ['call', 'name', 'qth', 'grid', 'comment']) f[k].value = '';
     for (const k of MORE) if (!KEEP.includes(k)) more[k].value = '';
-    timeLocked = false; lockBtn.textContent = 'Blocca ora'; callAt = 0;
+    timeLocked = false; lockBtn.textContent = 'Blocca ora'; callAt = 0; pwrMine = false;
     checkSeq++; clearTimeout(cardTm); cardCall = ''; card.replaceChildren(); card.classList.add('hidden');
     tick(); defaultRst(); renderInfo(null); f.call.focus(); if (p.embed) follow(S.rig);
   }
@@ -187,7 +188,7 @@ export default function (view, params = {}) {
 
   view.append(h('div', { class: 'split' }, form, h('div', null, info, card)));
   renderInfo(null);
-  if (p.embed) follow(S.rig); else setTimeout(() => f.call.focus(), 30);
+  if (p.embed) follow(S.rig); else { setTimeout(() => f.call.focus(), 30); if (S.rig && S.rig.connected && S.rig.powerSet > 0) f.pwr.value = String(S.rig.powerSet); }
   if (p.rstS) f.rstS.value = p.rstS; if (p.rstR) f.rstR.value = p.rstR;
   if (p.call) check();
 

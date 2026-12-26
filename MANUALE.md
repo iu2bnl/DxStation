@@ -51,6 +51,7 @@ La pagina **FT8-FT4-FT2** decodifica direttamente l'audio della radio, senza WSJ
 - PSK Reporter si può interrogare al massimo ogni 5 minuti: «Mi sentono» si aggiorna con quel ritmo, e mostra qualcosa solo dopo che hai trasmesso.
 - A sinistra c'è **Attività di banda** con tutti i messaggi; a destra **Frequenza RX**, con quello che trasmetti, quello che è per te e ciò che arriva sulla frequenza che segui (riga verde, `Ctrl`+clic sul waterfall).
 - **Solo nuovi** nasconde chi hai già collegato sulla banda. In **Cercati** scrivi nominativi, prefissi o locatori da evidenziare.
+- Durante un QSO la **mappa** a destra inquadra le due stazioni; quando il QSO finisce, o lo fermi, dopo qualche secondo torna alla vista di prima.
 - I messaggi compaiono anche sulla Mappa. Il doppio clic chiama la stazione, se hai configurato la trasmissione; altrimenti prepara un nuovo QSO.
 - L'**ora di Windows** deve essere giusta entro circa un secondo: se non lo è, il programma te lo dice. FT2 è più tollerante perché viene cercato in modo continuo.
 - In **Impostazioni → FT8-FT4-FT2** puoi avviarlo insieme al programma, cambiare la fascia da decodificare, i caratteri e l'ordine dei messaggi, salvare l'audio in WAV e scrivere `ALL.TXT`.

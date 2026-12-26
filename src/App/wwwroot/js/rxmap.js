@@ -16,6 +16,8 @@ export function rxMap() {
   const dxBar = h('div', { class: 'mapdx hidden' });
   const el = h('section', { class: 'rxmap' }, box, h('div', { class: 'mapchips' }, cHeard, cPsk), dxBar);
   let map = null, layers = null, closed = false, tm = 0, dxShown = '', svg = null, homeAt = '';
+  // durante un QSO la mappa inquadra le due stazioni; alla fine torna alla vista di prima
+  let before = null, framed = '', backTm = 0;
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const home = () => { const p = gridToLatLon(S.settings.grid); return p ? (Array.isArray(p) ? p : [p.lat, p.lon]) : null; };
 
@@ -74,9 +76,15 @@ export function rxMap() {
       if (at) {
         if (me) L.polyline(greatCircle(me, at), { renderer: svg, className: 'dxline' + (x.on ? ' on' : x.armed ? ' rx' : ''), weight: 2.5, color: x.on ? '#f87171' : '#fbbf24', interactive: false }).addTo(layers.dx);
         L.marker(at, { icon: L.divIcon({ className: '', html: `<div class="mapdxdot${x.on ? ' on' : ''}"></div>`, iconSize: [18, 18] }), interactive: false }).bindTooltip(dx, { permanent: true, direction: 'top', className: 'mapdxlabel', offset: [0, -8] }).addTo(layers.dx);
-        if (dxShown !== dx && me) { const b = L.latLngBounds([me, at]); if (!map.getBounds().pad(-.08).contains(b)) map.fitBounds(b.pad(.35), { maxZoom: 5 }); }
+        const live = !!(me && (x.on || x.armed));
+        if (live && framed !== dx) {
+          clearTimeout(backTm); backTm = 0; if (!before) before = { c: map.getCenter(), z: map.getZoom() }; framed = dx;
+          map.flyToBounds(L.latLngBounds([me, at]).pad(.3), { maxZoom: 7, duration: .8 });
+        } else if (!live && !before && dxShown !== dx && me) { const b = L.latLngBounds([me, at]); if (!map.getBounds().pad(-.08).contains(b)) map.fitBounds(b.pad(.35), { maxZoom: 5 }); }
       }
     }
+    // QSO finito (o fermato): dopo qualche secondo si torna alla vista di prima
+    if (before && !(dx && (x.on || x.armed)) && !backTm) backTm = setTimeout(() => { backTm = 0; const v = S.tx || {}; if (closed || !before || v.dx && (v.on || v.armed)) return; map.flyTo(before.c, before.z, { duration: .8 }); before = null; framed = ''; }, 4000);
     if (!dx || at) dxShown = dx;
   }
   const later = () => { if (!tm) tm = setTimeout(draw, 250); };
@@ -85,5 +93,5 @@ export function rxMap() {
   // la mappa si crea quando il riquadro ha davvero una dimensione
   const ro = new ResizeObserver(() => { if (!box.clientWidth) return; if (!map) start(); else map.invalidateSize(); }); ro.observe(box);
   const first = setTimeout(loadPsk, 800);
-  return { el, close() { closed = true; clearTimeout(first); clearTimeout(tm); clearInterval(timer); ro.disconnect(); offs.forEach(f => f()); document.removeEventListener('tx-changed', later); if (map) map.remove(); } };
+  return { el, close() { closed = true; clearTimeout(first); clearTimeout(tm); clearTimeout(backTm); clearInterval(timer); ro.disconnect(); offs.forEach(f => f()); document.removeEventListener('tx-changed', later); if (map) map.remove(); } };
 }
