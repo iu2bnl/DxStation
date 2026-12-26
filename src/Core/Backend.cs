@@ -995,7 +995,7 @@ public sealed partial class Backend : IDisposable
                 var w = _db.Worked(call, S(a, "band"), S(a, "mode"), ent?.Dxcc.ToString() ?? "", grid.Length >= 4 ? grid[..4] : "");
                 return new
                 {
-                    call, entity = ent, worked = w, previous = _db.ByCall(call).Take(8).ToList(),
+                    call, entity = ent, worked = w, previous = _db.ByCall(call), // tutti (fino a 50): servono alla griglia banda × modo di Nuovo QSO
                     distanceKm = dist, azimuth = az, azimuthLp = az.HasValue ? (az + 180) % 360 : null,
                     lat = pos?.Item1, lon = pos?.Item2,
                 };

@@ -1,6 +1,7 @@
-import { S, call, on, h, t, toast, confirmDialog, field, select, BANDS, MODES, bandOf, bandBadge, fmtDate, fmtTime, modeOf, utcNow, num, dist } from './core.js';
+import { S, call, on, h, t, toast, confirmDialog, field, select, BANDS, MODES, bandOf, utcNow, num, dist } from './core.js';
 import { loadQrzCard } from './qrzcard.js';
 import { FIELD } from './fields.js';
+import { workedCount, workedMatrix, workedList } from './worked.js';
 
 // Ricorda banda, modo e frequenza tra un QSO e l'altro
 const last = { band: '20m', mode: 'SSB', freq: '14.200' };
@@ -99,11 +100,11 @@ export default function (view, params = {}) {
         r.distanceKm != null ? [h('dt', null, t('Distanza')), h('dd', null, dist(r.distanceKm)),
           h('dt', null, t('Azimut')), h('dd', null, `${r.azimuth}° (via lunga ${r.azimuthLp}°)`)] : null,
         lookup && lookup.source ? [h('dt', null, 'Dati da'), h('dd', null, lookup.source)] : null) : null,
+      // come in Livestream: griglia banda × modo, poi gli ultimi QSO
       r.previous.length ? h('div', { style: 'margin-top:14px' },
-        h('h2', null, `Collegamenti precedenti (${r.previous.length})`),
-        h('table', { class: 'simple' }, h('tbody', null, r.previous.map(q => h('tr', null,
-          h('td', { class: 'mono' }, fmtDate(q.qso_date)), h('td', { class: 'mono' }, fmtTime(q.time_on)),
-          h('td', { html: bandBadge(q.band) }), h('td', null, modeOf(q)), h('td', { class: 'mono' }, `${q.rst_sent || ''}/${q.rst_rcvd || ''}`)))))) : null].filter(Boolean));
+        h('h2', null, `${r.call} ${t('nel tuo log')}`),
+        h('div', { class: 'hint', style: 'margin-bottom:8px' }, workedCount(r.previous)),
+        ...workedMatrix(r.previous), workedList(r.previous)) : null].filter(Boolean));
   }
 
   async function check() {
