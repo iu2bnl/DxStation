@@ -36,7 +36,7 @@ export default function (view, params = {}) {
   const saveBtn = h('button', { class: 'primary', onclick: save }, t('Salva QSO'), ' ', h('kbd', null, 'Invio'));
 
   function defaultRst() {
-    const v = ['CW', 'RTTY', 'PSK31'].includes(f.mode.value) ? '599' : ['FT8', 'FT4', 'JT65', 'JS8'].includes(f.mode.value) ? '-10' : '59';
+    const v = ['CW', 'RTTY', 'PSK31'].includes(f.mode.value) ? '599' : ['FT8', 'FT4', 'FT2', 'JT65', 'JS8'].includes(f.mode.value) ? '-10' : '59';
     f.rstS.value = v; f.rstR.value = v;
   }
   function tick() {

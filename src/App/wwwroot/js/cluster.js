@@ -53,7 +53,7 @@ function page(view, dxOnly) {
   const schedule = () => { if (!timer) timer = setTimeout(draw, 400); };
   const pick = e => { const r = e.target.closest('.trow'); return r && store.spots.find(s => s.key === r.dataset.key); };
   list.addEventListener('click', e => { const s = pick(e); if (!s) return; sel = s.key; for (const r of list.querySelectorAll('.trow')) r.classList.toggle('sel', r.dataset.key === sel); side.show({ call: s.call, spot: s, dx: dx.get(s.call) }); });
-  list.addEventListener('dblclick', e => { const s = pick(e); if (s) work(s.call, s.freq, s.band); });
+  list.addEventListener('dblclick', e => { const s = pick(e); if (s) work(s.call, s.freq, s.band, s.mode); });
   const loadDx = () => call('dx.list').then(r => { dx = new Map(r.items.filter(d => d.status === 'active').map(d => [d.call, d])); }).catch(() => { });
   const offs = [on('spot', schedule), on('cluster.status', schedule), on('cluster.web', schedule), on('dx.changed', loadDx)], tick = setInterval(schedule, 30000);
   loadDx(); draw();

@@ -359,6 +359,7 @@ const EXACT = {
   // --- log ---
   'LoTW: confermato': 'LoTW: confirmed', 'LoTW: inviato': 'LoTW: sent', 'LoTW: non inviato': 'LoTW: not sent',
   'eQSL: confermato': 'eQSL: confirmed', 'eQSL: inviato': 'eQSL: sent', 'eQSL: non inviato': 'eQSL: not sent',
+  "La radio ha ricevuto il comando ma non ha avviato l'accordo: tieni premuto TUNE sulla radio": "The radio received the command but did not start tuning: hold down TUNE on the radio",
   'QRZ.com: confermato': 'QRZ.com: confirmed', 'QRZ.com: non confermato': 'QRZ.com: not confirmed', 'QRZ.com: inviato, conferma non nota': 'QRZ.com: sent, confirmation unknown', 'QRZ.com: non inviato': 'QRZ.com: not sent',
   'QRZ.com: caricato': 'QRZ.com: uploaded', 'QRZ.com: non caricato': 'QRZ.com: not uploaded',
   'Club Log: caricato': 'Club Log: uploaded', 'Club Log: non caricato': 'Club Log: not uploaded',

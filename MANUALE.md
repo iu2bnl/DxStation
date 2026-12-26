@@ -129,6 +129,7 @@ Il programma comanda la radio con il cavo USB già usato per il CAT. Ogni valore
 - **Schermo vero della radio**: via CAT non si può leggere. Per vederlo serve un acquisitore HDMI/USB collegato all'uscita video della radio: poi premi **Mostra lo schermo della radio**. Senza, il programma disegna un suo display e, a ricezione avviata, spettro e waterfall dell'**audio** (circa 3,5 kHz), non lo scope a 100 kHz della radio.
 - Se cambi modo o accendi lo split e poi chiami in FT8, il programma rimette da solo DATA-U e toglie lo split prima di trasmettere.
 - **Avviso dal cluster**: sopra i riquadri compare una riga quando, **sulla banda dove sei**, il cluster segnala in SSB o CW un **paese nuovo** (fucsia) o una **banda nuova** (ambra) negli ultimi 15 minuti, con un suono (lo stesso interruttore del suono degli avvisi DX, in Impostazioni → DX e avvisi). **Vai** porta la radio sulla stazione e scrive il nominativo nel Nuovo QSO; **×** nasconde quell'avviso.
+- **Accorda** avvia l'accordatore interno. Alcune FT-710 accettano il comando ma non fanno partire l'accordo: in quel caso DxStation te lo dice, e devi tenere premuto **TUNE** sulla radio.
 - **Antenna (ROS)**, fra i pannelli dei comandi: a ogni trasmissione, in qualunque modo e con almeno 3 W, il programma legge il ROS dalla radio e lo salva per banda. Se cambia molto rispetto ai giorni precedenti (almeno 0,4, o un quarto del valore abituale) oppure supera 3 senza una storia, compare un avviso: controlla antenna, cavo e accordatore. Per ogni banda vedi l'ultimo valore e quello abituale.
 
 ### Contest in SSB e CW
@@ -178,7 +179,7 @@ La trasmissione non parte fuori dal CW o fuori dalle bande radioamatoriali, si f
 - **Attive ora** e **Pianificate**: le DXpedition in corso, con i giorni che restano, e il calendario delle prossime. Gli elenchi vengono da DXZone, 425 DX News, NG3K e DX-World e si rileggono ogni 30 minuti; senza internet vale l'ultima copia.
 - Un clic su una riga apre i dettagli: date, bande, modi, QSL, che cosa hai già a log, distanza e azimut, ultimi spot, mappa della rotta. La **stella** la mette tra le preferite.
 - **Mappa DXpedition**: in rosso quelle in aria, in verde le attive, in azzurro le pianificate.
-- **DX Cluster**: tutti gli spot, con filtri per banda, modo, frequenza e novità. Puoi usare più nodi insieme (Impostazioni → DX e avvisi); DxStation si ricollega da solo. Se nessun nodo risponde usa gli spot di DXSummit. Ai nodi viene inviato solo il tuo nominativo.
+- **DX Cluster**: tutti gli spot, con filtri per banda, modo, frequenza e novità. Puoi usare più nodi insieme (Impostazioni → DX e avvisi); DxStation si ricollega da solo. Se nessun nodo risponde usa gli spot di DXSummit. Ai nodi viene inviato solo il tuo nominativo. **Doppio clic** su uno spot: la radio va sulla frequenza e nel modo della stazione (CW, LSB o USB, DATA-U per FT8, FT4 e FT2) e si apre il nuovo QSO già compilato.
 - **Avvisi**: quando una DXpedition va in aria compare una notifica di Windows, con un suono. Scegli bande, modi, solo preferite e il suono in **Impostazioni → DX e avvisi**.
 - In **Impostazioni → Programma e copie** puoi avviare DxStation con Windows e tenerlo attivo vicino all'orologio quando chiudi la finestra. Chiudendo la finestra la trasmissione si ferma sempre.
 

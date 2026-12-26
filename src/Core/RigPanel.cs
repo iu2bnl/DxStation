@@ -158,7 +158,15 @@ public sealed partial class YaesuCat
     }
 
     /// <summary>Avvia l'accordatore interno: la radio trasmette per qualche secondo. La FT-710 usa un codice diverso dagli altri modelli.</summary>
-    public void StartTuner() { try { Fire(Model == "FT-710" ? "AC003" : "AC002"); } catch (RefusedException) { Fire(Model == "FT-710" ? "AC002" : "AC003"); } }
+    public void StartTuner()
+    {
+        bool ft710 = Model == "FT-710";
+        try { Fire(ft710 ? "AC003" : "AC002"); } catch (RefusedException) { Fire(ft710 ? "AC002" : "AC003"); }
+        if (!ft710) return;
+        // provato su una FT-710 vera: AC002 è rifiutato, AC003 è accettato ma l'accordo può non partire. Chi preme il tasto deve saperlo
+        for (int i = 0; i < 20; i++) { lock (_io) { if (Ask("TX")[2] != '0') return; } Thread.Sleep(80); }
+        throw new Exception("La radio ha ricevuto il comando ma non ha avviato l'accordo: tieni premuto TUNE sulla radio");
+    }
 
     /// <summary>Frequenza su cui trasmetterebbe adesso, riletta dalla radio: con lo split è quella dell'altro VFO.</summary>
     public double TxMHz() { lock (_io) { bool split = Ask("ST")[2] != '0'; return Hz(Ask(split ? OtherVfo : Vfo)) / 1e6; } }

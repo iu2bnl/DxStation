@@ -1,5 +1,5 @@
 // Parti comuni alle pagine DXpedition, On Air e mappe dei diplomi.
-import { S, call, h, esc, toast, nav, bandBadge, dist, bandOf } from './core.js';
+import { S, call, h, esc, toast, nav, bandBadge, dist, bandOf, MODES } from './core.js';
 import { callPill } from './flags.js';
 import { loadQrzCard } from './qrzcard.js';
 
@@ -32,11 +32,18 @@ export const isDark = () => S.settings.theme !== 'light';
 export const ext = (url, text) => h('a', { href: url, target: '_blank', rel: 'noopener' }, text);
 export async function favorite(c) { try { const r = await call('dx.favorite', { call: c }); if (S.settings.dx) S.settings.dx.favorites = r.favorites; return r.favorites.split('\n').includes(c.toUpperCase()); } catch (e) { toast(e.message, 'error'); return null; } }
 
-/** Sintonizza la radio (se collegata) e prepara il QSO. */
-export function work(c, khz, band) {
+/** Modo della radio per uno spot; '' = non si cambia (modo sconosciuto, o per i digitali la scelta «Non cambiarlo» nelle Impostazioni). */
+export function rigMode(mode, mhz, digi = 'data') {
+  if (mode === 'SSB') return mhz < 10 && bandOf(mhz) !== '60m' ? 'LSB' : 'USB';
+  if (['CW', 'RTTY', 'AM', 'FM'].includes(mode)) return mode;
+  return ['FT8', 'FT4', 'FT2'].includes(mode) ? ({ data: 'PKTUSB', usb: 'USB' })[digi] || '' : '';
+}
+/** Sintonizza la radio (se collegata), frequenza e modo, e prepara il QSO. */
+export function work(c, khz, band, mode) {
   const mhz = (khz / 1000).toFixed(4);
-  if (S.rig.connected) call('rig.setFreq', { mhz }).catch(e => toast(e.message, 'error'));
-  nav('entry', { call: c, band: band || bandOf(mhz), freq: mhz });
+  const m = rigMode(mode, +mhz, (S.settings.rig || {}).mode);
+  if (S.rig.connected) (m ? call('rig.recall', { mhz, mode: m }) : call('rig.setFreq', { mhz })).catch(e => toast(e.message, 'error'));
+  nav('entry', { call: c, band: band || bandOf(mhz), freq: mhz, mode: MODES.includes(mode) ? mode : undefined });
 }
 
 /** Scheda laterale di una stazione: dati della DXpedition, mappa e QRZ.com. x: {call, dx?, spot?} */
@@ -60,7 +67,7 @@ export function sidePanel() {
           row('Nel tuo log', h('span', { html: logText(src.log) || 'mai collegata' })), d ? row('Fonti', d.sources.join(', ')) : null),
         d && d.info ? h('div', { class: 'hint', style: 'margin-bottom:8px;max-height:130px;overflow:auto' }, d.info) : '',
         h('div', { class: 'row links', style: 'margin-bottom:10px' }, d && d.url ? ext(d.url, 'Sito') : null, ext('https://www.qrz.com/db/' + encodeURIComponent(c), 'QRZ.com'), ext('https://www.hamqth.com/' + encodeURIComponent(c), 'HamQTH')),
-        s ? h('div', { class: 'row', style: 'margin-bottom:10px' }, h('button', { class: 'primary', onclick: () => work(c, s.freq, s.band) }, 'Prepara QSO')) : '',
+        s ? h('div', { class: 'row', style: 'margin-bottom:10px' }, h('button', { class: 'primary', onclick: () => work(c, s.freq, s.band, s.mode) }, 'Prepara QSO')) : '',
         d && d.spots && d.spots.length ? h('div', { class: 'spotlist' }, h('h3', null, 'Ultimi spot'), d.spots.map(z => h('div', null, h('span', { class: 'utc' }, clock(z.ts)), h('span', { class: 'freq' }, z.freq.toFixed(1)), h('span', { html: bandBadge(z.band) }), z.mode, h('span', { class: 'muted' }, z.by)))) : '');
       point = src.lat != null ? { call: c, entity: src.entity || src.country, lat: src.lat, lon: src.lon } : null;
       mini.classList.toggle('hidden', !point); setTimeout(() => mini.run(draw), 30);

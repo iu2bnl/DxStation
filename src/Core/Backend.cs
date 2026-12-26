@@ -652,6 +652,7 @@ public sealed partial class Backend : IDisposable
     // ================= coda di upload =================
     private async Task ProcessQueue()
     {
+        if (Environment.GetEnvironmentVariable("DXSTATION_OFFLINE") == "1") return; // copia di prova: nessun QSO parte verso i servizi
         if (!await _queueLock.WaitAsync(0)) return;
         try
         {
