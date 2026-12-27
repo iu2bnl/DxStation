@@ -499,6 +499,9 @@ public sealed partial class Backend : IDisposable
     private DateTime _pskAt;
     private string _pskCall = "";
     public const int PskMinIntervalSec = 300; // il servizio chiede non più di una richiesta ogni 5 minuti
+    // intervalli che si chiedono al servizio: il più piccolo che copre quello scelto sulla mappa (sotto l'ora si chiede l'ora intera)
+    private static readonly int[] PskWindows = [3600, 7200, 21600, 86400];
+    private int _pskWin;
 
     /// <summary>Trasforma i rapporti di ricezione in punti per la mappa (uno per stazione e banda, il più recente).</summary>
     public List<object> PskPoints(IEnumerable<Online.PskReport> reports)
@@ -530,23 +533,27 @@ public sealed partial class Backend : IDisposable
         return list;
     }
 
-    private async Task<object> PskFetch()
+    /// <summary>Chi mi ha ricevuto negli ultimi <paramref name="seconds"/> secondi (fino a 24 ore). Al servizio si chiede al massimo ogni 5 minuti:
+    /// se nel frattempo serve un intervallo più lungo, si risponde con i dati che ci sono e si dice fra quanto arrivano gli altri.</summary>
+    private async Task<object> PskFetch(int seconds)
     {
         var call = Cfg("callsign").Trim().ToUpperInvariant();
         if (call.Length == 0) throw new Exception("Imposta prima il tuo nominativo");
+        int win = PskWindows.FirstOrDefault(w => w >= seconds, PskWindows[^1]);
         double age = (DateTime.UtcNow - _pskAt).TotalSeconds;
         bool cached = _pskCache != null && _pskCall == call && age < PskMinIntervalSec;
         if (!cached)
         {
-            var reports = await _online.PskReporter(call, 3600);
-            foreach (var r in reports) PropNote(r.Call, _cty.Lookup(r.Call)?.Dxcc.ToString() ?? "", Geo.BandFromMHz(r.FreqMHz), "psk", DateTimeOffset.FromUnixTimeSeconds(r.Time).UtcDateTime);
-            _pskCache = PskPoints(reports); _pskAt = DateTime.UtcNow; _pskCall = call; age = 0;
+            var reports = await _online.PskReporter(call, win);
+            long hourAgo = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 3600; // per la propagazione bastano quelli dell'ultima ora, come prima
+            foreach (var r in reports) if (r.Time >= hourAgo) PropNote(r.Call, _cty.Lookup(r.Call)?.Dxcc.ToString() ?? "", Geo.BandFromMHz(r.FreqMHz), "psk", DateTimeOffset.FromUnixTimeSeconds(r.Time).UtcDateTime);
+            _pskCache = PskPoints(reports); _pskAt = DateTime.UtcNow; _pskCall = call; _pskWin = win; age = 0;
             Log($"PSK Reporter: {reports.Count} rapporti, {_pskCache.Count} stazioni");
         }
         return new
         {
             callsign = call, reports = _pskCache, cached, fetchedAt = new DateTimeOffset(_pskAt).ToUnixTimeSeconds(),
-            nextIn = Math.Max(0, (int)(PskMinIntervalSec - age)),
+            nextIn = Math.Max(0, (int)(PskMinIntervalSec - age)), seconds = _pskWin, // seconds: quanto indietro arrivano i dati restituiti
         };
     }
 
@@ -1080,7 +1087,7 @@ public sealed partial class Backend : IDisposable
                 }).ToList();
             }
 
-            case "psk.fetch": return await PskFetch();
+            case "psk.fetch": return await PskFetch(Math.Clamp(I(a, "seconds", 3600), 60, 86400));
 
             case "stats": return _db.Stats(Cfg("grid"));
             case "awards": return _db.Awards();
