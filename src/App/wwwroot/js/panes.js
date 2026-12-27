@@ -4,16 +4,17 @@ const KEY = 'dxstation.rxsize';
 const size = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(size)); } catch { } };
 
-/** Bordo da trascinare fra due finestre. vertical: quota della prima sul totale; altrimenti altezza in pixel. Doppio clic: misura automatica. */
-export function splitter(key, { vertical, before, after, min = 200, minAfter = 200, max = 900, apply }) {
+/** Bordo da trascinare fra due finestre. vertical: quota della prima sul totale (con px: larghezza in pixel della seconda); altrimenti altezza in pixel. Doppio clic: misura automatica. */
+export function splitter(key, { vertical, px, before, after, min = 200, minAfter = 200, max = 900, apply }) {
   const el = h('div', { class: 'psplit ' + (vertical ? 'v' : 'o'), title: 'Trascina per cambiare la misura, doppio clic per quella automatica' });
   const show = () => apply(size[key] ?? null);
   el.addEventListener('pointerdown', e => {
     if (e.button) return; e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on');
-    const a = before(), r = a.getBoundingClientRect(), x0 = vertical ? e.clientX : e.clientY, s0 = vertical ? r.width : r.height, tot = vertical ? s0 + after().getBoundingClientRect().width : 0;
+    const a = before(), r = a.getBoundingClientRect(), x0 = vertical ? e.clientX : e.clientY, s0 = vertical ? r.width : r.height, aw = vertical ? after().getBoundingClientRect().width : 0, tot = s0 + aw;
     el.onpointermove = m => {
       const s = s0 + (vertical ? m.clientX : m.clientY) - x0;
-      if (vertical) { const w = Math.max(min, Math.min(tot - minAfter, s)); size[key] = w / (tot - w); } else size[key] = Math.round(Math.max(min, Math.min(max, s)));
+      if (vertical && px) size[key] = Math.round(Math.max(minAfter, Math.min(max, tot - min, tot - s))); // la seconda finestra ha una larghezza fissa
+      else if (vertical) { const w = Math.max(min, Math.min(tot - minAfter, s)); size[key] = w / (tot - w); } else size[key] = Math.round(Math.max(min, Math.min(max, s)));
       show();
     };
     el.onpointerup = el.onpointercancel = () => { el.onpointermove = el.onpointerup = el.onpointercancel = null; el.classList.remove('on'); keep(); };

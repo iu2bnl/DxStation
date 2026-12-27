@@ -3,6 +3,7 @@ import decodes from './decodes.js';
 import { txPanel, rxPane, setTx } from './tx.js';
 import { waterfall } from './waterfall.js';
 import { rxMap } from './rxmap.js';
+import { rxQrz } from './rxqrz.js';
 import { splitter, maximizer } from './panes.js';
 
 // Frequenze abituali (MHz) per banda e modo
@@ -44,17 +45,31 @@ export default function (view) {
   // la mappa si può nascondere: la scelta resta
   const MAPKEY = 'dxstation.rxmap.on', top = h('div', { class: 'rxtop' }, wf.el); let map = null;
   const mapBtn = h('button', { class: 'small', title: 'Mostra o nasconde la mappa', onclick: () => { try { localStorage.setItem(MAPKEY, map ? '0' : '1'); } catch { } showMap(!map); } }, 'Mappa');
-  const mapSplit = splitter('map', { vertical: true, before: () => wf.el, after: () => map.el, min: 260, minAfter: 220, apply: r => top.style.setProperty('--wfw', (r || 1.6) + 'fr') });
-  const mapGrip = splitter('maph', { before: () => map.el, min: 140, apply: p => top.style.setProperty('--maph', (p || 300) + 'px') });
+  const mapSplit = splitter('map', { vertical: true, before: () => wf.el, after: () => map.el, min: 260, minAfter: 220, apply: r => top.style.setProperty('--wfw', String(r || 1.6)) });
+  mapSplit.classList.add('wfmap');
+  const mapGrip = splitter('maph', { before: () => (map || qrz).el, min: 140, apply: p => top.style.setProperty('--maph', (p || 300) + 'px') });
+  mapGrip.classList.add('topgrip');
+  // scheda QRZ della stazione che si sta collegando, a destra della mappa: larghezza fissa, bordo da trascinare
+  const QRZKEY = 'dxstation.rxqrz.on'; let qrz = null;
+  const qrzBtn = h('button', { class: 'small', title: 'Mostra o nasconde la scheda QRZ della stazione che stai collegando', onclick: () => { try { localStorage.setItem(QRZKEY, qrz ? '0' : '1'); } catch { } showQrz(!qrz); } }, 'QRZ');
+  const qrzSplit = splitter('qrzw', { vertical: true, px: true, before: () => map ? map.el : wf.el, after: () => qrz.el, min: 260, minAfter: 240, max: 700, apply: p => top.style.setProperty('--qrzw', (p || 340) + 'px') });
+  qrzSplit.classList.add('qrzsplit');
+  // il bordo in basso (senza waterfall) serve se c'è almeno un riquadro accanto
+  const grip = () => { if (map || qrz) { if (!mapGrip.isConnected) top.append(mapGrip); } else mapGrip.remove(); };
+  function showQrz(on) {
+    if (qrz) { max.drop(qrz.el); qrzSplit.remove(); qrz.close(); qrz.el.remove(); qrz = null; }
+    if (on) { qrz = rxQrz(); qrz.el.querySelector('header').append(max.button(qrz.el)); top.append(qrzSplit, qrz.el); }
+    qrzBtn.classList.toggle('active', on); top.classList.toggle('withqrz', on); grip();
+  }
   const max = maximizer(view, () => bar.offsetTop + bar.offsetHeight, el => { wf.fill(el === wf.el ? view.clientHeight - bar.offsetTop - bar.offsetHeight : 0); if (el !== wf.el) wf.size(); });
   wf.el.append(max.button(wf.el));
-  function showMap(on) { if (map) { max.drop(map.el); mapSplit.remove(); mapGrip.remove(); map.close(); map.el.remove(); map = null; } if (on) { map = rxMap(); map.el.append(max.button(map.el)); top.append(mapSplit, map.el, mapGrip); } mapBtn.classList.toggle('active', on); top.classList.toggle('withmap', on); }
+  function showMap(on) { if (map) { max.drop(map.el); mapSplit.remove(); map.close(); map.el.remove(); map = null; } if (on) { map = rxMap(); map.el.append(max.button(map.el)); top.append(mapSplit, map.el); } mapBtn.classList.toggle('active', on); top.classList.toggle('withmap', on); grip(); }
   // anche il waterfall: senza, gli avvisi vanno in una riga a parte
   const WFKEY = 'dxstation.rxwf.on';
   const wfBtn = h('button', { class: 'small', title: 'Mostra o nasconde il waterfall', onclick: () => { const on = wf.el.classList.contains('hidden'); try { localStorage.setItem(WFKEY, on ? '1' : '0'); } catch { } showWf(on); } }, 'Waterfall');
   function showWf(on) { if (!on && max.is(wf.el)) max.off(); wf.el.classList.toggle('hidden', !on); top.classList.toggle('nowf', !on); wfBtn.classList.toggle('active', on); if (on) { wf.el.append(note); wf.size(); } else top.before(note); }
   view.append(h('div', { class: 'toolbar' }, run, dev, chan, modes, band, meter, level, info),
-    h('div', { class: 'rxhero' }, lamp, dial, h('span', { class: 'muted' }, 'MHz'), clock, per, wfBtn, mapBtn),
+    h('div', { class: 'rxhero' }, lamp, dial, h('span', { class: 'muted' }, 'MHz'), clock, per, wfBtn, mapBtn, qrzBtn),
     rig, bar, top,
     cols);
   // bordi fra le finestre: colonne, e altezza di «Frequenza RX» (la pagina scorre se serve più posto)
@@ -63,7 +78,7 @@ export default function (view) {
   const fitRo = new ResizeObserver(fit); fitRo.observe(panel.el);
   cols.append(act, splitter('cols', { vertical: true, before: () => act, after: () => side, min: 330, minAfter: 430, apply: r => cols.style.setProperty('--actw', (r || 1.25) + 'fr') }), side);
   for (const el of [act, rx.el]) { const hd = el.querySelector('header'); hd.append(max.button(el)); hd.addEventListener('dblclick', () => hd.querySelector('.maxbtn').click()); }
-  const closeList = decodes(list); showMap(localStorage.getItem(MAPKEY) !== '0'); showWf(localStorage.getItem(WFKEY) !== '0');
+  const closeList = decodes(list); showMap(localStorage.getItem(MAPKEY) !== '0'); showQrz(localStorage.getItem(QRZKEY) === '1'); showWf(localStorage.getItem(WFKEY) !== '0');
 
   async function loadDevices() {
     const r = await call('rx.devices').catch(e => ({ devices: [], error: e.message }));
@@ -155,5 +170,5 @@ export default function (view) {
   const poll = setInterval(async () => { if (st && st.running) { st = await call('rx.status').catch(() => st); draw(); } }, 1000);
   drawRig();
   call('rx.status').then(r => { st = r; bins = r.bins; maxHz = r.maxHz; wf.format(bins, maxHz); draw(); loadDevices(); }).catch(e => toast(e.message, 'error'));
-  return () => { disposed = true; clearInterval(tick); clearInterval(poll); clearInterval(kpTimer); showMap(false); max.close(); fitRo.disconnect(); wf.close(); offs.forEach(f => f()); document.removeEventListener('tx-changed', drawMark); panel.close(); rx.close(); closeList(); };
+  return () => { disposed = true; clearInterval(tick); clearInterval(poll); clearInterval(kpTimer); showMap(false); showQrz(false); max.close(); fitRo.disconnect(); wf.close(); offs.forEach(f => f()); document.removeEventListener('tx-changed', drawMark); panel.close(); rx.close(); closeList(); };
 }
