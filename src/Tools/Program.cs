@@ -307,7 +307,11 @@ static class Tests
         a.Calling("K3CCC", "20m", 10, TxStep.Call);
         Check(!a.GiveUp(13, 205, 300), "chiamata automatica: tre chiamate partite non bastano per arrendersi, anche se è passato tanto tempo");
         Check(!a.GiveUp(14, 207, 207) && a.GiveUp(14, 207, 208), "chiamata automatica: dopo la quarta chiamata ci si arrende solo dopo aver ascoltato il turno della risposta");
-        Check(!a.Answered(TxStep.Call, "") && a.Answered(TxStep.Report, "") && a.Answered(TxStep.Call, "-05"), "chiamata automatica: una risposta ferma il conteggio");
+        a.Progress(TxStep.Call, "", 14); Check(a.GiveUp(14, 207, 208), "chiamata automatica: senza risposta il passo non cambia e il conteggio resta");
+        a.Progress(TxStep.RReport, "-05", 14); // ha risposto con il rapporto: si manda R-05
+        Check(!a.GiveUp(17, 213, 214), "chiamata automatica: dopo una risposta il conteggio riparte (tre R+rapporto non bastano)");
+        Check(!a.GiveUp(18, 215, 215) && a.GiveUp(18, 215, 216), "chiamata automatica: quattro R+rapporto senza RR73 e si passa a un'altra stazione");
+        a.Progress(TxStep.RReport, "-05", 18); Check(a.GiveUp(18, 215, 216), "chiamata automatica: lo stesso passo ripetuto non fa ripartire il conteggio");
         a.Done(t, false); Eq(a.Target, "", "chiamata automatica: finita la chiamata, nessuna stazione");
         Check(a.Skipped("K3CCC", "20m", t.AddMinutes(29)) && !a.Skipped("K3CCC", "20m", t.AddMinutes(31)) && !a.Skipped("K3CCC", "40m", t), "chiamata automatica: chi non risponde si salta per mezz'ora, solo su quella banda");
         Eq(a.Pick(heard, "IK1ABC", "EU", t.AddMinutes(1))?.Call, "K2BBB", "chiamata automatica: saltata quella che non risponde, si passa alla successiva");

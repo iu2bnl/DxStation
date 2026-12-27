@@ -395,8 +395,9 @@ public sealed partial class Backend : IDisposable
                         var s = _tx.Seq;
                         if (_hunt.Target.Length == 0) return;                     // CQ o stazione scelta a mano: decide l'operatore
                         if (s.DxCall != _hunt.Target) { _hunt.Forget(); return; } // doppio clic su un'altra stazione: ha la precedenza
-                        if (_hunt.Answered(s.Step, s.Rcvd) || !_hunt.GiveUp(_tx.Sent, _tx.LastTxSlot, heard)) return;
-                        Log($"Chiamata automatica: {_hunt.Target} non risponde, si passa a un'altra stazione");
+                        _hunt.Progress(s.Step, s.Rcvd, _tx.Sent); // una risposta fa ripartire il conteggio
+                        if (!_hunt.GiveUp(_tx.Sent, _tx.LastTxSlot, heard)) return;
+                        Log($"Chiamata automatica: {_hunt.Target} non risponde da {_hunt.MaxTries} trasmissioni, si passa a un'altra stazione");
                         _tx.StopNow(); _hunt.Done(now, false);
                     }
                     else _hunt.Done(now, false); // finita senza QSO (un QSO fatto è già stato segnato)

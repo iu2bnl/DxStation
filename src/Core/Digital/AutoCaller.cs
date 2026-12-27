@@ -13,7 +13,7 @@ public sealed class AutoCaller
     public bool NewDxcc { get; set; } = true;
     public bool NewBand { get; set; } = true;
     public bool NewGrid { get; set; }
-    /// <summary>Chiamate senza risposta prima di passare a un'altra stazione.</summary>
+    /// <summary>Trasmissioni senza risposta (in qualunque punto del QSO) prima di passare a un'altra stazione.</summary>
     public int MaxTries { get; set; } = 4;
     /// <summary>Per quanto non si richiama una stazione che non ha risposto.</summary>
     public TimeSpan SkipFor { get; set; } = TimeSpan.FromMinutes(30);
@@ -67,10 +67,18 @@ public sealed class AutoCaller
              .OrderByDescending(Score).ThenByDescending(c => c.Snr).FirstOrDefault();
 
     /// <summary>Si comincia a chiamare questa stazione nel turno slot.</summary>
-    public void Calling(string call, string band, int sent, TxStep first) { Target = call; TargetBand = band; _startSent = sent; _first = first; }
-    private TxStep _first;
-    /// <summary>La stazione chiamata ha risposto: il QSO è partito e non si conta più.</summary>
-    public bool Answered(TxStep step, string rcvd) => step != _first || rcvd.Length > 0;
+    public void Calling(string call, string band, int sent, TxStep first) { Target = call; TargetBand = band; _startSent = sent; _step = first; _rcvd = ""; }
+    private TxStep _step; private string _rcvd = "";
+    /// <summary>
+    /// Stato del QSO dopo l'ultimo turno: se la stazione ha risposto (il passo è cambiato o è arrivato il rapporto)
+    /// il conteggio riparte. Così ci si arrende dopo MaxTries trasmissioni senza risposta in qualunque punto del QSO,
+    /// non solo alla prima chiamata.
+    /// </summary>
+    public void Progress(TxStep step, string rcvd, int sent)
+    {
+        if (step == _step && rcvd == _rcvd) return;
+        _step = step; _rcvd = rcvd; _startSent = sent;
+    }
 
     /// <summary>
     /// Ancora nessuna risposta: vero quando è ora di arrendersi. Contano le trasmissioni partite davvero (sent, dal trasmettitore),
