@@ -16,11 +16,11 @@ export default function (view) {
   view.classList.add('flush', 'rxpage');
   let st = null, disposed = false, bins = 2048, maxHz = 4000;
   const run = h('button', { class: 'primary', onclick: toggle });
-  const dev = h('select', { title: 'Ingresso audio', style: 'max-width:270px', onchange: () => set({ device: dev.value }) });
+  const dev = h('select', { title: 'Ingresso audio', style: 'max-width:170px', onchange: () => set({ device: dev.value }) });
   const chan = select([['left', 'Sinistro'], ['right', 'Destro'], ['both', 'Entrambi']], 'left', { title: 'Canale audio', onchange: () => set({ channel: chan.value }) });
   const modes = h('div', { class: 'seg' }, ['FT8', 'FT4', 'FT2'].map(m => h('button', { 'data-mode': m, onclick: () => changeMode(m) }, m)));
   const band = h('select', { title: 'Frequenza', onchange: () => band.value && set({ dial: FREQS[st.mode][band.value] }) });
-  const dial = h('input', { class: 'mono', style: 'width:190px', title: 'Frequenza della radio (MHz)', onchange: () => {
+  const dial = h('input', { class: 'mono', style: 'width:130px', title: 'Frequenza della radio (MHz)', onchange: () => {
     const v = parseFloat(dial.value.replace(',', '.'));
     if (v > 0.1 && v < 10000) set({ dial: v }); else { toast('Frequenza non valida', 'warn'); draw(); }
   } });
@@ -68,9 +68,11 @@ export default function (view) {
   const WFKEY = 'dxstation.rxwf.on';
   const wfBtn = h('button', { class: 'small', title: 'Mostra o nasconde il waterfall', onclick: () => { const on = wf.el.classList.contains('hidden'); try { localStorage.setItem(WFKEY, on ? '1' : '0'); } catch { } showWf(on); } }, 'Waterfall');
   function showWf(on) { if (!on && max.is(wf.el)) max.off(); wf.el.classList.toggle('hidden', !on); top.classList.toggle('nowf', !on); wfBtn.classList.toggle('active', on); if (on) { wf.el.append(note); wf.size(); } else top.before(note); }
-  view.append(h('div', { class: 'toolbar' }, run, dev, chan, modes, band, meter, level, info),
-    h('div', { class: 'rxhero' }, lamp, dial, h('span', { class: 'muted' }, 'MHz'), clock, per, wfBtn, mapBtn, qrzBtn),
-    rig, bar, top,
+  // una barra sola: ricezione e ingresso audio, frequenza, radio (modello, modo, strumenti), ora e finestre; se non ci sta va a capo
+  // i messaggi dell'ultimo intervallo vanno nella barra del turno, a destra: nella barra in alto non c'è posto
+  info.className = 'rxinfo'; bar.append(info);
+  view.append(h('div', { class: 'rxhero' }, run, dev, chan, modes, band, meter, level, h('span', { class: 'rxsep' }), lamp, dial, h('span', { class: 'muted' }, 'MHz'), rig, clock, per, wfBtn, mapBtn, qrzBtn),
+    bar, top,
     cols);
   // bordi fra le finestre: colonne, e altezza di «Frequenza RX» (la pagina scorre se serve più posto)
   const fit = () => { const f = rx.el.classList.contains('fixed'); cols.style.minHeight = f ? rx.el.offsetHeight + panel.el.offsetHeight + 8 + 'px' : ''; };
@@ -98,7 +100,7 @@ export default function (view) {
     const r = S.rig || {}; rig.classList.toggle('hidden', !r.enabled); if (!r.enabled) return;
     const bar = (name, p, txt, bad) => h('span', { class: 'g' }, h('span', { class: 'muted' }, name), h('div', { class: 'meter' }, h('i', { class: bad ? 'bad' : '', style: `width:${Math.max(0, Math.min(100, p * 100))}%` })), h('span', { class: 'mono' }, txt));
     rig.replaceChildren(...[h('b', null, r.connected ? r.model : 'Radio non collegata'), !r.connected && r.error ? h('span', { class: 'muted' }, r.error) : null,
-      r.connected ? h('span', { class: 'mono' }, `${r.freq.toFixed(6)} MHz ${rigMode(r.mode)}${r.split ? ' · split' : ''}`) : null,
+      r.connected ? h('span', { class: 'mono', title: `${r.freq.toFixed(6)} MHz` }, `${rigMode(r.mode)}${r.split ? ' · split' : ''}`) : null, // la frequenza è già a sinistra
       r.connected && S.settings.rig.mode === 'data' && r.mode && !['PKTUSB', 'DATA'].includes(r.mode) ? h('button', { class: 'small', title: 'Per FT8, FT4 e FT2 la radio va in DATA-U', onclick: () => set({ dial: st.dial }) }, 'Metti in DATA-U') : null,
       r.s != null ? bar('S', (r.s + 54) / 114, r.s >= 0 ? `S9${r.s > 0 ? '+' + Math.round(r.s) : ''}` : `S${Math.max(0, Math.round(9 + r.s / 6))}`) : null,
       r.watt != null ? bar('Potenza', r.watt / 100, `${Math.round(r.watt)} W`) : null, r.swr != null ? bar('ROS', (r.swr - 1) / 3, r.swr.toFixed(1), r.swr > 2.5) : null, r.alc != null ? bar('ALC', r.alc, `${Math.round(r.alc * 100)}%`, r.alc > 0.5) : null].filter(Boolean));
@@ -170,5 +172,6 @@ export default function (view) {
   const poll = setInterval(async () => { if (st && st.running) { st = await call('rx.status').catch(() => st); draw(); } }, 1000);
   drawRig();
   call('rx.status').then(r => { st = r; bins = r.bins; maxHz = r.maxHz; wf.format(bins, maxHz); draw(); loadDevices(); }).catch(e => toast(e.message, 'error'));
-  return () => { disposed = true; clearInterval(tick); clearInterval(poll); clearInterval(kpTimer); showMap(false); showQrz(false); max.close(); fitRo.disconnect(); wf.close(); offs.forEach(f => f()); document.removeEventListener('tx-changed', drawMark); panel.close(); rx.close(); closeList(); };
+  // la chiamata automatica vale solo con questa pagina aperta, sotto gli occhi dell'operatore
+  return () => { if ((S.tx && S.tx.autoCall || {}).on) call('auto.set', { on: false }).then(r => { S.tx = r; }).catch(() => { }); disposed = true; clearInterval(tick); clearInterval(poll); clearInterval(kpTimer); showMap(false); showQrz(false); max.close(); fitRo.disconnect(); wf.close(); offs.forEach(f => f()); document.removeEventListener('tx-changed', drawMark); panel.close(); rx.close(); closeList(); };
 }

@@ -181,6 +181,8 @@ public sealed class Receiver : IDisposable
     public bool Clipping { get; private set; }
     public int LastMs { get; private set; }
     public int LastCount { get; private set; }
+    /// <summary>Inizio (secondi Unix) dell'intervallo decodificato per ultimo: con il PC lento resta indietro rispetto all'orologio.</summary>
+    public double LastStart { get; private set; }
     /// <summary>L'audio arriva davvero (falso se la scheda tace da più di 2 secondi).</summary>
     public bool HasAudio => Running && (DateTime.UtcNow - _lastData).TotalSeconds < 2;
 
@@ -352,7 +354,7 @@ public sealed class Receiver : IDisposable
                     n++; Decoded?.Invoke(d with { Dt = Math.Round(at - nominal - 0.5, 2) }, DateTime.UnixEpoch.AddSeconds(nominal), m);
                 }, ct);
                 if (partial) { _partMs = (int)sw.ElapsedMilliseconds; return; }
-                LastMs = (int)sw.ElapsedMilliseconds; LastCount = m == FtxMode.Ft2 ? n : SeenIn(start, m);
+                LastMs = (int)sw.ElapsedMilliseconds; LastCount = m == FtxMode.Ft2 ? n : SeenIn(start, m); LastStart = start;
                 if (!ct.IsCancellationRequested) { SlotDone?.Invoke(); if (start % m.Slot < 0.01) SlotAudio?.Invoke(audio, DateTime.UnixEpoch.AddSeconds(start), m, LastCount); }
             }
             catch (Exception ex) { Failed?.Invoke("errore del decodificatore: " + ex.Message); }

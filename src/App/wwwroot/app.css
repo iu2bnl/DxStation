@@ -295,6 +295,8 @@ button.primary kbd { background: rgba(0,0,0,.16); border-color: transparent; col
 .txgrid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 10px; }
 .txbtns button { text-align: center; justify-content: center; } .txbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: stretch; } .txbtns .enable.on { background: var(--ok); border-color: var(--ok); color: #05251a; font-weight: 700; }
 .txright { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* chiamata automatica: accesa deve vedersi bene */
+.txrow.huntrow { padding-top: 6px; border-top: 1px solid var(--line); } button.small.hunt.active { background: color-mix(in srgb, var(--warn) 28%, transparent); border-color: var(--warn); color: var(--text); font-weight: 600; } .huntinfo { font-size: 12px; color: var(--warn) !important; }
 .txrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; } .txrow label:not(.chk) { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .txrow.dx { flex-wrap: nowrap; } .txrow.dx > input { flex: 1; min-width: 0; text-transform: uppercase; } .txrow.dx .dxcall { flex: 1.4; font-weight: 700; } .txrow.dx input[type=number] { width: 62px; }
 .txrow.dx input::placeholder { text-transform: none; font-weight: 400; } .txfreq { margin-top: 8px; } .txfreq input[type=number] { width: 72px; } .txfreq .pwr { flex: 1; min-width: 130px; }
@@ -303,8 +305,11 @@ button.primary kbd { background: rgba(0,0,0,.16); border-color: transparent; col
 .txmsgs { display: grid; gap: 2px; }
 .txmsgs button { display: grid; grid-template-columns: minmax(0, 1fr) auto 34px; gap: 8px; align-items: center; text-align: left; height: 24px; padding: 0 8px; font-size: 12px; } .txmsgs button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .txmsgs small { color: var(--muted); font-size: 10px; } .txmsgs b { text-align: right; }
 .txmsgs button.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-.rxhero { display: flex; align-items: center; gap: 12px; padding: 6px 16px; border-bottom: 1px solid var(--line); background: var(--header); flex: none; }
-.rxhero input { font-size: 24px; font-weight: 700; text-align: center; padding: 2px 8px; color: var(--amber); } .rxclock { margin-left: auto; font-size: 22px; font-weight: 700; color: var(--cyan); } .period { min-width: 92px; }
+.rxhero { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--header); flex: none; flex-wrap: wrap; row-gap: 6px; }
+.rxhero .rxsep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; } .slotbar span.rxinfo { inset: 0 12px 0 auto; text-align: right; font-weight: 400; color: var(--muted); }
+.rxhero select { max-width: 170px; } .rxhero > .meter { width: 70px; }
+.rxhero .rigbar { padding: 0 0 0 12px; border: 0; border-left: 1px solid var(--line); background: none; min-height: 0; gap: 12px; min-width: 0; } .rxhero .rigbar .meter { width: 72px; } .rxhero .rigbar > .muted { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.rxhero input { font-size: 22px; font-weight: 700; text-align: center; padding: 2px 8px; color: var(--amber); } .rxclock { margin-left: auto; font-size: 20px; font-weight: 700; color: var(--cyan); } .period { min-width: 0; }
 .lamp { width: 16px; height: 16px; border-radius: 50%; background: var(--muted); flex: none; } .lamp.rx { background: var(--ok); } .lamp.tx { background: var(--err); }
 .rxcols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(330px, var(--actw, 1.25fr)) 6px minmax(430px, 1fr); } .rxside { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--line); }
 .rxcol { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; } .rxcol > header { display: flex; justify-content: space-between; padding: 5px 16px; font-weight: 600; font-size: 12px; background: var(--panel2); border-bottom: 1px solid var(--line); }

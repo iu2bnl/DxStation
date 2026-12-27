@@ -288,6 +288,67 @@ static class Tests
         finally { try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); } catch { } }
     }
 
+    /// <summary>Chiamata automatica: chi si sceglie, quando ci si arrende, quando ci si ferma.</summary>
+    private static void AutoCall()
+    {
+        var t = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        Check(AutoCaller.ForMe("CQ K1XYZ FN42", "EU", "NA") && AutoCaller.ForMe("CQ K1XYZ", "EU", "NA") && AutoCaller.ForMe("CQ DX K1XYZ FN42", "EU", "NA") && AutoCaller.ForMe("CQ EU K1XYZ FN42", "EU", "NA"), "chiamata automatica: CQ normali, CQ DX da un altro continente, CQ verso il proprio continente");
+        Check(!AutoCaller.ForMe("CQ DX DL1ABC JO62", "EU", "EU") && !AutoCaller.ForMe("CQ NA K1XYZ FN42", "EU", "NA") && !AutoCaller.ForMe("CQ POTA K1XYZ FN42", "EU", "NA") && !AutoCaller.ForMe("CQ 290 K1XYZ FN42", "EU", "NA") && !AutoCaller.ForMe("K1XYZ IK1ABC -10", "EU", "NA"), "chiamata automatica: niente CQ DX dal proprio continente, CQ per altri, gare o altre frequenze");
+        AutoCandidate C(long id, string call, int snr, bool dxcc, bool band, bool grid, string msg = "") => new(id, call, msg.Length > 0 ? msg : $"CQ {call} AA00", snr, "20m", dxcc, band, grid, "NA");
+        var heard = new[] { C(1, "K1AAA", 10, false, false, true), C(2, "K2BBB", -15, false, true, false), C(3, "K3CCC", -20, true, true, false), C(4, "K4DDD", 5, false, false, false), C(5, "IK1ABC", 0, true, true, true) };
+        var a = new AutoCaller { NewDxcc = true, NewBand = true, NewGrid = true };
+        Eq(a.Pick(heard, "IK1ABC", "EU", t)?.Call, "K3CCC", "chiamata automatica: prima il nuovo paese, anche se più debole");
+        a.NewDxcc = false; Eq(a.Pick(heard, "IK1ABC", "EU", t)?.Call, "K2BBB", "chiamata automatica: senza «nuovo paese» vale la nuova banda");
+        a.NewBand = false; Eq(a.Pick(heard, "IK1ABC", "EU", t)?.Call, "K1AAA", "chiamata automatica: poi il nuovo locatore");
+        a.NewGrid = false; Eq(a.Pick(heard, "IK1ABC", "EU", t)?.Call, null, "chiamata automatica: niente di nuovo, nessuna chiamata (né il proprio nominativo)");
+        a.NewDxcc = a.NewBand = a.NewGrid = true;
+        Eq(a.Pick([C(1, "K5EEE", -5, true, false, false), C(2, "K6FFF", 3, true, false, false)], "IK1ABC", "EU", t)?.Call, "K6FFF", "chiamata automatica: a parità, il segnale più forte");
+        Eq(a.Pick([C(1, "K7GGG", 0, true, false, false, "CQ NA K7GGG DN31")], "IK1ABC", "EU", t)?.Call, null, "chiamata automatica: un CQ rivolto ad altri non si chiama");
+        a.Calling("K3CCC", "20m", 10, TxStep.Call);
+        Check(!a.GiveUp(13, 205, 300), "chiamata automatica: tre chiamate partite non bastano per arrendersi, anche se è passato tanto tempo");
+        Check(!a.GiveUp(14, 207, 207) && a.GiveUp(14, 207, 208), "chiamata automatica: dopo la quarta chiamata ci si arrende solo dopo aver ascoltato il turno della risposta");
+        Check(!a.Answered(TxStep.Call, "") && a.Answered(TxStep.Report, "") && a.Answered(TxStep.Call, "-05"), "chiamata automatica: una risposta ferma il conteggio");
+        a.Done(t, false); Eq(a.Target, "", "chiamata automatica: finita la chiamata, nessuna stazione");
+        Check(a.Skipped("K3CCC", "20m", t.AddMinutes(29)) && !a.Skipped("K3CCC", "20m", t.AddMinutes(31)) && !a.Skipped("K3CCC", "40m", t), "chiamata automatica: chi non risponde si salta per mezz'ora, solo su quella banda");
+        Eq(a.Pick(heard, "IK1ABC", "EU", t.AddMinutes(1))?.Call, "K2BBB", "chiamata automatica: saltata quella che non risponde, si passa alla successiva");
+        a.Skip("K2BBB", "20m", t, TimeSpan.FromHours(12)); a.Skip("K2BBB", "20m", t); Check(a.Skipped("K2BBB", "20m", t.AddHours(11)), "chiamata automatica: un QSO fatto non si richiama per ore, anche se dopo arriva una pausa più corta");
+        a.IdleMinutes = 10; a.Start(t);
+        Check(!a.Idle(t.AddMinutes(9.9)) && a.Idle(t.AddMinutes(10).AddSeconds(1)), "chiamata automatica: si ferma dopo i minuti scelti senza usare il PC");
+        a.Alive(t.AddMinutes(5)); Check(!a.Idle(t.AddMinutes(10).AddSeconds(1)) && a.Idle(t.AddMinutes(15).AddSeconds(1)) && Math.Abs(a.IdleLeft(t.AddMinutes(6)) - 540) < 0.01, "chiamata automatica: usare il PC fa ripartire il conto");
+        a.Stop(); Check(!a.On && !a.Idle(t.AddHours(1)), "chiamata automatica: spenta non si ferma niente");
+    }
+
+    /// <summary>Chiamata automatica dal programma, in etere simulato: trova una stazione nuova, fa il QSO, non la richiama, Ferma la spegne.</summary>
+    private static async Task TxAuto(string resDir)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "dxstation_auto_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var air = new Air(-6, 0.05); var me = new Air.Station("io"); using var robot = new AirStation(air, "K1XYZ", "FN42", FtxMode.Ft2, 1700);
+            using var be = new Backend(dir, resDir) { AudioSource = (_, _) => air.Source(me), AudioSink = _ => air.Sink(me) };
+            var notes = new List<string>(); be.Event += (n, d) => { if (n is "toast" or "log") lock (notes) notes.Add(System.Text.Json.JsonSerializer.Serialize(d, Backend.Json)); };
+            async Task<JsonNode> J(string c, string a = "{}") => JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(await be.Handle(c, JsonNode.Parse(a)), Backend.Json))!;
+            async Task<string> Err(string c, string a = "{}") { try { await be.Handle(c, JsonNode.Parse(a)); return ""; } catch (Exception ex) { return ex.Message; } }
+            await J("settings.save", """{"settings":{"callsign":"IK1ABC","grid":"JN45ol","lang":"it"}}"""); await J("rx.set", """{"mode":"FT2","dial":14.084}"""); await J("rx.start");
+            Check((await Err("auto.set", """{"on":true}""")).Contains("Configura prima"), "chiamata automatica: senza trasmissione configurata non parte");
+            await J("tx.set", """{"device":"x","ptt":"vox","level":100,"autoDxcc":false,"autoBand":false,"autoGrid":false}""");
+            Check((await Err("auto.set", """{"on":true}""")).Contains("almeno una"), "chiamata automatica: serve almeno una cosa da cercare");
+            await J("tx.set", """{"autoDxcc":true,"autoBand":true,"autoIdle":5}""");
+            var s = await J("auto.set", """{"on":true}"""); Check(s["autoCall"]!["on"]!.GetValue<bool>() && s["autoCall"]!["idleLeft"]!.GetValue<int>() is > 290 and <= 300, "chiamata automatica: accesa, si ferma fra 5 minuti senza usare il PC");
+            me.Ptt = true; robot.Tx.CallCq(); // senza PTT comandato (VOX) l'etere simulato va aperto a mano
+            Check(Wait(() => J("tx.status").Result["autoCall"]!["target"]!.ToString() == "K1XYZ", 15), "chiamata automatica: chiama da sola la stazione nuova in CQ");
+            Check(Wait(() => J("qso.list").Result["rows"]!.AsArray().Count > 0 && robot.Log.Count > 0, 40), "chiamata automatica: QSO fatto e salvato");
+            var rows = (await J("qso.list"))["rows"]!.AsArray(); Check(rows.Count == 1 && rows[0]!["call"]!.ToString() == "K1XYZ" && robot.Log.Count == 1 && robot.Log[0].Call == "IK1ABC", "chiamata automatica: nel log K1XYZ, e l'altra stazione ha noi");
+            string Seen() { var x = J("tx.status").Result; return $"armed {x["armed"]}, dx {x["dx"]}, step {x["step"]}, auto {x["autoCall"]!.ToJsonString()}; avvisi: {string.Join(" | ", notes)}"; }
+            Check(Wait(() => J("tx.status").Result["armed"]!.ToString() == "false", 9) && (await J("tx.status"))["autoCall"]!["on"]!.GetValue<bool>(), "chiamata automatica: finito il QSO resta accesa e ascolta (" + Seen() + ")");
+            robot.Tx.CallCq(); bool again = Wait(() => J("tx.status").Result["armed"]!.ToString() == "true", 4 * FtxMode.Ft2.Slot);
+            Check(!again, "chiamata automatica: la stazione appena collegata non si richiama (" + Seen() + ")");
+            await J("tx.stop"); Check(!(await J("tx.status"))["autoCall"]!["on"]!.GetValue<bool>(), "chiamata automatica: Ferma TX la spegne");
+            await J("auto.set", """{"on":true}"""); await J("rx.stop"); Check(!(await J("tx.status"))["autoCall"]!["on"]!.GetValue<bool>(), "chiamata automatica: fermando la ricezione si spegne");
+        }
+        finally { try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); } catch { } }
+    }
+
     /// <summary>Solo le prove in tempo reale della trasmissione, senza altro carico.</summary>
     public static async Task<int> Live(string resDir)
     {
@@ -301,7 +362,9 @@ static class Tests
     private static async Task RunLive(string resDir)
     {
         Console.WriteLine("== Trasmissione in tempo reale ==");
-        Func<Task>[] live = [() => Task.Run(TxSafety1), () => Task.Run(TxLate), () => Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), () => Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), () => Task.Run(TxSafety2), () => Task.Run(TxSafety3), () => Task.Run(TxCat), () => TxBackend(resDir), () => Task.Run(StationTests.Cat), () => Task.Run(StationTests.Psk), () => Task.Run(StationTests.Audio), () => Task.Run(StationTests.Jtdx), () => Task.Run(() => StationTests.Full(resDir))];
+        Func<Task>[] live = [() => Task.Run(TxSafety1), () => Task.Run(TxLate), () => Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), () => Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), () => Task.Run(TxSafety2), () => Task.Run(TxSafety3), () => Task.Run(TxCat), () => TxBackend(resDir), () => TxAuto(resDir), () => Task.Run(StationTests.Cat), () => Task.Run(StationTests.Psk), () => Task.Run(StationTests.Audio), () => Task.Run(StationTests.Jtdx), () => Task.Run(() => StationTests.Full(resDir))];
+        // DXSTATION_LIVE=n esegue solo la prova n (da 0), per cercare un problema senza aspettare tutte le altre
+        if (int.TryParse(Environment.GetEnvironmentVariable("DXSTATION_LIVE"), out var only) && only >= 0 && only < live.Length) live = [live[only]];
         foreach (var l in live) try { await l(); } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
     }
 
@@ -317,7 +380,7 @@ static class Tests
         // le prove in tempo reale occupano un thread ciascuna: senza questi in più, timer e audio simulato resterebbero in coda
         ThreadPool.SetMinThreads(64, 64);
         Console.WriteLine("== Trasmissione ==");
-        TxMessages();
+        TxMessages(); AutoCall();
         Console.WriteLine("== ADIF ==");
         {
             var p = Adif.Parse("intestazione <adif_ver:5>3.1.4 <eoh>\n<CALL:6>IK1ABC <QSO_DATE:8>20250102 <time_on:6>123456 <BAND:3>20M <mode:3>SSB <eor>\n<call:5>K1ABC<eor>\n<call:4>W1AW <qso_date:8>20250103 <comment:7>ciao <3 <eor>");

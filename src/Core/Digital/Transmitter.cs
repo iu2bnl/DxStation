@@ -281,6 +281,9 @@ public sealed class TxEngine : IDisposable
     }
 
     public void Touch() => _watch = Now();
+    /// <summary>Trasmissioni partite dall'avvio, e turno dell'ultima: servono alla chiamata automatica per contare i tentativi veri.</summary>
+    public int Sent { get; private set; }
+    public long LastTxSlot { get; private set; } = long.MinValue;
 
     // ================= ricezione =================
     private void OnDecoded(FtxDecode d, DateTime slot, FtxMode m)
@@ -332,7 +335,7 @@ public sealed class TxEngine : IDisposable
             lock (_st) { msg = Seq.Next(); step = Seq.Step; }
             if (msg == null) return;
             // fra il turno preso e il PTT premuto passano alcuni millisecondi: intanto NextIn deve dire «si parte adesso», non «il turno dopo»
-            _starting = true; _done = slot; _stepOnAir = step;
+            _starting = true; _done = slot; _stepOnAir = step; Sent++; LastTxSlot = slot;
             try
             {
                 if (Key((r, f) => Compose(m, msg, step, f, r), s0 + 0.5 - m.Lead, s0 + 0.5 + (slot == _lateSlot ? (MaxLost + 0.05) * m.Duration : MaxLate(m) + 0.2), msg, false))

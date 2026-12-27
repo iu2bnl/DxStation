@@ -62,7 +62,7 @@ public sealed partial class Backend : IDisposable
       "lang":"it", "theme":"dark", "setupDone":false,
       "rx": {"device":"","channel":"left","mode":"FT8","dial":14.074,"autoStart":false,"fmin":200,"fmax":3500,"restoreDial":false,"saveWav":"none","wavDir":"","allTxt":"none"},
       "tx": {"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
-             "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true},
+             "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true,"autoDxcc":true,"autoBand":true,"autoGrid":false,"autoIdle":10},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
       "contest": {"on":false,"id":"","name":"","since":"","until":"","start":1,"exch":"","cut":false,"macros":[],"pts":1,"mult":"","scope":"band","dupeMode":true,"esm":true,"run":true,"goal":0,"cat":{}}, "rec": {"on":true}, "swr": {"on":true},
       "backup": {"auto":true,"cloud":"","rec":true,"keep":10},
@@ -109,7 +109,7 @@ public sealed partial class Backend : IDisposable
         _rx.Decoded += OnOwnDecode;
         _listen.Line += l => Emit("listen.line", Convert.ToBase64String(l));
         _listen.Failed += m => { _listenError = m; Log("Ascolto radio: " + m); Emit("toast", new { kind = "error", text = "Ascolto radio: " + m }); EmitOwn(); Emit("listen", ListenStatus()); };
-        _rx.SlotDone += () => Emit("rx", RxStatus());
+        _rx.SlotDone += () => { Emit("rx", RxStatus()); if (_hunt.On) Task.Run(AutoStep); };
         _rx.Failed += m => { _rxError = m; Log("Ricevitore: " + m); Emit("toast", new { kind = "error", text = "Ricevitore: " + m }); Emit("rx", RxStatus()); };
         _tx = new TxEngine(_rx)
         {
@@ -118,6 +118,8 @@ public sealed partial class Backend : IDisposable
         _tx.Changed += () => { EmitOwn(); Emit("tx", TxStatus()); SendStatus(); LogTx(); };
         _tx.Notice += (kind, text) => { Log("Trasmissione: " + text); Emit("toast", new { kind, text }); };
         _tx.Seq.Completed += q => Task.Run(() => LogOwnQso(q));
+        // QSO fatto: non si richiama, anche se il log chiede conferma e non è ancora salvato. A parte: qui la sequenza è bloccata
+        _tx.Seq.Completed += q => Task.Run(() => { lock (_huntLock) if (_hunt.On) _hunt.Skip(q.Call, Geo.BandFromMHz(RxDial()), DateTime.UtcNow, TimeSpan.FromHours(12)); });
         ApplyTx(); StartCw(); StartExtras(); if (restored != null) { Log(restored); _logChangedAt = DateTime.UtcNow; }
         StartListeners();
         if (CfgBool("rx.autoStart"))
@@ -304,6 +306,7 @@ public sealed partial class Backend : IDisposable
     private void StopRx()
     {
         _tx.StopNow(); _ = EndSplit(); SaveDial();
+        if (_hunt.On) AutoOff("Chiamata automatica fermata: la ricezione si è fermata");
         _rx.Stop();
         EmitOwn(); Emit("rx", RxStatus()); Emit("listen", ListenStatus());
     }
@@ -317,6 +320,103 @@ public sealed partial class Backend : IDisposable
         _tx.Seq.SkipTx1 = CfgBool("tx.skipTx1"); _tx.Seq.UseRrr = CfgBool("tx.rrr"); _tx.Seq.Ignore = c => !CfgBool("tx.ansB4") && Sets().CallBand.Contains(c + "|" + Geo.BandFromMHz(RxDial()));
         _tx.Freq = Math.Clamp(CfgInt("tx.freq", 1500), 200, 3000); _tx.TuneSeconds = Math.Clamp(CfgInt("tx.tuneSecs", 10), 3, 60); ApplyLevels();
         _tx.PttDelay = Math.Clamp(CfgInt("tx.delay", 200), 0, 500) / 1000.0; _tx.WatchdogMinutes = Math.Clamp(CfgInt("tx.watchdog", 6), 1, 30);
+        lock (_huntLock) { _hunt.NewDxcc = CfgBool("tx.autoDxcc"); _hunt.NewBand = CfgBool("tx.autoBand"); _hunt.NewGrid = CfgBool("tx.autoGrid"); _hunt.IdleMinutes = Math.Clamp(CfgInt("tx.autoIdle", 10), 1, 120); }
+    }
+
+    // ================= chiamata automatica =================
+    private readonly AutoCaller _hunt = new();
+    private readonly object _huntLock = new();
+
+    private object AutoSet(bool on)
+    {
+        if (on)
+        {
+            if (!TxReady) throw new Exception("Configura prima la trasmissione nella pagina FT8-FT4-FT2");
+            if (!_rx.Running) throw new Exception("Avvia prima la ricezione");
+            if (TxForbidden() is { } no) throw new Exception(no);
+            ApplyTx();
+            lock (_huntLock)
+            {
+                if (_hunt.Score(new AutoCandidate(0, "", "", 0, "", true, true, true, "")) == 0) throw new Exception("Scegli almeno una fra Nuovo paese, Nuova banda e Nuovo loc.");
+                if (!_hunt.On) { _hunt.Start(DateTime.UtcNow); Log($"Chiamata automatica accesa: si ferma dopo {_hunt.IdleMinutes:0} minuti senza usare il PC"); }
+            }
+            Task.Run(AutoStep); // si sceglie subito fra le stazioni dell'ultimo turno
+        }
+        else AutoOff("");
+        Emit("tx", TxStatus()); return TxStatus();
+    }
+
+    /// <summary>Spegne la chiamata automatica; con un motivo lo dice anche a chi guarda. Il QSO in corso, se c'è, non si interrompe qui.</summary>
+    private void AutoOff(string why)
+    {
+        lock (_huntLock) { if (!_hunt.On) return; _hunt.Stop(); }
+        Log(why.Length > 0 ? why : "Chiamata automatica spenta");
+        if (why.Length > 0) Emit("toast", new { kind = "warn", text = why });
+        Emit("tx", TxStatus());
+    }
+
+    /// <summary>Stazioni sentite in CQ nell'ultimo turno, nella banda e nel modo attuali.</summary>
+    private List<AutoCandidate> AutoHeard(FtxMode m, DateTime now)
+    {
+        var band = Geo.BandFromMHz(RxDial()); var sets = Sets(); List<RawDecode> raw;
+        lock (_sync) raw = _raw.Where(x => x.Band == band && x.Msg.Mode == m.Name && (now - x.At).TotalSeconds < m.Slot * 1.5).ToList();
+        var list = new List<AutoCandidate>();
+        foreach (var r in raw)
+        {
+            var (call, grid, cq) = WsjtxProtocol.ParseDecodeText(r.Msg.Message);
+            if (!cq || call.Length == 0) continue;
+            var ent = _cty.Lookup(call); var dx = ent?.Dxcc.ToString() ?? "";
+            list.Add(new AutoCandidate(r.Id, call, r.Msg.Message, r.Msg.Snr, band, dx.Length > 0 && !sets.Dxcc.Contains(dx), dx.Length > 0 && !sets.DxccBand.Contains(dx + "|" + band),
+                grid.Length == 4 && !sets.Grids.Contains(grid), ent?.Cont ?? ""));
+        }
+        return list;
+    }
+
+    /// <summary>A ogni turno decodificato: arresto se l'operatore non c'è, abbandono di chi non risponde, scelta della prossima stazione.</summary>
+    private void AutoStep()
+    {
+        string? stop = null;
+        try
+        {
+            lock (_huntLock)
+            {
+                if (!_hunt.On) return;
+                var now = DateTime.UtcNow;
+                if (_hunt.Idle(now)) stop = $"Chiamata automatica fermata: nessun uso del PC da {_hunt.IdleMinutes:0} minuti";
+                else if (!_rx.Running) stop = "Chiamata automatica fermata: la ricezione si è fermata";
+                else if (TxForbidden() is { } no) stop = "Chiamata automatica fermata: " + no;
+                else
+                {
+                    // per arrendersi contano le chiamate partite e l'ultimo turno decodificato, non l'orologio:
+                    // la prima chiamata può slittare e, con il PC lento, la risposta può essere ancora in decodifica
+                    var m = FtxMode.ByName(Cfg("rx.mode")); long heard = (long)Math.Round(_rx.LastStart / m.Slot);
+                    if (_tx.Armed)
+                    {
+                        var s = _tx.Seq;
+                        if (_hunt.Target.Length == 0) return;                     // CQ o stazione scelta a mano: decide l'operatore
+                        if (s.DxCall != _hunt.Target) { _hunt.Forget(); return; } // doppio clic su un'altra stazione: ha la precedenza
+                        if (_hunt.Answered(s.Step, s.Rcvd) || !_hunt.GiveUp(_tx.Sent, _tx.LastTxSlot, heard)) return;
+                        Log($"Chiamata automatica: {_hunt.Target} non risponde, si passa a un'altra stazione");
+                        _tx.StopNow(); _hunt.Done(now, false);
+                    }
+                    else _hunt.Done(now, false); // finita senza QSO (un QSO fatto è già stato segnato)
+                    var pick = _hunt.Pick(AutoHeard(m, now), Cfg("callsign"), _cty.Lookup(Cfg("callsign"))?.Cont ?? "", now);
+                    if (pick == null) return;
+                    RawDecode? r; lock (_sync) r = _raw.FirstOrDefault(x => x.Id == pick.Id);
+                    if (r == null) return;
+                    try
+                    {
+                        int sent = _tx.Sent; // prima di armare: la prima chiamata può partire subito
+                        CallOwn(r); _hunt.Calling(pick.Call, pick.Band, sent, _tx.Seq.Step);
+                        Log($"Chiamata automatica di {pick.Call} ({string.Join(", ", new[] { pick.NewDxcc && _hunt.NewDxcc ? "nuovo paese" : "", pick.NewBand && _hunt.NewBand ? "nuova banda" : "", pick.NewGrid && _hunt.NewGrid ? "nuovo locatore" : "" }.Where(x => x.Length > 0))})");
+                    }
+                    catch (Exception ex) { _hunt.Skip(pick.Call, pick.Band, now); Log($"Chiamata automatica di {pick.Call} non riuscita: {ex.Message}"); }
+                }
+            }
+        }
+        catch (Exception ex) { Log("Chiamata automatica: " + ex.Message); }
+        if (stop != null) { _tx.StopNow(); AutoOff(stop); }
+        else Emit("tx", TxStatus());
     }
 
     /// <summary>Motivo per cui adesso non si può trasmettere, oppure null.</summary>
@@ -343,6 +443,7 @@ public sealed partial class Backend : IDisposable
             messages = s.MyCall.Length == 0 ? [] : new[] { TxStep.Call, TxStep.Report, TxStep.RReport, TxStep.Rr73, TxStep.Final, TxStep.Cq }.Select(x => new { step = (int)x, text = s.MessageFor(x) }).Where(x => x.text.Length > 0).ToList(),
             lines = _tx.Lines.Where(l => (!l.Tx || CfgBool("ui.txToQso")) && !(l.Partial && CfgBool("ui.hidePartial"))).Select(l => new { partial = l.Partial, time = l.Time.ToString("HHmmss"), tx = l.Tx, text = l.Message, snr = l.Snr, df = (int)l.Freq }).ToList(),
             settings = _settings["tx"], autoState = !_rig.Connected ? "none" : _autoState,
+            autoCall = new { on = _hunt.On, target = _hunt.Target, idleLeft = (int)Math.Ceiling(_hunt.IdleLeft(DateTime.UtcNow)) },
         };
     }
 
@@ -1165,7 +1266,9 @@ public sealed partial class Backend : IDisposable
                 // una stazione scritta a mano si chiama negli intervalli in cui non trasmette
                 if (!_tx.Armed) _tx.Parity = I(a, "step", 0) != 6 && LastHeard(_tx.Seq.DxCall) is { } lh ? 1 - SlotParity(lh) : CfgInt("tx.parity", 0) & 1;
                 _tx.SetStep((TxStep)I(a, "step", 0)); return TxStatus();
-            case "tx.stop": _tx.StopNow(); return TxStatus();
+            case "tx.stop": _tx.StopNow(); AutoOff(""); return TxStatus(); // Ferma ed Esc spengono anche la chiamata automatica
+            case "auto.set": return AutoSet(S(a, "on").Equals("true", StringComparison.OrdinalIgnoreCase));
+            case "auto.alive": lock (_huntLock) _hunt.Alive(DateTime.UtcNow); return true;
             case "tx.tune": _tx.Tune(); return TxStatus();
             case "tx.prepare":
             {
@@ -1175,7 +1278,7 @@ public sealed partial class Backend : IDisposable
                 if (!_tx.Armed && ph != null) { EditTx(t => t["rxFreq"] = (int)Math.Clamp(ph.Msg.Df, 200, 3500)); if (!CfgBool("tx.hold")) SetTxFreq((int)Math.Clamp(ph.Msg.Df, 200, 3000)); }
                 return TxStatus();
             }
-            case "tx.clearDx": _tx.StopNow(); _tx.ClearDx(); return TxStatus();
+            case "tx.clearDx": _tx.StopNow(); AutoOff(""); _tx.ClearDx(); return TxStatus();
             case "tx.clear": _tx.ClearLines(); return TxStatus();
 
             case "tx.call": return CallStation(long.TryParse(S(a, "id"), out var did) ? did : 0, S(a, "call"));
