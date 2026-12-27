@@ -217,7 +217,7 @@ static class StationTests
         Tests.Check(s.Start == t, "ora di inizio presa dalla prima trasmissione"); s.Prepare("K1XYZ", "FN42", -3); Tests.Eq(s.MessageFor(TxStep.RReport), "K1XYZ IK1ABC R-03", "rapporto corretto a QSO in corso"); Tests.Check(Err(() => s.Prepare("W1AW", "", 0)).Contains("QSO in corso"), "altra stazione rifiutata a QSO in corso"); Tests.Eq(s.DxCall, "K1XYZ", "il QSO in corso non cambia");
         Tests.Check(Err(() => New().Prepare("CIAO", "", 0)).Length > 0 && Err(() => New().Prepare("K1XYZ", "ZZ99", 0)).Contains("Locatore") && Err(() => New().Prepare("IK1ABC", "", 0)).Contains("tuo"), "DX non validi rifiutati");
         s = New(); var logged = new List<FtxQso>(); s.Completed += logged.Add; s.SkipTx1 = true; s.UseRrr = true; s.Call("CQ K1XYZ FN42", "K1XYZ", -5, t); Tests.Eq(Tx(s), "K1XYZ IK1ABC -05", "Salta Tx1: subito il rapporto"); s.OnDecode("IK1ABC K1XYZ R-12", -5, t); Tests.Eq(Tx(s), "K1XYZ IK1ABC RRR", "conferma con RRR"); Tests.Check(logged.Count == 1 && logged[0].Rcvd == "-12", "QSO con RRR registrato");
-        s = New(); s.SkipTx1 = true; s.Call("CQ K1XYZ FN42", "K1XYZ", -5, t); Tx(s); s.OnDecode("W1AW K1XYZ -10", -5, t); Tests.Eq(s.Step, TxStep.None, "Salta Tx1: se risponde a un altro ci si ferma");
+        s = New(); s.SkipTx1 = true; s.Call("CQ K1XYZ FN42", "K1XYZ", -5, t); Tx(s); s.OnDecode("W1AW K1XYZ -10", -5, t); Tests.Eq(Tx(s), "K1XYZ IK1ABC -05", "Salta Tx1: se risponde a un altro si continua a chiamare");
         s = New(); s.Ignore = c => c == "K1XYZ"; s.Cq(); s.OnDecode("IK1ABC K1XYZ FN42", -5, t); Tests.Eq(s.Step, TxStep.Cq, "già collegato ignorato durante il CQ"); s.OnDecode("IK1ABC W1AW FN31", -5, t); Tests.Eq(s.DxCall, "W1AW", "stazione nuova accettata");
     }
 

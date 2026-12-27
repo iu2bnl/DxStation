@@ -145,8 +145,7 @@ public sealed partial class Sequencer
             }
             if (!Same(p.From, DxCall)) continue;
             if (mine) { if (p.Kind != Kind.RReport && Step is (TxStep.Call or TxStep.Report)) Report = Clamp(snr); return Reply(p, now); }
-            // ha scelto un altro: non gli si trasmette sopra
-            if ((Step == TxStep.Call || SkipTx1 && Step == TxStep.Report) && p.Kind is (Kind.Report or Kind.RReport)) { End($"{DxCall} sta rispondendo a {p.To}: chiamata interrotta"); return true; }
+            // se risponde a un altro (o altri lo chiamano) si continua a chiamare: si ferma solo l'operatore (o il limite di tempo senza risposta)
         }
         return false;
     }
