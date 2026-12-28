@@ -349,7 +349,7 @@ public sealed partial class Backend
     public static bool PassFilter(string message, bool cq, bool isNew, string filter, string hide)
     {
         if (filter == "cq" && !cq || filter == "new" && !isNew) return false;
-        foreach (var w in hide.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries)) if (message.Contains(w, StringComparison.OrdinalIgnoreCase)) return false;
+        foreach (var w in hide.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)) if (message.Contains(w, StringComparison.OrdinalIgnoreCase)) return false;
         return true;
     }
 

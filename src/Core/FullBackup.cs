@@ -139,6 +139,16 @@ public static class FullBackup
         foreach (var n in new[] { "Il mio Drive", "My Drive", "Google Drive" }) Add("Google Drive", Path.Combine(home, n));
         try { foreach (var d in DriveInfo.GetDrives().Where(d => d.IsReady)) foreach (var n in new[] { "Il mio Drive", "My Drive" }) Add("Google Drive", Path.Combine(d.RootDirectory.FullName, n)); } catch { }
         Add("Dropbox", Path.Combine(home, "Dropbox"));
+        // macOS tiene i cloud in ~/Library/CloudStorage
+        var cloud = Path.Combine(home, "Library", "CloudStorage");
+        if (OperatingSystem.IsMacOS() && Directory.Exists(cloud))
+            foreach (var d in Directory.GetDirectories(cloud))
+            {
+                var name = Path.GetFileName(d);
+                if (name.StartsWith("GoogleDrive")) foreach (var n in new[] { "Il mio Drive", "My Drive" }) Add("Google Drive", Path.Combine(d, n));
+                else if (name.StartsWith("OneDrive")) Add("OneDrive", d);
+                else if (name.StartsWith("Dropbox")) Add("Dropbox", d);
+            }
         return l;
     }
 }

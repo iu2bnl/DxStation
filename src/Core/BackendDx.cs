@@ -14,6 +14,7 @@ public sealed partial class Backend
     public Action<bool>? AutostartSet { get; set; }
     /// <summary>L'installer della versione nuova è pronto: l'applicazione si chiude e lo avvia.</summary>
     public Action<string>? InstallUpdate { get; set; }
+    public bool SelfUpdate { get; set; } = true;
 
     private static readonly HttpClient DxHttp = MakeHttp();
 
@@ -106,7 +107,7 @@ public sealed partial class Backend
     {
         var l = new List<(string, int)>();
         if (Cfg("cluster.host").Length > 0) l.Add((Cfg("cluster.host"), CfgInt("cluster.port", 23)));
-        foreach (var n in Cfg("cluster.extra").Split(['\n', '\r', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) if (ClusterHub.ParseNode(n) is { } p) l.Add(p);
+        foreach (var n in Cfg("cluster.extra").Split(new[] { '\n', '\r', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) if (ClusterHub.ParseNode(n) is { } p) l.Add(p);
         return l;
     }
     private string _nodesUsed = "";
@@ -166,7 +167,7 @@ public sealed partial class Backend
         lock (_sync) return _dxByCall.TryGetValue(CallsignUtil.Normalize(call), out var l) ? l.FirstOrDefault(d => d.StatusAt(now) == DxStatus.Active && WantedDx(d)) : null;
     }
     private bool WantedDx(Dxpedition d) => CfgBool("dx.special") || !d.IsSpecialEvent;
-    private string[] ListOf(string path) => Cfg(path).Split(['\n', '\r', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    private string[] ListOf(string path) => Cfg(path).Split(new[] { '\n', '\r', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     // ---------- stazioni in contest ----------
     private readonly Dictionary<string, DateTime> _inContest = new(); private (DateTime At, string Names) _running;
@@ -494,6 +495,8 @@ public sealed partial class Backend
     private async Task CheckUpdate(bool manual)
     {
         if (_updBusy) return; _updAt = DateTime.UtcNow;
+        // la versione per Mac non si aggiorna da sola: su GitHub c'è solo l'installer di Windows
+        if (!SelfUpdate) { _updText = "Su Mac gli aggiornamenti si installano a mano"; _update = null; if (manual) Emit("update", UpdateStatus()); return; }
         try
         {
             var i = await new UpdateService(DxHttp).CheckAsync(ThisVersion, default);
@@ -541,7 +544,7 @@ public sealed partial class Backend
         if (Cfg("lookup.qrzUser").Length == 0 && T("QrzUser").Length > 0 && T("QrzPasswordProtected").Length > 0)
             try
             {
-                var pw = System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(T("QrzPasswordProtected")), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+                var pw = System.Text.Encoding.UTF8.GetString(Platform.Secrets.Unprotect(Convert.FromBase64String(T("QrzPasswordProtected"))));
                 Put("lookup", "qrzUser", T("QrzUser")); SetSecret("lookup.qrzPassword", pw); if (Cfg("lookup.provider") == "none") Put("lookup", "provider", "qrz"); got.Add("accesso a QRZ.com");
             }
             catch (Exception ex) when (ex is FormatException or System.Security.Cryptography.CryptographicException) { }

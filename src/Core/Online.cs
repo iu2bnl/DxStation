@@ -501,6 +501,8 @@ public sealed class Online
         string[] cands =
         [
             custom,
+            "/Applications/TrustedQSL/tqsl.app/Contents/MacOS/tqsl",
+            "/Applications/tqsl.app/Contents/MacOS/tqsl",
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "TrustedQSL", "tqsl.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TrustedQSL", "tqsl.exe"),
         ];

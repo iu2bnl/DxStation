@@ -335,7 +335,7 @@ public sealed partial class Backend
             case "applog.folder":
             {
                 var dir = Path.Combine(_dataDir, "logs"); Directory.CreateDirectory(dir);
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = true }); } catch (Exception ex) { throw new Exception("Non riesco ad aprire la cartella: " + ex.Message); }
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "explorer.exe" : "open", "\"" + dir + "\"") { UseShellExecute = OperatingSystem.IsWindows() }); } catch (Exception ex) { throw new Exception("Non riesco ad aprire la cartella: " + ex.Message); }
                 return dir;
             }
 

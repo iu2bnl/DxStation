@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DxStation per macOS: stesso motore e stessa interfaccia della versione Windows -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DxStation</AssemblyName>
+    <RootNamespace>DxStation.Mac</RootNamespace>
+    <Version>2.10.7</Version>
+    <SatelliteResourceLanguages>it;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+    <ProjectReference Include="..\Core\DxStation.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\App\wwwroot\**\*" Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\App\data\**\*" Link="data\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="mac.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

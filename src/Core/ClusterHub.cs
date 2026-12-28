@@ -20,7 +20,7 @@ public sealed class ClusterHub : IDisposable
     /// <summary>"host:porta" o "host porta"; senza porta vale 7300.</summary>
     public static (string Host, int Port)? ParseNode(string text)
     {
-        var p = text.Trim().Split([':', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries); int port = 7300;
+        var p = text.Trim().Split(new[] { ':', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries); int port = 7300;
         if (p.Length is 0 or > 2 || Uri.CheckHostName(p[0]) == UriHostNameType.Unknown) return null;
         return p.Length == 1 || (int.TryParse(p[1], out port) && port is >= 1 and <= 65535) ? (p[0], port) : null;
     }

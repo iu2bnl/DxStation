@@ -45,7 +45,7 @@ public sealed partial class Backend : IDisposable
     private readonly TxEngine _tx;
     private string _rxError = "";
     /// <summary>Sorgente audio: di norma la scheda del PC; le prove ne usano una finta.</summary>
-    public Func<string, string, IAudioSource> AudioSource { get; set; } = (id, ch) => new WasapiSource(id, ch);
+    public Func<string, string, IAudioSource> AudioSource { get; set; } = (id, ch) => Platform.AudioHw.Source(id, ch);
 
     public Func<string, IAudioSink> AudioSink { get; set; }
 
@@ -95,7 +95,7 @@ public sealed partial class Backend : IDisposable
         _settings = LoadSettings();
         _cty = LoadCty();
         _online = new Online(Cfg, Secret);
-        AudioSink = id => new WasapiSink(id, Cfg("tx.out"));
+        AudioSink = id => Platform.AudioHw.Sink(id, Cfg("tx.out"));
 
         _cluster.SpotReceived += OnSpot;
         _cluster.Line += l => Emit("cluster.line", l);
@@ -198,7 +198,7 @@ public sealed partial class Backend : IDisposable
     {
         var v = _db.GetSetting("secret:" + name);
         if (string.IsNullOrEmpty(v)) return "";
-        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(v), null, DataProtectionScope.CurrentUser)); }
+        try { return Encoding.UTF8.GetString(Platform.Secrets.Unprotect(Convert.FromBase64String(v))); }
         catch { return ""; }
     }
 
@@ -206,7 +206,7 @@ public sealed partial class Backend : IDisposable
     {
         if (!SecretNames.Contains(name)) return;
         if (value.Length == 0) { _db.DeleteSetting("secret:" + name); return; }
-        _db.SetSetting("secret:" + name, Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser)));
+        _db.SetSetting("secret:" + name, Convert.ToBase64String(Platform.Secrets.Protect(Encoding.UTF8.GetBytes(value))));
     }
 
     private void StartListeners()
@@ -483,7 +483,9 @@ public sealed partial class Backend : IDisposable
     }
 
     /// <summary>Porte COM del PC; le prove ne indicano di finte.</summary>
-    public Func<string[]> ComPorts { get; set; } = () => { try { return System.IO.Ports.SerialPort.GetPortNames().Distinct().OrderBy(p => p.Length).ThenBy(p => p).ToArray(); } catch { return []; } };
+    // su macOS si usano le porte «cu.»; quelle di sistema non sono radio
+    private static string[] MacPorts() => Directory.GetFiles("/dev", "cu.*").Where(p => !p.Contains("Bluetooth") && !p.Contains("debug-console") && !p.Contains("wlan")).ToArray();
+    public Func<string[]> ComPorts { get; set; } = () => { try { return (OperatingSystem.IsMacOS() ? MacPorts() : System.IO.Ports.SerialPort.GetPortNames()).Distinct().OrderBy(p => p.Length).ThenBy(p => p).ToArray(); } catch { return []; } };
 
     private object CallOwn(RawDecode r)
     {
@@ -551,7 +553,7 @@ public sealed partial class Backend : IDisposable
 
     private static object AudioSourceList()
     {
-        try { return new { devices = WasapiSource.Devices(), error = "" }; }
+        try { return new { devices = Platform.AudioHw.Devices(), error = "" }; }
         catch (Exception ex) { return new { devices = new List<AudioDevice>(), error = ex.Message }; }
     }
 
@@ -1281,7 +1283,7 @@ public sealed partial class Backend : IDisposable
             }
 
             case "tx.status": return TxStatus();
-            case "tx.options": return new { devices = WasapiSource.Devices().Where(d => d.Output), ports = ComPorts(), rig = _rig.Connected, rigType = Cfg("rig.type"), rigPort = _rig.SerialPort, rigModel = _rig.Model };
+            case "tx.options": return new { devices = Platform.AudioHw.Devices().Where(d => d.Output), ports = ComPorts(), rig = _rig.Connected, rigType = Cfg("rig.type"), rigPort = _rig.SerialPort, rigModel = _rig.Model };
             case "tx.set":
             {
                 var tx = _settings["tx"]!.AsObject();
