@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 using DxStation.Core;
 using DxStation.Core.Digital;
 
-Online.SolarUrl = Online.KpUrl = ""; // nelle prove e in sviluppo nessuna richiesta vera
+Online.SolarUrl = Online.KpUrl = Online.HamQslUrl = ""; // nelle prove e in sviluppo nessuna richiesta vera
 return args.FirstOrDefault() switch
 {
     "adif" => AdifCheck.Run(args[1], args[2]),
@@ -320,6 +320,14 @@ static class Tests
         Check(!a.Idle(t.AddMinutes(9.9)) && a.Idle(t.AddMinutes(10).AddSeconds(1)), "chiamata automatica: si ferma dopo i minuti scelti senza usare il PC");
         a.Alive(t.AddMinutes(5)); Check(!a.Idle(t.AddMinutes(10).AddSeconds(1)) && a.Idle(t.AddMinutes(15).AddSeconds(1)) && Math.Abs(a.IdleLeft(t.AddMinutes(6)) - 540) < 0.01, "chiamata automatica: usare il PC fa ripartire il conto");
         a.Stop(); Check(!a.On && !a.Idle(t.AddHours(1)), "chiamata automatica: spenta non si ferma niente");
+
+        var q = new AutoCaller { NewDxcc = false, NewBand = false, NewGrid = false };
+        Check(q.CqOnly && !a.CqOnly, "chiamata automatica: senza nessuna spunta si fa solo CQ col proprio nominativo");
+        q.Start(t); Check(!q.CqStopped, "chiamata automatica solo CQ: appena accesa si comincia col CQ");
+        q.LastStep = TxStep.Cq; Check(q.CqStopped, "chiamata automatica solo CQ: se il CQ si ferma senza risposte (limite di tempo, errore) ci si ferma");
+        q.LastStep = TxStep.Final; Check(!q.CqStopped, "chiamata automatica solo CQ: finito un QSO si riprende il CQ");
+        q.LastStep = TxStep.Cq; q.Manual = true; Check(!q.CqStopped, "chiamata automatica solo CQ: dopo un QSO scelto a mano si riprende il CQ");
+        q.Start(t); Check(!q.Manual && q.LastStep == TxStep.None, "chiamata automatica solo CQ: riaccesa riparte da capo");
     }
 
     /// <summary>Chiamata automatica dal programma, in etere simulato: trova una stazione nuova, fa il QSO, non la richiama, Ferma la spegne.</summary>
@@ -336,7 +344,9 @@ static class Tests
             await J("settings.save", """{"settings":{"callsign":"IK1ABC","grid":"JN45ol","lang":"it"}}"""); await J("rx.set", """{"mode":"FT2","dial":14.084}"""); await J("rx.start");
             Check((await Err("auto.set", """{"on":true}""")).Contains("Configura prima"), "chiamata automatica: senza trasmissione configurata non parte");
             await J("tx.set", """{"device":"x","ptt":"vox","level":100,"autoDxcc":false,"autoBand":false,"autoGrid":false}""");
-            Check((await Err("auto.set", """{"on":true}""")).Contains("almeno una"), "chiamata automatica: serve almeno una cosa da cercare");
+            var c0 = await J("auto.set", """{"on":true}"""); Check(c0["autoCall"]!["on"]!.GetValue<bool>() && c0["autoCall"]!["cq"]!.GetValue<bool>(), "chiamata automatica: senza spunte si accende in solo CQ");
+            await Task.Delay(1500); var c1 = await J("tx.status"); Check(c1["armed"]!.GetValue<bool>() && c1["step"]!.GetValue<int>() == 6, "chiamata automatica solo CQ: parte il CQ col proprio nominativo");
+            var c2 = await J("tx.stop"); Check(!c2["autoCall"]!["on"]!.GetValue<bool>() && !c2["armed"]!.GetValue<bool>(), "chiamata automatica solo CQ: Ferma spegne CQ e chiamata automatica");
             await J("tx.set", """{"autoDxcc":true,"autoBand":true,"autoIdle":5}""");
             var s = await J("auto.set", """{"on":true}"""); Check(s["autoCall"]!["on"]!.GetValue<bool>() && s["autoCall"]!["idleLeft"]!.GetValue<int>() is > 290 and <= 300, "chiamata automatica: accesa, si ferma fra 5 minuti senza usare il PC");
             me.Ptt = true; robot.Tx.CallCq(); // senza PTT comandato (VOX) l'etere simulato va aperto a mano
@@ -546,6 +556,19 @@ static class Tests
                 Eq(Geo.AdifLoc(45.2979, true) + Geo.AdifLoc(-10.7791, false), "N045 17.874W010 46.746", "coordinate ADIF"); Check(Geo.ParseLoc("N000 00.000", "E000 00.000") == null && Math.Abs(Geo.ParseLoc("S045 30.000", "W010 45.000")!.Value.Lat + 45.5) < 1e-6, "lettura delle coordinate");
                 var kp = """[{"time_tag":"2026-12-20T19:01:00","kp_index":0,"estimated_kp":0.33,"kp":"0P"},{"time_tag":"2026-12-20T19:02:00","kp_index":5,"estimated_kp":4.67,"kp":"5M"}]"""; var at = new DateTime(2026, 12, 20, 19, 5, 0, DateTimeKind.Utc);
                 Eq(Online.ParseKp(kp, at), new Online.KpData(4.67, "19:02"), "Kp attuale"); Check(Online.ParseKp(kp, at.AddHours(4)) == null && Online.ParseKp("[]", at) == null, "Kp vecchio o mancante non mostrato");
+                var hq = Online.ParseHamQsl("""
+                    <?xml version="1.0" encoding="UTF-8" ?>
+                    <solar><solardata><source url="http://www.hamqsl.com/solar.html">N0NBH</source><updated> 28 Dec 2026 1101 GMT</updated>
+                    <solarflux>103</solarflux><aindex> 5</aindex><kindex> 2</kindex><kindexnt>No Report</kindexnt><xray>B3.7</xray><sunspots>61</sunspots><magneticfield>  6.2</magneticfield>
+                    <calculatedconditions><band name="80m-40m" time="day">Good</band><band name="12m-10m" time="day">Poor</band><band name="80m-40m" time="night">Fair</band><band name="12m-10m" time="night">Poor</band></calculatedconditions>
+                    <calculatedvhfconditions><phenomenon name="E-Skip" location="europe_6m">Band Closed</phenomenon></calculatedvhfconditions><geomagfield>INACTIVE</geomagfield><muf>NoRpt</muf></solardata></solar>
+                    """)!;
+                Check(hq.Updated == new DateTime(2026, 12, 28, 11, 1, 0, DateTimeKind.Utc) && hq.Values["solarflux"] == "103" && hq.Values["magneticfield"] == "6.2" && hq.Values["geomagfield"] == "INACTIVE", "hamqsl.com: data e valori solari");
+                Check(hq.Bands.Count == 2 && hq.Bands[0] == ("80m-40m", "Good", "Fair") && hq.Bands[1] == ("12m-10m", "Poor", "Poor") && hq.Vhf.Single() == ("E-Skip", "europe_6m", "Band Closed"), "hamqsl.com: bande di giorno e di notte, VHF");
+                Eq(Online.KpFromHamQsl(hq, hq.Updated.AddHours(2)), new Online.KpData(2, "11:01", "hamqsl.com (N0NBH)"), "Kp in alto da hamqsl.com");
+                Check(Online.KpFromHamQsl(hq, hq.Updated.AddHours(7)) == null && Online.ParseHamQsl("<html>errore</html>") == null && Online.ParseHamQsl("non xml") == null, "hamqsl.com: dato vecchio o file sbagliato, si usa il NOAA");
+                var t0 = new DateTime(2026, 12, 28, 10, 0, 0, DateTimeKind.Utc);
+                Check(Backend.AutoSyncDue(null, t0, 60) && !Backend.AutoSyncDue(t0, t0.AddMinutes(55), 60) && Backend.AutoSyncDue(t0, t0.AddMinutes(59.5), 60), "sincronizzazione automatica: primo giro subito, poi all'intervallo scelto");
                 Eq(Online.ParseWwv("Solar flux 84 and estimated planetary A-index 5.\nThe estimated planetary K-index at 1500 UTC on 20 December was 0.67.\n"), new Online.SolarData("84", "5", "1"), "bollettino solare");
                 Eq(Backend.CardFields(new Dictionary<string, string> { ["address"] = "Via X 1", ["zip"] = "1", ["qth"] = "Y", ["state"] = "IL", ["county"] = "Will", ["qslmgr"] = "LOTW" }).Count, 5, "scheda QRZ in campi ADIF");
                 Eq(db.Count(), 3L, "conteggio");

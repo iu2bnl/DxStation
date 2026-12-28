@@ -149,6 +149,16 @@ public sealed partial class Backend
             case "rig.status": return RigStatus();
             case "rig.ports": return ComPorts();
             case "rig.kp": return await _online.KpNow();
+            case "rig.solar":
+            {
+                // dati di hamqsl.com per la pagina Propagazione
+                var s = await _online.HamQslNow();
+                return s == null ? null : new
+                {
+                    updated = s.Updated == DateTime.MinValue ? "" : s.Updated.ToString("o"), values = s.Values,
+                    bands = s.Bands.Select(x => new { band = x.Band, day = x.Day, night = x.Night }), vhf = s.Vhf.Select(x => new { name = x.Name, where = x.Where, cond = x.Cond }),
+                };
+            }
             case "rig.panel" or "rig.set" or "rig.mode" or "rig.band" or "rig.vfo" or "rig.vfoFreq" or "rig.tuner" or "rig.mox" or "rig.memories" or "rig.recall": return await HandlePanel(cmd, a);
             case "rig.setFreq": if (_mox || _cwKey.Active) throw new Exception("Ferma prima la trasmissione"); _tx.StopNow(); await _rig.SetFreq(Geo.ParseDouble(S(a, "mhz"))); return true;
             case "rig.power": MoxOff(); await Task.Run(() => _cwKey.Stop()); _tx.StopNow(); await _rig.Power(S(a, "on") == "true"); return true;

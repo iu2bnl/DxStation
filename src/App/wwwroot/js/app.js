@@ -117,8 +117,8 @@ function tickClock() {
 async function drawKp() {
   const el = document.getElementById('kp'), k = await call('rig.kp').catch(() => null); el.classList.toggle('hidden', !k); if (!k) return;
   const g = k.kp >= 4.67 ? Math.min(5, Math.round(k.kp) - 4) : 0;
-  el.className = 'kp ' + (g ? 'bad' : k.kp >= 3.67 ? 'mid' : 'good'); el.title = `Indice geomagnetico stimato dal NOAA alle ${k.time} UTC`;
-  el.replaceChildren('Kp ', h('b', null, k.kp.toFixed(2)), ' ', h('small', null, g ? `tempesta G${g}` : k.kp >= 3.67 ? 'attivo' : 'calmo'));
+  el.className = 'kp ' + (g ? 'bad' : k.kp >= 3.67 ? 'mid' : 'good'); el.title = k.source && k.source !== 'NOAA' ? `Indice geomagnetico K da ${k.source}, aggiornato alle ${k.time} UTC` : `Indice geomagnetico stimato dal NOAA alle ${k.time} UTC`;
+  el.replaceChildren('Kp ', h('b', null, Number.isInteger(k.kp) ? String(k.kp) : k.kp.toFixed(2)), ' ', h('small', null, g ? `tempesta G${g}` : k.kp >= 3.67 ? 'attivo' : 'calmo'));
 }
 
 async function start() {

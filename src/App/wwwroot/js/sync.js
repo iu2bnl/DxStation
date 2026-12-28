@@ -21,6 +21,37 @@ const DONE = {
   clublog: r => `Club Log: ${num(r.total)} QSO sul servizio, ${num(r.matched)} trovati nel log (${num(r.uploaded)} segnati come caricati), ${num(r.lotw)} conferme LoTW nuove, ${num(r.matches)} abbinamenti nuovi` + (r.unmatched ? `. ${num(r.unmatched)} QSO di Club Log non sono nel log.` : ''),
 };
 
+const EVERY = { 30: '30 min', 60: '1 ora', 120: '2 ore', 360: '6 ore', 720: '12 ore', 1440: '24 ore' };
+const hhmm = iso => iso ? new Date(iso).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+
+// caricamento e scarico automatici, a intervalli: si spuntano qui e valgono per tutti i servizi attivi
+function autoCard(st, load) {
+  const a = st.auto || {}, active = st.services.filter(s => s.enabled);
+  const set = async v => { try { load(await call('sync.auto', v)); } catch (e) { toast(e.message, 'error'); load(); } };
+  const up = h('input', { type: 'checkbox', checked: !!a.up, onchange: async () => {
+    if (up.checked) {
+      const todo = active.filter(s => s.notSent > 0);
+      if (todo.length && !await confirmDialog('Caricamento automatico?', `Al primo giro verranno caricati i QSO non ancora inviati: ${todo.map(s => `${s.name} ${num(s.notSent)}`).join(', ')}. Se sono già sui servizi (per esempio un log importato), annulla e usa prima «Segna come già inviati».`, 'Attiva')) { up.checked = false; return; }
+    }
+    set({ up: up.checked });
+  } });
+  const down = h('input', { type: 'checkbox', checked: !!a.down, onchange: () => set({ down: down.checked }) });
+  const every = h('select', { onchange: () => set({ every: +every.value }) }, (a.choices || [30, 60, 120, 360, 720, 1440]).map(m => h('option', { value: m, selected: m === a.every }, EVERY[m] || m + ' min')));
+  const on = a.up || a.down;
+  return h('div', { class: 'card', style: 'margin-bottom:14px' },
+    h('div', { class: 'row', style: 'margin-bottom:8px' }, h('b', { style: 'font-size:16px' }, 'Sincronizzazione automatica'),
+      h('span', { class: 'badge ' + (on ? 'ok' : '') }, a.busy ? 'In corso…' : on ? 'Attiva' : 'Non attiva')),
+    h('div', { class: 'row', style: 'gap:18px;flex-wrap:wrap' },
+      h('label', { class: 'chk', title: 'A ogni giro mette in coda e carica sui servizi attivi i QSO non ancora inviati' }, up, 'Carica i QSO non inviati'),
+      h('label', { class: 'chk', title: 'A ogni giro scarica le conferme da LoTW, eQSL, QRZ.com e Club Log; da QRZ.com aggiunge anche i QSO che mancano nel log' }, down, 'Scarica conferme e QSO'),
+      h('label', null, 'Ogni ', every),
+      h('button', { class: 'right', disabled: !on || a.busy, onclick: async () => { await call('sync.autoNow'); toast('Sincronizzazione avviata'); } }, 'Sincronizza adesso')),
+    h('div', { class: 'hint', style: 'margin-top:8px' },
+      !active.length ? 'Nessun servizio attivo: attivali in «Configura i servizi».' : 'Vale per i servizi attivi: ' + active.map(s => s.name).join(', ') + '.',
+      on && a.next ? ` Prossimo giro: ${hhmm(a.next)}.` : ''),
+    a.result ? h('div', { class: 'hint', style: 'margin-top:4px' }, 'Ultimo giro: ' + a.result) : null);
+}
+
 export default function (view) {
   let disposed = false;
   async function load(st) {
@@ -31,6 +62,7 @@ export default function (view) {
         h('span', { class: 'dot ' + (st.busy ? 'tx' : 'ok') }), h('span', null, st.busy ? 'Caricamento in corso…' : 'Nessun caricamento in corso'),
         h('button', { class: 'right', onclick: async () => { await call('sync.retry'); toast('Nuovo tentativo avviato'); } }, 'Riprova la coda adesso'),
         h('button', { onclick: () => nav('settings', { tab: 'online' }) }, 'Configura i servizi')),
+      autoCard(st, load),
       h('div', { class: 'grid cols-2' }, st.services.map(s => h('div', { class: 'card' },
         h('div', { class: 'row', style: 'margin-bottom:8px' },
           h('b', { style: 'font-size:16px' }, s.name),

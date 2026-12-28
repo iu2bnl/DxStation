@@ -632,8 +632,46 @@ public sealed class Online
         return (_solar = (DateTime.UtcNow, ParseWwv(await _http.GetStringAsync(SolarUrl)))).Data;
     }
 
-    /// <summary>Indice geomagnetico planetario stimato dal NOAA minuto per minuto (0-9).</summary>
-    public sealed record KpData(double Kp, string Time);
+    /// <summary>Dati solari e condizioni di propagazione di N0NBH (hamqsl.com): valori, bande HF di giorno e di notte, VHF.</summary>
+    public sealed record HamQsl(DateTime Updated, Dictionary<string, string> Values, List<(string Band, string Day, string Night)> Bands, List<(string Name, string Where, string Cond)> Vhf);
+    /// <summary>Indirizzo del file XML di hamqsl.com; vuoto = non interrogare (nelle prove).</summary>
+    public static string HamQslUrl { get; set; } = "https://www.hamqsl.com/solarxml.php";
+    private (DateTime At, HamQsl? Data) _hamqsl;
+
+    /// <summary>Legge solarxml.php di hamqsl.com. Null se il file non è quello atteso.</summary>
+    public static HamQsl? ParseHamQsl(string xml)
+    {
+        XElement? d;
+        try { d = XDocument.Parse(xml).Root?.Element("solardata"); } catch { return null; }
+        if (d == null) return null;
+        // «28 Dec 2026 1101 GMT»
+        var up = DateTime.TryParseExact(Regex.Replace(d.Element("updated")?.Value.Trim() ?? "", @"\s+", " ").Replace(" GMT", ""), "d MMM yyyy HHmm", CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var u) ? u : DateTime.MinValue;
+        var values = d.Elements().Where(e => !e.HasElements).ToDictionary(e => e.Name.LocalName, e => e.Value.Trim());
+        var bands = new List<(string, string, string)>();
+        foreach (var g in (d.Element("calculatedconditions")?.Elements("band") ?? []).GroupBy(e => (string?)e.Attribute("name") ?? ""))
+            bands.Add((g.Key, g.FirstOrDefault(e => (string?)e.Attribute("time") == "day")?.Value.Trim() ?? "", g.FirstOrDefault(e => (string?)e.Attribute("time") == "night")?.Value.Trim() ?? ""));
+        var vhf = (d.Element("calculatedvhfconditions")?.Elements("phenomenon") ?? []).Select(e => ((string?)e.Attribute("name") ?? "", (string?)e.Attribute("location") ?? "", e.Value.Trim())).ToList();
+        return values.Count == 0 ? null : new HamQsl(up, values, bands, vhf);
+    }
+
+    /// <summary>Dati di hamqsl.com, al più una richiesta ogni 15 minuti (il sito si aggiorna più di rado).</summary>
+    public async Task<HamQsl?> HamQslNow()
+    {
+        if (HamQslUrl.Length == 0) return null;
+        if ((DateTime.UtcNow - _hamqsl.At).TotalMinutes < (_hamqsl.Data == null ? 5 : 15)) return _hamqsl.Data;
+        var was = _hamqsl.Data; _hamqsl = (DateTime.UtcNow, was); // anche un errore vale qualche minuto: niente richieste a raffica
+        try { return (_hamqsl = (DateTime.UtcNow, ParseHamQsl(await _http.GetStringAsync(HamQslUrl)) ?? was)).Data; }
+        catch { return was; }
+    }
+
+    /// <summary>Kp da hamqsl.com, se il dato ha meno di sei ore (il K si misura ogni tre).</summary>
+    public static KpData? KpFromHamQsl(HamQsl? h, DateTime now) =>
+        h != null && (now - h.Updated).TotalHours < 6 && h.Values.TryGetValue("kindex", out var k) && double.TryParse(k, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v is >= 0 and <= 9
+            ? new(v, h.Updated.ToString("HH:mm"), "hamqsl.com (N0NBH)") : null;
+
+    /// <summary>Indice geomagnetico planetario (0-9): da hamqsl.com, altrimenti la stima del NOAA minuto per minuto.</summary>
+    public sealed record KpData(double Kp, string Time, string Source = "NOAA");
     public static string KpUrl { get; set; } = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json";
     private (DateTime At, KpData? Data) _kp;
 
@@ -647,6 +685,7 @@ public sealed class Online
 
     public async Task<KpData?> KpNow()
     {
+        if (KpFromHamQsl(await HamQslNow(), DateTime.UtcNow) is { } h) return h;
         if (KpUrl.Length == 0) return null;
         if ((DateTime.UtcNow - _kp.At).TotalMinutes < 4.5) return _kp.Data;
         _kp = (DateTime.UtcNow, null); // una richiesta ogni cinque minuti, anche se va male

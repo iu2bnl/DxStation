@@ -27,7 +27,21 @@ public sealed class AutoCaller
     private DateTime _alive;
     private readonly Dictionary<string, DateTime> _skip = new();
 
-    public void Start(DateTime now) { On = true; _alive = now; Target = ""; }
+    /// <summary>Nessuna delle tre scelte: si fa solo CQ col proprio nominativo, si risponde a chi chiama e poi si riprende il CQ.</summary>
+    public bool CqOnly => !NewDxcc && !NewBand && !NewGrid;
+    /// <summary>Solo CQ: l'operatore ha chiamato a mano una stazione; la si lascia fare fino alla fine del QSO.</summary>
+    public bool Manual { get; set; }
+    /// <summary>Solo CQ: passo della sequenza all'ultimo turno, per capire perché la trasmissione si è fermata.</summary>
+    public TxStep LastStep { get; set; }
+
+    /// <summary>
+    /// Solo CQ, trasmissione ferma: vero se si è fermata mentre si faceva CQ senza che nessuno rispondesse
+    /// (limite di tempo, errore). Allora ci si ferma anche qui invece di ricominciare all'infinito.
+    /// Dopo un QSO, finito o lasciato perché l'altro non risponde più, si riprende il CQ.
+    /// </summary>
+    public bool CqStopped => LastStep == TxStep.Cq && !Manual;
+
+    public void Start(DateTime now) { On = true; _alive = now; Target = ""; Manual = false; LastStep = TxStep.None; }
     public void Stop() { On = false; Target = ""; }
     /// <summary>L'operatore ha usato il PC.</summary>
     public void Alive(DateTime now) => _alive = now;

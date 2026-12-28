@@ -4,6 +4,35 @@ import { call, h, toast, select, num } from './core.js';
 const p2 = n => String(n).padStart(2, '0');
 let last = { target: '', days: '30' };
 
+// dati solari di N0NBH (hamqsl.com): valori, condizioni HF di giorno e di notte, VHF
+const COND = { Good: ['Buona', 'ok'], Fair: ['Discreta', 'warn'], Poor: ['Scarsa', 'err'], 'Band Closed': ['Chiusa', 'err'], 'Band Open': ['Aperta', 'ok'] };
+const VHF = { 'vhf-aurora|northern_hemi': 'Aurora VHF (emisfero nord)', 'E-Skip|europe': 'E sporadico Europa 2 m', 'E-Skip|north_america': 'E sporadico Nord America 2 m', 'E-Skip|europe_6m': 'E sporadico Europa 6 m', 'E-Skip|europe_4m': 'E sporadico Europa 4 m' };
+const VALS = [
+  ['solarflux', 'Flusso solare (SFI)', ''], ['sunspots', 'Macchie solari', ''], ['aindex', 'Indice A', ''], ['kindex', 'Indice K', ''],
+  ['xray', 'Raggi X', ''], ['solarwind', 'Vento solare', ' km/s'], ['magneticfield', 'Campo magnetico Bz', ' nT'], ['protonflux', 'Flusso di protoni', ''],
+  ['electonflux', 'Flusso di elettroni', ''], ['heliumline', 'Riga dell\'elio (304 Å)', ''], ['aurora', 'Aurora', ''], ['latdegree', 'Latitudine aurora', '°'],
+  ['geomagfield', 'Campo geomagnetico', ''], ['signalnoise', 'Rumore', ''], ['muf', 'MUF', ''], ['fof2', 'foF2', ' MHz'],
+];
+const GEO = { 'VR QUIET': 'molto calmo', QUIET: 'calmo', INACTIVE: 'tranquillo', UNSETTLD: 'instabile', ACTIVE: 'attivo', 'MIN STORM': 'tempesta minore', 'MAJ STORM': 'tempesta forte', 'SEV STORM': 'tempesta grave' };
+const cond = c => { const [t, k] = COND[c] || [c || '—', '']; return h('span', { class: 'badge ' + k }, t); };
+
+function solarCard(s) {
+  if (!s) return h('div', { class: 'card hint' }, 'Dati solari di hamqsl.com non disponibili: serve la connessione a Internet.');
+  const v = s.values || {}, shown = VALS.filter(([k]) => v[k] && !/^(NoRpt|No Report)$/i.test(v[k]));
+  const val = (k, x) => k === 'geomagfield' ? (GEO[x.toUpperCase()] || x.toLowerCase()) : x;
+  return h('div', { class: 'card' },
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('b', { style: 'font-size:16px' }, 'Sole e propagazione'),
+      h('span', { class: 'muted' }, s.updated ? 'aggiornati ' + new Date(s.updated).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''),
+      h('a', { class: 'right muted', href: 'https://www.hamqsl.com/solar.html', target: '_blank', title: 'Dati solari di Paul Herrman, N0NBH' }, 'Dati: hamqsl.com (N0NBH)')),
+    h('div', { style: 'display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start' },
+      h('dl', { class: 'kv', style: 'min-width:260px' }, shown.map(([k, label, unit]) => [h('dt', null, label), h('dd', null, val(k, v[k]) + unit)])),
+      h('div', null,
+        h('table', { class: 'simple' }, h('thead', null, h('tr', null, h('th', null, 'Bande HF'), h('th', null, 'Giorno'), h('th', null, 'Notte'))),
+          h('tbody', null, (s.bands || []).map(b => h('tr', null, h('td', { class: 'mono' }, b.band), h('td', null, cond(b.day)), h('td', null, cond(b.night)))))),
+        (s.vhf || []).length ? h('table', { class: 'simple', style: 'margin-top:12px' }, h('thead', null, h('tr', null, h('th', null, 'VHF'), h('th', null, ''))),
+          h('tbody', null, s.vhf.map(x => h('tr', null, h('td', null, VHF[x.name + '|' + x.where] || `${x.name} ${x.where}`), h('td', null, cond(x.cond)))))) : null)));
+}
+
 export default function (view, params) {
   if (params && params.target) last.target = params.target;
   let dead = false, seq = 0;
@@ -34,7 +63,9 @@ export default function (view, params) {
     const my = ++seq; last = { target: q.value.trim().toUpperCase(), days: days.value };
     try { const r = await call('prop.query', { target: last.target, days: +days.value }); if (!dead && my === seq) draw(r); } catch (e) { toast(e.message, 'warn', 6000); }
   }
-  view.append(h('div', { class: 'grid' }, h('div', { class: 'card' }, h('div', { class: 'row' }, q, days, go, all), h('div', { style: 'margin-top:8px' }, head)), out));
-  load(); setTimeout(() => q.focus(), 30);
-  return () => { dead = true; };
+  const solar = h('div');
+  const sun = async () => { const s = await call('rig.solar').catch(() => null); if (!dead) solar.replaceChildren(solarCard(s)); };
+  view.append(h('div', { class: 'grid' }, solar, h('div', { class: 'card' }, h('div', { class: 'row' }, q, days, go, all), h('div', { style: 'margin-top:8px' }, head)), out));
+  load(); sun(); const tick = setInterval(sun, 15 * 60000); setTimeout(() => q.focus(), 30);
+  return () => { dead = true; clearInterval(tick); };
 }
