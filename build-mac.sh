@@ -43,8 +43,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 chmod +x "$APP/Contents/MacOS/DxStation"
-# gli attributi estesi (iCloud, Finder) fanno rifiutare la firma a codesign
-if [ "$(uname)" = Darwin ]; then xattr -cr "$APP"; codesign --force --deep --sign - "$APP"
-else rcodesign sign "$APP" >/dev/null; fi
-(cd "$OUT" && zip -qry DxStation-mac-arm64.zip DxStation.app)
+if [ "$(uname)" = Darwin ]; then
+  # Firma e zip in una cartella temporanea: in iCloud gli attributi estesi tornano durante la firma
+  # e codesign la rifiuta. Le .dll in Contents/MacOS hanno la firma negli attributi estesi
+  # (com.apple.cs.*): zip li perde e l'app estratta risulta danneggiata, ditto li conserva.
+  TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+  ditto --norsrc --noextattr "$APP" "$TMP/DxStation.app"
+  codesign --force --deep --sign - "$TMP/DxStation.app"
+  codesign --verify --deep --strict "$TMP/DxStation.app"
+  (cd "$TMP" && ditto -c -k --keepParent DxStation.app DxStation-mac-arm64.zip)
+  rm -rf "$APP"; ditto "$TMP/DxStation.app" "$APP"; mv "$TMP/DxStation-mac-arm64.zip" "$OUT/"
+else
+  rcodesign sign "$APP" >/dev/null
+  (cd "$OUT" && zip -qry DxStation-mac-arm64.zip DxStation.app)
+fi
 echo "Fatto: $OUT/DxStation-mac-arm64.zip"
