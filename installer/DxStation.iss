@@ -2,7 +2,7 @@
 ; Compilare con build.ps1, che passa AppDir e OutDir.
 
 #define AppName "DxStation"
-#define AppVer "2.10.8"
+#define AppVer "2.10.9"
 #ifndef AppDir
   #define AppDir "..\build\publish\DxStation\release_win-x64"
 #endif
