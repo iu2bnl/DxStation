@@ -313,7 +313,8 @@ static class Tests
         Check(!a.GiveUp(18, 215, 215) && a.GiveUp(18, 215, 216), "chiamata automatica: quattro R+rapporto senza RR73 e si passa a un'altra stazione");
         a.Progress(TxStep.RReport, "-05", 18); Check(a.GiveUp(18, 215, 216), "chiamata automatica: lo stesso passo ripetuto non fa ripartire il conteggio");
         a.Done(t, false); Eq(a.Target, "", "chiamata automatica: finita la chiamata, nessuna stazione");
-        Check(a.Skipped("K3CCC", "20m", t.AddMinutes(29)) && !a.Skipped("K3CCC", "20m", t.AddMinutes(31)) && !a.Skipped("K3CCC", "40m", t), "chiamata automatica: chi non risponde si salta per mezz'ora, solo su quella banda");
+        Check(a.Skipped("K3CCC", "20m", t.AddMinutes(59)) && !a.Skipped("K3CCC", "20m", t.AddMinutes(61)) && !a.Skipped("K3CCC", "40m", t), "chiamata automatica: chi non risponde si salta per un'ora, solo su quella banda");
+        Check(a.Skipped("<K3CCC>", "20m", t.AddMinutes(1)) && a.Skipped("k3ccc", "20m", t.AddMinutes(1)), "chiamata automatica: il nominativo saltato vale anche tra <> o in minuscolo");
         Eq(a.Pick(heard, "IK1ABC", "EU", t.AddMinutes(1))?.Call, "K2BBB", "chiamata automatica: saltata quella che non risponde, si passa alla successiva");
         a.Skip("K2BBB", "20m", t, TimeSpan.FromHours(12)); a.Skip("K2BBB", "20m", t); Check(a.Skipped("K2BBB", "20m", t.AddHours(11)), "chiamata automatica: un QSO fatto non si richiama per ore, anche se dopo arriva una pausa più corta");
         a.IdleMinutes = 10; a.Start(t);
@@ -326,8 +327,7 @@ static class Tests
         q.Start(t); Check(!q.CqStopped, "chiamata automatica solo CQ: appena accesa si comincia col CQ");
         q.LastStep = TxStep.Cq; Check(q.CqStopped, "chiamata automatica solo CQ: se il CQ si ferma senza risposte (limite di tempo, errore) ci si ferma");
         q.LastStep = TxStep.Final; Check(!q.CqStopped, "chiamata automatica solo CQ: finito un QSO si riprende il CQ");
-        q.LastStep = TxStep.Cq; q.Manual = true; Check(!q.CqStopped, "chiamata automatica solo CQ: dopo un QSO scelto a mano si riprende il CQ");
-        q.Start(t); Check(!q.Manual && q.LastStep == TxStep.None, "chiamata automatica solo CQ: riaccesa riparte da capo");
+        q.Start(t); Check(q.LastStep == TxStep.None && q.Target == "", "chiamata automatica solo CQ: riaccesa riparte da capo");
     }
 
     /// <summary>Chiamata automatica dal programma, in etere simulato: trova una stazione nuova, fa il QSO, non la richiama, Ferma la spegne.</summary>
@@ -359,6 +359,21 @@ static class Tests
             Check(!again, "chiamata automatica: la stazione appena collegata non si richiama (" + Seen() + ")");
             await J("tx.stop"); Check(!(await J("tx.status"))["autoCall"]!["on"]!.GetValue<bool>(), "chiamata automatica: Ferma TX la spegne");
             await J("auto.set", """{"on":true}"""); await J("rx.stop"); Check(!(await J("tx.status"))["autoCall"]!["on"]!.GetValue<bool>(), "chiamata automatica: fermando la ricezione si spegne");
+
+            // chiamata fatta a mano a una stazione che poi tace, e chiamata automatica accesa dopo: anche questa si lascia dopo 4 trasmissioni
+            // (prima andava avanti senza fine) e la stazione non si richiama
+            await J("rx.start"); using var mute = new AirStation(air, "DL2DEF", "JO62", FtxMode.Ft2, 1900);
+            // il doppio clic riesce appena il CQ di DL2DEF è stato decodificato
+            mute.Tx.CallCq(); bool heardCq = Wait(() => Err("tx.call", """{"call":"DL2DEF"}""").Result.Length == 0, 4 * FtxMode.Ft2.Slot);
+            mute.Tx.StopNow(); // da qui DL2DEF non trasmette più
+            Check(heardCq && (await J("tx.status"))["dx"]!.ToString() == "DL2DEF", "chiamata automatica: chiamata a mano a DL2DEF in corso (" + Seen() + ")");
+            await J("auto.set", """{"on":true}""");
+            string AppLog() { try { using var f = new FileStream(Path.Combine(dir, "logs", "dxstation.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new StreamReader(f).ReadToEnd(); } catch { return ""; } }
+            bool left = Wait(() => AppLog().Contains("DL2DEF non risponde"), 7 * 2 * FtxMode.Ft2.Slot);
+            Check(left, "chiamata automatica: la chiamata già in corso a chi non risponde si lascia dopo 4 trasmissioni (" + Seen() + ")");
+            mute.Tx.CallCq(); bool recalled = Wait(() => J("tx.status").Result["dx"]!.ToString() == "DL2DEF" && J("tx.status").Result["armed"]!.ToString() == "true", 4 * FtxMode.Ft2.Slot);
+            mute.Tx.StopNow(); Check(!recalled, "chiamata automatica: chi non ha risposto non si richiama (" + Seen() + ")");
+            await J("tx.stop");
         }
         finally { try { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); } catch { } }
     }

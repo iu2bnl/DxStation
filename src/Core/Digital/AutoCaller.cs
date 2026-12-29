@@ -16,7 +16,7 @@ public sealed class AutoCaller
     /// <summary>Trasmissioni senza risposta (in qualunque punto del QSO) prima di passare a un'altra stazione.</summary>
     public int MaxTries { get; set; } = 4;
     /// <summary>Per quanto non si richiama una stazione che non ha risposto.</summary>
-    public TimeSpan SkipFor { get; set; } = TimeSpan.FromMinutes(30);
+    public TimeSpan SkipFor { get; set; } = TimeSpan.FromHours(1);
     /// <summary>Minuti senza che l'operatore tocchi il PC dopo i quali tutto si ferma.</summary>
     public double IdleMinutes { get; set; } = 10;
 
@@ -29,8 +29,7 @@ public sealed class AutoCaller
 
     /// <summary>Nessuna delle tre scelte: si fa solo CQ col proprio nominativo, si risponde a chi chiama e poi si riprende il CQ.</summary>
     public bool CqOnly => !NewDxcc && !NewBand && !NewGrid;
-    /// <summary>Solo CQ: l'operatore ha chiamato a mano una stazione; la si lascia fare fino alla fine del QSO.</summary>
-    public bool Manual { get; set; }
+
     /// <summary>Solo CQ: passo della sequenza all'ultimo turno, per capire perché la trasmissione si è fermata.</summary>
     public TxStep LastStep { get; set; }
 
@@ -39,9 +38,9 @@ public sealed class AutoCaller
     /// (limite di tempo, errore). Allora ci si ferma anche qui invece di ricominciare all'infinito.
     /// Dopo un QSO, finito o lasciato perché l'altro non risponde più, si riprende il CQ.
     /// </summary>
-    public bool CqStopped => LastStep == TxStep.Cq && !Manual;
+    public bool CqStopped => LastStep == TxStep.Cq;
 
-    public void Start(DateTime now) { On = true; _alive = now; Target = ""; Manual = false; LastStep = TxStep.None; }
+    public void Start(DateTime now) { On = true; _alive = now; Target = ""; LastStep = TxStep.None; }
     public void Stop() { On = false; Target = ""; }
     /// <summary>L'operatore ha usato il PC.</summary>
     public void Alive(DateTime now) => _alive = now;
@@ -64,14 +63,19 @@ public sealed class AutoCaller
         return dir == myCont;
     }
 
-    private static string Key(string call, string band) => call + "|" + band;
-    public bool Skipped(string call, string band, DateTime now) => _skip.TryGetValue(Key(call, band), out var until) && until > now;
+    // «<K1XYZ/P>» e «K1XYZ/P» sono la stessa stazione
+    private static string Key(string call, string band) => call.Trim('<', '>').ToUpperInvariant() + "|" + band;
+    /// <summary>Stazione da non chiamare (né a cui rispondere) per ora. Si può chiedere da qualunque thread.</summary>
+    public bool Skipped(string call, string band, DateTime now) { lock (_skip) return _skip.TryGetValue(Key(call, band), out var until) && until > now; }
     /// <summary>Non richiamare questa stazione su questa banda per un po'.</summary>
     public void Skip(string call, string band, DateTime now, TimeSpan? span = null)
     {
         var k0 = Key(call, band); var until = now + (span ?? SkipFor);
-        if (!_skip.TryGetValue(k0, out var was) || was < until) _skip[k0] = until; // vale la pausa più lunga
-        foreach (var k in _skip.Where(x => x.Value <= now).Select(x => x.Key).ToList()) _skip.Remove(k);
+        lock (_skip)
+        {
+            if (!_skip.TryGetValue(k0, out var was) || was < until) _skip[k0] = until; // vale la pausa più lunga
+            foreach (var k in _skip.Where(x => x.Value <= now).Select(x => x.Key).ToList()) _skip.Remove(k);
+        }
     }
 
     /// <summary>La stazione migliore fra quelle sentite, oppure null.</summary>
@@ -109,6 +113,5 @@ public sealed class AutoCaller
         Target = ""; TargetBand = "";
     }
 
-    /// <summary>L'operatore ha scelto un'altra stazione: la chiamata automatica la lascia fare.</summary>
-    public void Forget() { Target = ""; TargetBand = ""; }
+
 }

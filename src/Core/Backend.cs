@@ -317,7 +317,7 @@ public sealed partial class Backend : IDisposable
     private void ApplyTx()
     {
         _tx.Seq.SetStation(Cfg("callsign"), Cfg("grid")); _tx.Seq.AutoAnswer = CfgBool("tx.answer") || _hunt.On && _hunt.CqOnly; _tx.Seq.CqDir = Cfg("tx.cqDir");
-        _tx.Seq.SkipTx1 = CfgBool("tx.skipTx1"); _tx.Seq.UseRrr = CfgBool("tx.rrr"); _tx.Seq.Ignore = c => !CfgBool("tx.ansB4") && Sets().CallBand.Contains(c + "|" + Geo.BandFromMHz(RxDial()));
+        _tx.Seq.SkipTx1 = CfgBool("tx.skipTx1"); _tx.Seq.UseRrr = CfgBool("tx.rrr"); _tx.Seq.Ignore = c => !CfgBool("tx.ansB4") && Sets().CallBand.Contains(c + "|" + Geo.BandFromMHz(RxDial())) || _hunt.On && _hunt.Skipped(c, Geo.BandFromMHz(RxDial()), DateTime.UtcNow); // chi è stato lasciato non riceve risposta per un'ora
         _tx.Freq = Math.Clamp(CfgInt("tx.freq", 1500), 200, 3000); _tx.TuneSeconds = Math.Clamp(CfgInt("tx.tuneSecs", 10), 3, 60); ApplyLevels();
         _tx.PttDelay = Math.Clamp(CfgInt("tx.delay", 200), 0, 500) / 1000.0; _tx.WatchdogMinutes = Math.Clamp(CfgInt("tx.watchdog", 6), 1, 30);
         lock (_huntLock) { _hunt.NewDxcc = CfgBool("tx.autoDxcc"); _hunt.NewBand = CfgBool("tx.autoBand"); _hunt.NewGrid = CfgBool("tx.autoGrid"); _hunt.IdleMinutes = Math.Clamp(CfgInt("tx.autoIdle", 10), 1, 120); }
@@ -394,8 +394,10 @@ public sealed partial class Backend : IDisposable
                     if (_tx.Armed)
                     {
                         var s = _tx.Seq;
-                        if (_hunt.Target.Length == 0) return;                     // CQ o stazione scelta a mano: decide l'operatore
-                        if (s.DxCall != _hunt.Target) { _hunt.Forget(); return; } // doppio clic su un'altra stazione: ha la precedenza
+                        if (s.Step == TxStep.Cq || s.DxCall.Length == 0) return; // CQ fatto dall'operatore: lo si lascia andare
+                        // con la chiamata automatica accesa ogni chiamata segue le sue regole, anche quella fatta con un doppio clic
+                        // o rimasta in corso da prima di accenderla: altrimenti andrebbe avanti senza fine
+                        if (s.DxCall != _hunt.Target) { _hunt.Calling(s.DxCall, Geo.BandFromMHz(RxDial()), _tx.Sent, s.Step); Log($"Chiamata automatica: segue anche la chiamata di {s.DxCall}"); }
                         _hunt.Progress(s.Step, s.Rcvd, _tx.Sent); // una risposta fa ripartire il conteggio
                         if (!_hunt.GiveUp(_tx.Sent, _tx.LastTxSlot, heard)) return;
                         Log($"Chiamata automatica: {_hunt.Target} non risponde da {_hunt.MaxTries} trasmissioni, si passa a un'altra stazione");
@@ -433,7 +435,7 @@ public sealed partial class Backend : IDisposable
         if (_tx.Armed)
         {
             var step = s.Step; _hunt.LastStep = step;
-            if (_hunt.Manual || step == TxStep.Cq) return null; // CQ in onda, oppure QSO scelto dall'operatore
+            if (step == TxStep.Cq) return null; // CQ in onda
             if (_hunt.Target != s.DxCall) { _hunt.Calling(s.DxCall, Geo.BandFromMHz(RxDial()), _tx.Sent, step); Log($"Chiamata automatica: risponde {s.DxCall}"); }
             _hunt.Progress(step, s.Rcvd, _tx.Sent);
             if (!_hunt.GiveUp(_tx.Sent, _tx.LastTxSlot, heard)) return null;
@@ -443,7 +445,7 @@ public sealed partial class Backend : IDisposable
         else
         {
             bool stopped = _hunt.CqStopped;
-            _hunt.Done(now, false); _hunt.Manual = false;
+            _hunt.Done(now, false);
             if (stopped) return "Chiamata automatica fermata: il CQ si è fermato senza risposte";
         }
         _hunt.LastStep = TxStep.Cq; s.AutoAnswer = true;
@@ -1314,7 +1316,13 @@ public sealed partial class Backend : IDisposable
             case "tx.clearDx": _tx.StopNow(); AutoOff(""); _tx.ClearDx(); return TxStatus();
             case "tx.clear": _tx.ClearLines(); return TxStatus();
 
-            case "tx.call": lock (_huntLock) if (_hunt.On) _hunt.Manual = true; return CallStation(long.TryParse(S(a, "id"), out var did) ? did : 0, S(a, "call"));
+            case "tx.call":
+            {
+                // doppio clic con la chiamata automatica accesa: la stazione scelta segue le stesse regole (4 trasmissioni senza risposta)
+                int sent0 = _tx.Sent; var res = CallStation(long.TryParse(S(a, "id"), out var did) ? did : 0, S(a, "call"));
+                lock (_huntLock) if (_hunt.On) _hunt.Calling(_tx.Seq.DxCall, Geo.BandFromMHz(RxDial()), sent0, _tx.Seq.Step);
+                return res;
+            }
 
             case "cluster.connect":
                 ConnectCluster(false); return true;
