@@ -1,0 +1,46 @@
+# Quando si pubblica una release compila DxStation per Mac e lo allega alla stessa release
+name: DxStation per Mac
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch: # avvio a mano dalla scheda Actions
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-14 # chip Apple
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test (le prove di trasmissione dipendono dai tempi, si ritenta una volta)
+        run: |
+          dotnet run -c Release --project src/Tools -- test src/App ||
+          dotnet run -c Release --project src/Tools -- test src/App
+      - name: Compila e firma l'app
+        run: bash build-mac.sh
+      - name: Prova di avvio del motore e dell'interfaccia
+        run: |
+          DXSTATION_HEADLESS=1 DXSTATION_OFFLINE=1 DXSTATION_DATA="$RUNNER_TEMP/dati" \
+            dist/mac/DxStation.app/Contents/MacOS/DxStation > "$RUNNER_TEMP/avvio.log" 2>&1 &
+          for i in $(seq 60); do grep -q '^http' "$RUNNER_TEMP/avvio.log" && break; sleep 1; done
+          url=$(grep -m1 '^http' "$RUNNER_TEMP/avvio.log") || { cat "$RUNNER_TEMP/avvio.log"; exit 1; }
+          curl -fsS "$url" | grep -q mac.js
+          kill %1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DxStation-mac-arm64
+          path: dist/mac/DxStation-mac-arm64.zip
+      - name: Allega alla release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tag="$EVENT_TAG"
+          [ -n "$tag" ] || tag="v$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/App/DxStation.csproj)"
+          gh release upload "$tag" dist/mac/DxStation-mac-arm64.zip --clobber

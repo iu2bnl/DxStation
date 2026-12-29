@@ -21,6 +21,10 @@
 Avvio dell'app, audio, CAT, PTT, chiusura con Cmd+Q, avvisi, importazione ed
 esportazione ADIF, scelta di file e cartelle, video dell'acquisitore.
 
+## Pubblicazione
+A ogni release pubblicata su GitHub il file .github/workflows/mac.yml compila l'app
+e allega DxStation-mac-arm64.zip alla stessa release.
+
 ## Sviluppo
 Codice specifico: src/Mac, src/Core/Platform, build-mac.sh.
 Compilare: ./build-mac.sh (.NET 8 SDK, python3 con Pillow).
