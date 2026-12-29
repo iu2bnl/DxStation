@@ -22,8 +22,12 @@ Avvio dell'app, audio, CAT, PTT, chiusura con Cmd+Q, avvisi, importazione ed
 esportazione ADIF, scelta di file e cartelle, video dell'acquisitore.
 
 ## Pubblicazione
-A ogni release pubblicata su GitHub il file .github/workflows/mac.yml compila l'app
-e allega DxStation-mac-arm64.zip alla stessa release.
+La compilazione automatica su GitHub (.github/workflows/mac.yml) è disattivata:
+i Mac virtuali di GitHub erano quasi sempre occupati. Si riattiva dalla scheda
+Actions o con: gh workflow enable mac.yml -R iu2bnl/DxStation
+Per ora lo zip si fa su un Mac e si allega alla release già pubblicata:
+  ./build-mac.sh
+  gh release upload vX.Y.Z dist/mac/DxStation-mac-arm64.zip --clobber -R iu2bnl/DxStation
 
 ## Sviluppo
 Codice specifico: src/Mac, src/Core/Platform, build-mac.sh.
