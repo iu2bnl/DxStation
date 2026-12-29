@@ -12,8 +12,15 @@ dotnet publish src/Mac -c Release -r osx-arm64 --self-contained true -nologo -v 
 for f in wwwroot data mac.js; do mv "$APP/Contents/MacOS/$f" "$APP/Contents/Resources/"; done
 ICNS="$APP/Contents/Resources/DxStation.icns"
 if [ "$(uname)" = Darwin ]; then
-  sips -s format png -z 1024 1024 src/App/app.ico --out "$OUT/icona.png" >/dev/null && sips -s format icns "$OUT/icona.png" --out "$ICNS" >/dev/null
-  rm -f "$OUT/icona.png"
+  # sips non sa più scrivere .icns sui macOS recenti (errore 13): si passa da un iconset con iconutil
+  sips -s format png -z 1024 1024 src/App/app.ico --out "$OUT/icona.png" >/dev/null
+  IS="$OUT/DxStation.iconset"; mkdir -p "$IS"
+  for s in 16 32 128 256 512; do
+    sips -z $s $s "$OUT/icona.png" --out "$IS/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) "$OUT/icona.png" --out "$IS/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$IS" -o "$ICNS"
+  rm -rf "$IS" "$OUT/icona.png"
 else
   python3 -c "from PIL import Image; Image.open('src/App/app.ico').convert('RGBA').resize((1024,1024), Image.LANCZOS).save('$ICNS')"
 fi
@@ -36,7 +43,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 chmod +x "$APP/Contents/MacOS/DxStation"
-if [ "$(uname)" = Darwin ]; then codesign --force --deep --sign - "$APP"
+# gli attributi estesi (iCloud, Finder) fanno rifiutare la firma a codesign
+if [ "$(uname)" = Darwin ]; then xattr -cr "$APP"; codesign --force --deep --sign - "$APP"
 else rcodesign sign "$APP" >/dev/null; fi
 (cd "$OUT" && zip -qry DxStation-mac-arm64.zip DxStation.app)
 echo "Fatto: $OUT/DxStation-mac-arm64.zip"
