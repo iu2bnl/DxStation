@@ -11,6 +11,7 @@ export default function (view, params = {}) {
   const p = params || {}, hook = p.hooks || {};
   if (p.band) last.band = p.band;
   if (p.mode) last.mode = p.mode;
+  if (p.fixMode) last.mode = p.fixMode;
   if (p.freq) last.freq = p.freq;
 
   const f = {
@@ -49,7 +50,7 @@ export default function (view, params = {}) {
   const RIG = { USB: 'SSB', LSB: 'SSB', CW: 'CW', CWR: 'CW', RTTY: 'RTTY', RTTYR: 'RTTY', AM: 'AM', AMN: 'AM', FM: 'FM', FMN: 'FM', PKTUSB: 'FT8' };
   const follow = r => {
     if (r && r.connected && r.powerSet > 0 && !pwrMine) f.pwr.value = String(r.powerSet);
-    if (!(r && r.connected && r.freq > 0)) return; f.freq.value = r.freq.toFixed(p.embed ? 4 : 3); const b = bandOf(r.freq), m = p.embed && RIG[r.mode]; let again = false;
+    if (!(r && r.connected && r.freq > 0)) return; f.freq.value = r.freq.toFixed(p.embed ? 4 : 3); const b = bandOf(r.freq), m = p.fixMode || p.embed && RIG[r.mode]; let again = false;
     if (b && f.band.value !== b) { f.band.value = b; again = true; }
     if (m && f.mode.value !== m) { f.mode.value = m; defaultRst(); again = true; } if (again && p.embed) { check(); if (hook.checked) hook.checked(); }
   };

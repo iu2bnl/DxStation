@@ -28,6 +28,8 @@ public sealed partial class Sequencer
     public bool SkipTx1 { get; set; }
     /// <summary>Conferma con RRR (e aspetta il 73) invece che con RR73.</summary>
     public bool UseRrr { get; set; }
+    /// <summary>Modo Hound (DXpedition in Fox/Hound): all'RR73 del Fox il QSO è a log e non si manda il 73.</summary>
+    public bool Hound { get; set; }
     /// <summary>Stazioni a cui non rispondere da soli durante il CQ.</summary>
     public Func<string, bool>? Ignore { get; set; }
 
@@ -160,6 +162,7 @@ public sealed partial class Sequencer
                 Step = TxStep.Report; _pending = true; break;
             case Kind.Report when !_logged: Rcvd = p.Value; Step = TxStep.RReport; _pending = true; break;
             case Kind.RReport: Rcvd = p.Value[1..]; Step = TxStep.Rr73; _pending = true; break;
+            case Kind.Roger when Hound && Step is TxStep.RReport or TxStep.Rr73 or TxStep.Final: Log(now); End(""); return true;
             case Kind.Roger when Step is TxStep.RReport or TxStep.Rr73 or TxStep.Final: Step = TxStep.Final; _pending = true; Log(now); break;
             case Kind.Bye when Step is TxStep.RReport or TxStep.Rr73 or TxStep.Final: Log(now); End(""); return true;
             default: return false;

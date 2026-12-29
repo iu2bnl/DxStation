@@ -42,6 +42,15 @@ export function txPanel(freeHz) {
   const huntInfo = h('span', { class: 'muted huntinfo' });
   // «CQ» esclude le tre ricerche: la chiamata automatica fa solo CQ quando nessuna delle tre è spuntata
   const cqOnly = h('input', { type: 'checkbox', onchange: () => setTx(cqOnly.checked ? { autoDxcc: false, autoBand: false, autoGrid: false } : { autoDxcc: true, autoBand: true }) });
+  // DXpedition (solo FT8): Hound chiama il Fox; Fox fa fino a 5 QSO insieme
+  const dxMode = select([['', 'Normale'], ['hound', 'Hound'], ['fox', 'Fox']], '', { onchange: e => setTx({ dxMode: e.target.value }) });
+  dxMode.title = 'Modo DXpedition (solo FT8). Hound: chiami una DXpedition che lavora in Fox/Hound. Fox: sei tu la DXpedition e fai fino a 5 QSO insieme';
+  const streams = h('input', { class: 'mono', type: 'number', min: '1', max: '5', style: 'width:48px', title: 'Messaggi trasmessi insieme (1-5): la potenza si divide fra loro', onchange: () => setTx({ foxStreams: Math.min(5, Math.max(1, Math.round(+streams.value) || 5)) }) });
+  const foxFreq = h('input', { class: 'mono', type: 'number', min: '200', max: '2700', step: '10', style: 'width:64px', title: 'Frequenza audio del primo messaggio del Fox; gli altri seguono a 60 Hz', onchange: () => setTx({ foxFreq: Math.round(+foxFreq.value) || 300 }) });
+  const foxOpts = h('span', { class: 'foxopts' }, h('label', null, 'Messaggi', streams), h('label', null, 'da', foxFreq, 'Hz'), chk('foxAuto', 'Coda automatica', 'Mette in coda da solo chi chiama; se no scegli tu con un doppio clic'));
+  const superfox = chk('superfox', 'SuperFox', 'Il Fox trasmette in SuperFox: un solo segnale largo 1,5 kHz da 750 Hz. Chiami dove vuoi e non cambi frequenza');
+  const dxInfo = h('span', { class: 'muted' });
+  const foxList = h('div', { class: 'foxlist' });
   const state = h('div', { class: 'txstate' }), msgs = h('div', { class: 'txmsgs' });
   let pick = 1, lastDx = null;
   const el = h('div', { class: 'txpanel' },
@@ -58,16 +67,39 @@ export function txPanel(freeHz) {
           h('label', { class: 'chk', title: 'La chiamata automatica fa solo CQ col tuo nominativo, risponde da sola a chi chiama e dopo il QSO riprende il CQ' }, cqOnly, 'CQ'),
           h('label', { title: idle.title }, 'Ferma dopo', idle, 'min senza usare il PC'), huntInfo))),
     h('div', { class: 'txrow txfreq' }, h('label', null, 'TX', freq), up, down, h('label', null, 'RX', rxf), free, chk('hold', 'Blocca TX', 'Non spostare la frequenza di trasmissione quando chiami una stazione (split)'),
-      h('label', { class: 'pwr' }, 'Pwr', level, pct), auto));
+      h('label', { class: 'pwr' }, 'Pwr', level, pct), auto),
+    h('div', { class: 'txrow dxrow' }, h('label', null, 'DXpedition', dxMode), superfox, foxOpts, dxInfo),
+    foxList);
 
+  const FOXSTATE = { calling: 'chiama', queued: 'in coda', reported: 'rapporto mandato', rogered: 'RR73 in partenza', done: 'a log' };
+  function drawFox(x) {
+    const f = x.fox; foxList.hidden = !f;
+    if (!f) return;
+    put(streams, f.streams); put(foxFreq, f.freq);
+    const rows = f.hounds.map(hd => h('tr', { class: 'fox-' + hd.state, title: hd.state === 'calling' ? 'Doppio clic: mettilo in coda' : hd.state === 'queued' || hd.state === 'reported' ? 'Doppio clic: toglilo dalla coda' : '',
+      ondblclick: () => ['calling', 'queued', 'reported'].includes(hd.state) && run('tx.foxQueue', { call: hd.call, on: hd.state === 'calling' }) },
+      h('td', { class: 'mono' }, hd.call), h('td', { class: 'mono' }, hd.grid), h('td', { class: 'mono' }, String(hd.snr)), h('td', { class: 'mono' }, String(hd.df)),
+      h('td', null, FOXSTATE[hd.state] + (hd.state === 'reported' && hd.tries > 1 ? ` (${hd.tries})` : '')), h('td', { class: 'mono' }, hd.sent ? `${hd.sent} / ${hd.rcvd || '…'}` : '')));
+    foxList.replaceChildren(h('table', { class: 'simple' }, h('thead', null, h('tr', null, ...['Hound', 'Loc.', 'dB', 'Hz', 'Stato', 'Rapporti'].map(c => h('th', null, c)))),
+      h('tbody', null, ...(rows.length ? rows : [h('tr', null, h('td', { colspan: '6', class: 'muted' }, 'Nessuna Hound ha ancora chiamato'))]))));
+  }
+
+  const put = (i, v) => { if (document.activeElement !== i) i.value = v; };
   function draw() {
     const x = S.tx; if (!x) return;
-    const s = x.settings, put = (i, v) => { if (document.activeElement !== i) i.value = v; };
+    const s = x.settings;
     el.classList.toggle('onair', x.on);
     enable.classList.toggle('on', x.armed); enable.textContent = x.armed ? 'TX abilitata' : 'Abilita TX';
-    stop.disabled = !x.armed && !x.on; cq.disabled = x.armed && x.step === 6; clear.disabled = !x.dx; log.disabled = !x.dx;
+    stop.disabled = !x.armed && !x.on; cq.disabled = (x.armed && (x.step === 6 || x.dxMode === 'fox')) || x.dxMode === 'hound'; clear.disabled = !x.dx; log.disabled = !x.dx;
     put(freq, x.freq); put(rxf, x.rxFreq); put(dir, s.cqDir); if (document.activeElement !== level) { level.value = x.level; pct.textContent = x.level + '%'; }
     for (const [k, i] of checks) i.checked = s[k];
+    const dm = x.dxMode || '';
+    if (document.activeElement !== dxMode) dxMode.value = s.dxMode || '';
+    foxOpts.hidden = dm !== 'fox'; superfox.hidden = s.dxMode !== 'hound';
+    dxInfo.textContent = s.dxMode && !dm ? 'solo in FT8' : dm === 'hound' ? (s.superfox ? 'doppio clic sul Fox per chiamarlo; con SuperFox non cambi frequenza' : 'doppio clic sul Fox per chiamarlo; chiami sopra 1000 Hz') : dm === 'fox' ? 'Avvia Fox per partire; trasmetti nel primo intervallo' : '';
+    cq.textContent = dm === 'fox' ? 'Avvia Fox' : 'Chiama CQ'; cq.title = dm === 'fox' ? 'Avvia il Fox: CQ e QSO con le Hound in coda, nel primo intervallo' : dm === 'hound' ? 'In modo Hound non si chiama CQ' : 'Trasmette CQ nei tuoi intervalli';
+    hunt.disabled = !!dm;
+    drawFox(x);
     const ac = x.autoCall || {}; put(idle, s.autoIdle || 10);
     hunt.classList.toggle('active', !!ac.on); hunt.textContent = ac.on ? 'Chiamata automatica: attiva' : 'Chiamata automatica';
     const cqMode = !s.autoDxcc && !s.autoBand && !s.autoGrid; cqOnly.checked = cqMode;
@@ -81,6 +113,7 @@ export function txPanel(freeHz) {
     tune.classList.toggle('active', x.tuning);
     state.className = 'txstate' + (x.on ? ' on' : x.armed ? ' armed' : '');
     state.textContent = !x.ready ? 'Trasmissione non configurata' : x.tuning ? 'IN TRASMISSIONE · tono di accordo' : x.on ? 'IN TRASMISSIONE · ' + x.onAir
+      : x.armed && x.dxMode === 'fox' ? `Fox attivo · ${(x.fox?.hounds || []).filter(q => ['reported', 'rogered'].includes(q.state)).length} QSO in corso, ${(x.fox?.hounds || []).filter(q => q.state === 'queued').length} in coda`
       : x.armed ? (x.step === 6 ? 'CQ in corso, in ascolto' : `QSO con ${x.dx}, in ascolto`) : x.dx ? `Fermo · stazione scelta ${x.dx}` : 'Fermo · doppio clic su un messaggio per chiamare';
     msgs.replaceChildren(...[1, 2, 3, 4, 5, 6].map(n => { const m = x.messages.find(m => m.step === n); return h('button', { class: x.armed && n === x.step ? 'active' : '', disabled: !m, title: 'Trasmetti questo messaggio nel prossimo intervallo', onclick: () => { pick = n; S.tx.ready ? run('tx.step', { step: n }) : configureTx(); } }, h('span', { class: 'mono' }, m ? m.text : ''), h('small', null, STEP[n]), h('b', null, 'Tx ' + n)); }));
   }

@@ -25,6 +25,8 @@ const autoMode = f => { const b = bandOf(f), near = t => t[b] && f >= t[b] - .00
 const STEPS = [1, 10, 100, 500, 1000, 2500, 5000, 10000];
 // frequenze di partenza (MHz) della scelta di banda in SSB e in CW; poi vale l'ultima usata su quella banda
 const SSBF = { '160m': 1.850, '80m': 3.700, '60m': 5.3605, '40m': 7.150, '20m': 14.200, '17m': 18.140, '15m': 21.250, '12m': 24.950, '10m': 28.500, '6m': 50.150 };
+// RTTY in DATA-U: frequenza della radio, il segnale cade 1,5 kHz sopra
+const RTTYF = { '80m': 3.5785, '40m': 7.0385, '30m': 10.1385, '20m': 14.0785, '17m': 18.0985, '15m': 21.0785, '12m': 24.9185, '10m': 28.0785 };
 const CWF = { '160m': 1.830, '80m': 3.530, '60m': 5.3545, '40m': 7.025, '30m': 10.115, '20m': 14.030, '17m': 18.080, '15m': 21.030, '12m': 24.900, '10m': 28.030, '6m': 50.090 };
 const kindOf = m => ['CW', 'CWR'].includes(m) ? 'CW' : ['LSB', 'USB'].includes(m) ? 'SSB' : '';
 const KEY = 'dxstation.radio4';
@@ -34,7 +36,7 @@ const dots = mhz => { const s = String(Math.round(mhz * 1e6)).padStart(7, '0'); 
 const sUnits = s => s >= 0 ? `S9${s > 0 ? '+' + Math.round(s) : ''}` : `S${Math.max(0, Math.round(9 + s / 6))}`;
 
 /** Comando della radio dal PC: ogni valore mostrato è quello riletto dalla radio. */
-export default function (view, _params, addon) {
+export default function (view, _params, addon, kind = {}) {
   view.classList.add('radiopage');
   let st = null, disposed = false, busy = 0, rig = S.rig || {};
   const updates = [], v = id => st && st.values ? st.values[id] : undefined;
@@ -158,7 +160,7 @@ export default function (view, _params, addon) {
   const rxBtn = h('button', { class: 'small', onclick: () => listen(!(lst && lst.running)) }), goBtn = h('button', { class: 'small', onclick: () => listen(true) }, 'Avvia la ricezione'), wfNote = h('div', { class: 'schint' }, rxText, goBtn);
   // stazioni SSB e CW dal cluster: clic per andarci e preparare il QSO
   const pickSpot = s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); };
-  const lab = spotLabels({ modes: ['SSB', 'CW'], span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: pickSpot });
+  const lab = spotLabels({ modes: kind.spots || ['SSB', 'CW'], span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: pickSpot });
   const lcd = h('div', { class: 'lcd' }, h('div', { class: 'ltop' }, hand.el, h('div', { class: 'lbadge' }, txt('tag grn', 'RX'), rxMode), rxF, h('div', { class: 'ltx' }, h('div', { class: 'lbadge' }, txt('tag red', 'TX'), txMode), txF, power)),
     cells, h('div', { class: 'lline' }, tuneL, scopeL), lab.strip, h('div', { class: 'scwrap' }, sc.el, txt('sclab', 'Audio del ricevitore'), lab.over, wfNote));
   const wfFormat = r => {
@@ -208,15 +210,16 @@ export default function (view, _params, addon) {
     if (!rig.connected) { toast('La radio non è collegata', 'warn'); return; }
     if (!BANDS.includes(b)) b = '20m';
     if (k === 'SSB' && !SSBF[b]) { toast(`In ${b} la fonia non è permessa: la radio va in CW`, 'warn', 6000); k = 'CW'; }
-    const f = opt.mem[b + ':' + k] || (k === 'CW' ? CWF : SSBF)[b];
-    await run('rig.recall', { mhz: f, mode: k === 'CW' ? 'CW' : b !== '60m' && f < 10 ? 'LSB' : 'USB' }); refresh();
+    if (k === 'RTTY' && !RTTYF[b]) { toast(`In ${b} non c'è un segmento RTTY`, 'warn', 6000); return; }
+    const f = opt.mem[b + ':' + k] || (k === 'CW' ? CWF : k === 'RTTY' ? RTTYF : SSBF)[b];
+    await run('rig.recall', { mhz: f, mode: k === 'CW' ? 'CW' : k === 'RTTY' ? 'PKTUSB' : b !== '60m' && f < 10 ? 'LSB' : 'USB' }); refresh();
   }
-  const bandSel = select([['', '—'], ...BANDS.map(b => [b, b])], '', { title: 'Banda', onchange: () => bandSel.value && goBand(bandSel.value, kindOf(rig.mode) || 'SSB') });
+  const bandSel = select([['', '—'], ...BANDS.map(b => [b, b])], '', { title: 'Banda', onchange: () => bandSel.value && goBand(bandSel.value, kind.mode || kindOf(rig.mode) || 'SSB') });
   const ssbB = h('button', { title: 'Fonia: LSB sotto i 10 MHz, USB sopra', onclick: () => goBand(bandOf(rig.freq) || bandSel.value, 'SSB') }, 'SSB');
   const cwB = h('button', { title: 'CW', onclick: () => goBand(bandOf(rig.freq) || bandSel.value, 'CW') }, 'CW');
-  const bandBar = h('div', { class: 'sbands' }, bandSel, ssbB, cwB);
+  const bandBar = h('div', { class: 'sbands' }, bandSel, ...kind.mode ? [] : [ssbB, cwB]);
   updates.push(() => {
-    const b = bandOf(rig.freq), k = kindOf(rig.mode); for (const x of [bandSel, ssbB, cwB]) x.disabled = !rig.connected;
+    const b = bandOf(rig.freq), k = kind.mode && ['PKTUSB', 'PKTLSB', 'USB', 'LSB'].includes(rig.mode) ? kind.mode : kind.mode ? '' : kindOf(rig.mode); for (const x of [bandSel, ssbB, cwB]) x.disabled = !rig.connected;
     if (document.activeElement !== bandSel) bandSel.value = rig.connected && BANDS.includes(b) ? b : '';
     ssbB.classList.toggle('active', !!rig.connected && k === 'SSB'); cwB.classList.toggle('active', !!rig.connected && k === 'CW');
     if (rig.connected && BANDS.includes(b) && k && !want && !busy) { const key = b + ':' + k, f = Math.round(rig.freq * 1e6) / 1e6; if (opt.mem[key] !== f) { opt.mem[key] = f; keep(); } }
@@ -266,7 +269,7 @@ export default function (view, _params, addon) {
     h('hr'), h('div', { class: 'bands' }, bandBtns), h('div', { class: 'row' }, h('button', { title: 'Giù di un passo', onclick: () => nudge(-opt.step) }, '−'), stepSel, h('button', { title: 'Su di un passo', onclick: () => nudge(opt.step) }, '+'), h('span', { class: 'grow' }), tuneBtn, ptt)));
   const cols = [h('div', { class: 'rcol' }, freq), h('div', { class: 'rcol' })];
   // nella scheda SSB-CW: contest e registrazione dell'audio del QSO
-  const hooks = {}, qsoBox = h('div', { class: 'qsobox' }), qso = entry(qsoBox, { embed: true, hooks }), cb = addon ? contestBar(qso) : null;
+  const hooks = {}, qsoBox = h('div', { class: 'qsobox' }), qso = entry(qsoBox, { embed: true, hooks, fixMode: kind.mode }), cb = addon ? contestBar(qso) : null;
   if (cb) Object.assign(hooks, { fill: q => cb.fill(q), saved: () => cb.saved(), checked: () => cb.refresh(), args: at => ({ rec: 'true', recFrom: at ? String(Math.floor(at)) : '' }) });
   const qsoP = h('section', { class: 'rpanel qsop' }, h('header', null, h('b', null, 'Nuovo QSO'), cb ? cb.btn : null), h('div', { class: 'pbody' }, cb ? cb.el : null, qsoBox));
 
@@ -281,7 +284,7 @@ export default function (view, _params, addon) {
   }
   function drawAlert() {
     const b = rig.connected ? bandOf(rig.freq) : '', now = Date.now() / 1000;
-    const l = b ? store.spots.filter(s => s.band === b && (s.newDxcc || s.newBand) && ['SSB', 'CW'].includes(s.mode) && now - s.ts < 900 && !gone.has(s.key)).sort((x, y) => (y.newDxcc - x.newDxcc) || (y.ts - x.ts)) : [];
+    const l = b ? store.spots.filter(s => s.band === b && (s.newDxcc || s.newBand) && (kind.spots || ['SSB', 'CW']).includes(s.mode) && now - s.ts < 900 && !gone.has(s.key)).sort((x, y) => (y.newDxcc - x.newDxcc) || (y.ts - x.ts)) : [];
     const k = b + '|' + l.map(s => s.key + s.ts).join() + '|' + Math.floor(now / 60); if (k === alertKey) return; alertKey = k;
     let ring = 0; for (const s of l) if (!heard.has(s.key)) { heard.add(s.key); ring = Math.max(ring, s.newDxcc ? 2 : 1); }
     if (ring && !alertFirst && !(S.settings.alert && S.settings.alert.sound === false)) beep(ring === 2); alertFirst = false;
@@ -319,7 +322,7 @@ export default function (view, _params, addon) {
   // sotto la frequenza il VFO, sotto il ricevitore la riduzione del rumore; poi i pannelli che partono chiusi
   [['vfo', 'mem', 'filter', 'scope', 'swr'], ['rx', 'noise', 'clar', 'tx', 'cw']].forEach((ids, i) => ids.forEach(id => { if (!placed.has(id)) cols[i].append(panels[id]); }));
   // la pagina CW aggiunge qui la lettura e la trasmissione da tastiera
-  const more = addon ? addon({ scope: sc, qso, contest: cb, mode: () => rig.connected ? rig.mode : '', inCw: () => rig.connected ? ['CW', 'CWR'].includes(rig.mode) : null, toCw: () => run('rig.mode', { mode: 'CW' }).then(refresh) }) : null; if (more) view.classList.add('cwpage');
+  const more = addon ? addon({ scope: sc, qso, contest: cb, mode: () => rig.connected ? rig.mode : '', inCw: () => rig.connected ? ['CW', 'CWR'].includes(rig.mode) : null, toCw: () => run('rig.mode', { mode: 'CW' }).then(refresh), toMode: m => run('rig.mode', { mode: m }).then(refresh) }) : null; if (more) view.classList.add('cwpage');
   // scheda SSB-CW: quattro riquadri da allargare, alzare e scambiare di posto
   let body;
   if (more) {
@@ -349,7 +352,7 @@ export default function (view, _params, addon) {
     scopeL.textContent = usable('scMode') ? [v('scMode') < 3 && '3DSS', POS[parts(v('scMode'))[1]], usable('scSpeed') && SPD[v('scSpeed')], usable('scSpan') && 'SPAN ' + SPANS[v('scSpan')].replace(' ', '')].filter(Boolean).join(' ') : '';
     // in CW la frequenza indicata corrisponde alla nota, non a 0 Hz
     const base = ['CW', 'CWR'].includes(rig.mode) ? v('pitch') || 700 : 0; lab.draw({ f: rig.connected ? want || rig.freq : 0, lsb, base, spots: store.spots, on: store.cluster.connected || store.web });
-    sc.set({ base, dial: rig.freq || 0, lsb, mark: ['PKTUSB', 'PKTLSB'].includes(rig.mode) && S.tx ? S.tx.freq : null, shift: v('shift') || 0, width: (ssb ? W_SSB : W_CW)[w || 0] || 3000 });
+    sc.set({ base, dial: rig.freq || 0, lsb, mark: !kind.mode && ['PKTUSB', 'PKTLSB'].includes(rig.mode) && S.tx ? S.tx.freq : null, shift: v('shift') || 0, width: (ssb ? W_SSB : W_CW)[w || 0] || 3000 });
     for (const f of updates) f(); if (more) { more.draw(); drawAlert(); }
   }
 

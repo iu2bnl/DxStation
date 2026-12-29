@@ -297,7 +297,11 @@ button.primary kbd { background: rgba(0,0,0,.16); border-color: transparent; col
 .txright { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 /* chiamata automatica: accesa deve vedersi bene */
 .txrow.huntrow { padding-top: 6px; border-top: 1px solid var(--line); } button.small.hunt.active { background: color-mix(in srgb, var(--warn) 28%, transparent); border-color: var(--warn); color: var(--text); font-weight: 600; } .huntinfo { font-size: 12px; color: var(--warn) !important; }
-.txrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; } .txrow label:not(.chk) { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.txrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+/* Fox e Hound */
+.txrow.dxrow { padding-top: 6px; border-top: 1px solid var(--line); } .foxopts { display: inline-flex; align-items: center; gap: 8px; } .foxopts[hidden] { display: none; }
+.foxlist { max-height: 180px; overflow: auto; margin-top: 6px; } .foxlist[hidden] { display: none; } .foxlist table { width: 100%; } .foxlist tr { cursor: default; }
+.foxlist tr.fox-queued td:first-child { color: var(--accent); } .foxlist tr.fox-reported, .foxlist tr.fox-rogered { background: color-mix(in srgb, var(--warn) 14%, transparent); } .foxlist tr.fox-done { color: var(--muted); } .txrow label:not(.chk) { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .txrow.dx { flex-wrap: nowrap; } .txrow.dx > input { flex: 1; min-width: 0; text-transform: uppercase; } .txrow.dx .dxcall { flex: 1.4; font-weight: 700; } .txrow.dx input[type=number] { width: 62px; }
 .txrow.dx input::placeholder { text-transform: none; font-weight: 400; } .txfreq { margin-top: 8px; } .txfreq input[type=number] { width: 72px; } .txfreq .pwr { flex: 1; min-width: 130px; }
 .txstate { font-weight: 600; color: var(--muted); margin-bottom: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -580,3 +584,8 @@ table.prop th.now { color: var(--accent); }
 .cwtrace { background: #030914; } .cwbox { background: #040B19; } .remote .cwline button:hover { background: #173A6E; }
 
 .qcell { border-radius: 10px; }
+
+/* scheda RTTY */
+.rtctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 12px; border-bottom: 1px solid var(--line, #2a2f3a); } .rtctl .lab { display: inline-flex; align-items: center; gap: 6px; } .rtctl input[type=number] { width: 72px; } .rtctl input[type=range] { width: 110px; } .rtctl .chk { margin: 0; }
+.remote .cwtx textarea.rtin { flex: 1; font-size: 15px; text-transform: uppercase; resize: vertical; min-height: 40px; } .remote .cwtx textarea.rtin::placeholder { text-transform: none; }
+.rttyp .cwinfo.dim { opacity: .55; } .cwedit textarea { width: 100%; resize: vertical; }

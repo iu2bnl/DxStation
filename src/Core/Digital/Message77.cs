@@ -152,7 +152,7 @@ public static partial class Message77
 
     private static string Report(int r) => (r < 0 ? "-" : "+") + Math.Abs(r).ToString("00");
 
-    private static string? FreeText(ReadOnlySpan<byte> b)
+    internal static string? FreeText(ReadOnlySpan<byte> b)
     {
         var n = System.Numerics.BigInteger.Zero;
         for (int i = 0; i < 71; i++) n = n * 2 + b[i];
@@ -163,7 +163,10 @@ public static partial class Message77
         return s.Length == 0 ? null : s;
     }
 
-    private static string? Call28(int n, CallHashes h)
+    /// <summary>Locatore di 4 caratteri da 15 bit; null se è un rapporto o altro.</summary>
+    internal static string? Grid15(int g) => g < MaxGrid4 ? $"{(char)('A' + g / 1800)}{(char)('A' + g / 100 % 18)}{g / 10 % 10}{g % 10}" : null;
+
+    internal static string? Call28(int n, CallHashes h)
     {
         if (n < NTokens)
         {
@@ -198,6 +201,7 @@ public static partial class Message77
     // ================= da testo a bit (messaggi normali, nominativi speciali, testo libero) =================
     [GeneratedRegex(@"^(?:[A-Z0-9]?[A-Z0-9][0-9][A-Z]{0,3}|3DA0[A-Z]{1,3}|3X[A-Z][0-9][A-Z]{1,3})$")] private static partial Regex StdCall();
     [GeneratedRegex(@"^[A-R]{2}\d\d$")] private static partial Regex Grid4();
+    [GeneratedRegex(@"^(\S+) RR73; (\S+) <([A-Z0-9/]+)> ([+-]\d\d)$")] private static partial Regex FoxMsg();
 
     public static bool IsStandardCall(string c) => IsStd(c);
     private static bool IsStd(string c) => StdCall().IsMatch(c) && c.Any(char.IsLetter);
@@ -231,6 +235,13 @@ public static partial class Message77
         var b = new byte[77];
         void Put(int start, int n, long v) { for (int i = n - 1; i >= 0; i--) { b[start + i] = (byte)(v & 1); v >>= 1; } }
         text = text.Trim().ToUpperInvariant();
+        // Fox: "K1ABC RR73; W9XYZ <KH1> -08" (i3=0, n3=1): RR73 a una stazione e rapporto (pari, da -30 a +32) alla successiva
+        if (FoxMsg().Match(text) is { Success: true } fx && IsStd(fx.Groups[1].Value) && IsStd(fx.Groups[2].Value) && int.TryParse(fx.Groups[4].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var frpt) && frpt is >= -30 and <= 32 && frpt % 2 == 0)
+        {
+            Put(0, 28, Pack28(fx.Groups[1].Value)); Put(28, 28, Pack28(fx.Groups[2].Value)); Put(56, 10, CallHashes.Hash22(fx.Groups[3].Value) >> 12);
+            Put(66, 5, (frpt + 30) / 2); Put(71, 3, 1); Put(74, 3, 0);
+            return b;
+        }
         var w = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         if (w.Count >= 3 && w[0] == "CQ" && (w[1].All(char.IsDigit) && w[1].Length == 3 || w[1].All(char.IsLetter) && w[1].Length <= 4))
         { w[0] = "CQ " + w[1]; w.RemoveAt(1); }

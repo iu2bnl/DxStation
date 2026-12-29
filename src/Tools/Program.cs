@@ -14,6 +14,7 @@ return args.FirstOrDefault() switch
     "adif" => AdifCheck.Run(args[1], args[2]),
     "test" => await Tests.Run(args.ElementAtOrDefault(1) ?? "."),
     "live" => await Tests.Live(Path.GetFullPath(args[1])),
+    "unit" => Tests.Only(args[1]),
     "serve" => await DevServer.Run(args),
     "ftx" => FtxTools.Run(args),
     "sync" => SyncTests.Only(args[1]),
@@ -153,6 +154,8 @@ static class DevServer
 static class Tests
 {
     private static int _pass, _fail;
+    /// <summary>Un gruppo di prove solo, mentre si lavora: rtty, fox.</summary>
+    public static int Only(string what) { if (what == "rtty") RttyTests.Unit(); else if (what == "fox") FoxTests.Unit(); else if (what == "superfox") SuperFoxTests.Unit(); Console.WriteLine($"RISULTATO: {_pass} superate, {_fail} fallite"); return _fail == 0 ? 0 : 1; }
     internal static void Check(bool cond, string name)
     {
         if (cond) Interlocked.Increment(ref _pass); else { Interlocked.Increment(ref _fail); Console.WriteLine("  FALLITO: " + name); }
@@ -391,7 +394,7 @@ static class Tests
     private static async Task RunLive(string resDir)
     {
         Console.WriteLine("== Trasmissione in tempo reale ==");
-        Func<Task>[] live = [() => Task.Run(TxSafety1), () => Task.Run(TxLate), () => Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), () => Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), () => Task.Run(TxSafety2), () => Task.Run(TxSafety3), () => Task.Run(TxCat), () => TxBackend(resDir), () => TxAuto(resDir), () => Task.Run(StationTests.Cat), () => Task.Run(StationTests.Psk), () => Task.Run(StationTests.Audio), () => Task.Run(StationTests.Jtdx), () => Task.Run(() => StationTests.Full(resDir))];
+        Func<Task>[] live = [() => Task.Run(TxSafety1), () => Task.Run(TxLate), () => Task.Run(() => EarlyNames(FtxMode.Ft8, 14.4)), () => Task.Run(() => EarlyNames(FtxMode.Ft4, 7.2)), () => Task.Run(TxSafety2), () => Task.Run(TxSafety3), () => Task.Run(TxCat), () => TxBackend(resDir), () => TxAuto(resDir), () => Task.Run(FoxTests.Air), () => Task.Run(StationTests.Cat), () => Task.Run(StationTests.Psk), () => Task.Run(StationTests.Audio), () => Task.Run(StationTests.Jtdx), () => Task.Run(() => StationTests.Full(resDir))];
         // DXSTATION_LIVE=n esegue solo la prova n (da 0), per cercare un problema senza aspettare tutte le altre
         if (int.TryParse(Environment.GetEnvironmentVariable("DXSTATION_LIVE"), out var only) && only >= 0 && only < live.Length) live = [live[only]];
         foreach (var l in live) try { await l(); } catch (Exception ex) { Check(false, "prova della trasmissione: " + ex); }
@@ -409,7 +412,7 @@ static class Tests
         // le prove in tempo reale occupano un thread ciascuna: senza questi in più, timer e audio simulato resterebbero in coda
         ThreadPool.SetMinThreads(64, 64);
         Console.WriteLine("== Trasmissione ==");
-        TxMessages(); AutoCall();
+        TxMessages(); AutoCall(); FoxTests.Unit(); RttyTests.Unit();
         Console.WriteLine("== ADIF ==");
         {
             var p = Adif.Parse("intestazione <adif_ver:5>3.1.4 <eoh>\n<CALL:6>IK1ABC <QSO_DATE:8>20250102 <time_on:6>123456 <BAND:3>20M <mode:3>SSB <eor>\n<call:5>K1ABC<eor>\n<call:4>W1AW <qso_date:8>20250103 <comment:7>ciao <3 <eor>");

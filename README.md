@@ -8,7 +8,7 @@ Log di stazione per radioamatori per Windows 10/11 (64 bit). L'installer pronto 
 |---|---|
 | `src/Core` | Motore in C# (.NET 8): database SQLite, ADIF, paesi DXCC (`cty.csv`), servizi online, DX cluster, CAT Yaesu/rigctld/OmniRig (`Rig.cs`), invio a PSK Reporter (`PskReporter.cs`), uscite verso altri programmi (`Station.cs`, `WsjtxOut.cs`) |
 | `src/Core/Dx` | Elenchi delle DXpedition, contest, avvisi, province cinesi e aggiornamenti, ripresi da DXAllert. I diplomi sono in `src/Core/Awards.cs`, i nodi del cluster in `ClusterHub.cs`, il passaggio da MyDxLog in `Migration.cs` |
-| `src/Core/Digital` | Ricevitore e trasmettitore FT8/FT4/FT2 scritto per DxStation: audio di Windows, sincronismo, LDPC con ricerca ordinata, sottrazione dei segnali, messaggi a 77 bit, sequenza dei QSO (`Sequencer.cs`), audio in uscita, PTT e arresti di sicurezza (`Transmitter.cs`) |
+| `src/Core/Digital` | RTTY (`Rtty.cs`), Fox/Hound (`Fox.cs`), ricezione SuperFox (`SuperFox.cs`, GPL-3). Ricevitore e trasmettitore FT8/FT4/FT2 scritto per DxStation: audio di Windows, sincronismo, LDPC con ricerca ordinata, sottrazione dei segnali, messaggi a 77 bit, sequenza dei QSO (`Sequencer.cs`), audio in uscita, PTT e arresti di sicurezza (`Transmitter.cs`) |
 | `src/Core/ContestRules.cs`, `ContestPanel.cs` | Regole dei contest (punti, moltiplicatori, scambi), punteggio, controllo dei doppi e Cabrillo |
 | `src/Core/Extras.cs` | Registrazione dei QSO, propagazione, registro errori, QSL mancanti, controllo del ROS, copia di sicurezza completa (`FullBackup.cs`) e file WAV (`Wav.cs`) |
 | `src/App` | Applicazione Windows (WPF + WebView2) e interfaccia in `wwwroot` (HTML/CSS/JavaScript, mappa con Leaflet) |
@@ -63,6 +63,9 @@ Verificato:
 - 1023 controlli automatici: regole e pagina dei contest, sincronizzazione con QRZ.com, Club Log, eQSL e HRDLog (finto server), lettura CW con i due motori, trasmissione CW, livello automatico, DXpedition, contest, spot e avvisi, diplomi, aggiornamento dei dati del log, passaggio da MyDxLog, ADIF, locatori e distanze, paesi DXCC, protocollo UDP verso altri programmi, parser del cluster, database, cifratura dei segreti, Cabrillo, modifica multipla, profili di stazione, lettura delle risposte di PSK Reporter e della scheda QRZ.com.
 - PSK Reporter: indirizzo e parametri presi dalla documentazione ufficiale (pskreporter.info/pskdev.html) e formato della risposta controllato con una richiesta reale, che però non conteneva rapporti; la mappa «Dove mi sentono» e la scheda QRZ.com sono state provate con dati finti.
 - Importazione ADIF provata con un log reale di Log4OM da 2121 QSO e 84 campi: nessun errore; riesportando cambiano solo latitudine e longitudine dei 113 QSO che le avevano a zero, calcolate dal locatore.
+- Fox e Hound (FT8): un Fox e due Hound in etere simulato, QSO completi con rapporti giusti, PTT rilasciati e Hound tornate sulla frequenza di chiamata; Fox provato anche nella scheda con la stazione simulata. **Mai provati in aria.**
+- SuperFox in ricezione: i toni ricostruiti dai simboli coincidono uno per uno con una trasmissione vera di WSJT-X 3.0.2 (registrata da JTDX_CONTEST), e i nove messaggi vengono letti dall'audio, anche deboli e 40 Hz fuori centro (circa 0,3 s a intervallo). Provato con FSK semplice, **non con il GFSK di un Fox vero né in aria**; la firma del Fox non si verifica.
+- RTTY: lettore e generatore AFSK provati con segnali sintetici (rumore, mark/space invertiti, segnale fuori sintonia e in deriva, solo rumore); scheda e trasmissione provate con la radio simulata. **Mai provati con una radio né in aria.**
 - Interfaccia provata schermata per schermata con l'etere simulato, in italiano e in inglese.
 - Installer compilato e installato sopra MyDxLog 1.7.0 (dati copiati, vecchio programma rimosso, dati vecchi intatti), avviato (QSO FT2 attraverso l'audio di Windows, mappa con zone CQ/ITU e paesi DXCC) e disinstallato.
 
@@ -74,6 +77,11 @@ Limiti noti:
 - Contest: punteggio stimato da regole lette a dicembre 2026 (ARI DX solo dal calendario WA7BNM); niente EDI, SO2R o rete. La pagina è provata con la radio vera per banda, frequenza e tasti F, **mai in una gara vera**.
 - Il Cabrillo esportato dal Log (non dalla pagina Contest) è generico: lo scambio viene da STX/SRX o dalla zona CQ e va adattato al regolamento del contest.
 - La traduzione inglese è applicata al volo sui testi dell'interfaccia (`wwwroot/js/i18n.js`); i dettagli di alcuni errori dei servizi online restano in italiano.
+
+## Licenza
+
+DxStation è distribuito con la **GNU General Public License versione 3** (file LICENSE), perché contiene codice GPL-3: il ricevitore SuperFox è un porting in C# di quello di WSJT-X (lib/superfox, K1JT e altri) e del decodificatore polare q-ario di Nico Palermo IV3NWV (
+p_qpc.c), in src/Core/Digital/SuperFox.cs. Le posizioni dei simboli nel codice polare non vengono dal file riservato di WSJT-X qpc_n127k50q128.c: sono quelle misurate da JTDX_CONTEST (CE3TSK, qpc_measured.c) sul segnale trasmesso da WSJT-X. L'impronta di controllo è lookup3 di Bob Jenkins (pubblico dominio).
 
 ## Licenze di terze parti
 

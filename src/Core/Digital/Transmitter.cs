@@ -149,7 +149,14 @@ public sealed class TxEngine : IDisposable
     private float _gain = 0.3f; private bool _prepared; private TxLine? _lineOnAir;
 
     public Sequencer Seq { get; }
-    public Func<IAudioSink> OpenSink { get; set; } = () => throw new Exception("Scegli l'uscita audio verso la radio");
+    /// <summary>Modo Fox: se c'è, al posto della sequenza normale si trasmettono i messaggi del Fox (fino a 5 insieme).</summary>
+    public FoxEngine? Fox { get; set; }
+    /// <summary>Modo Hound: per la risposta al rapporto ci si sposta sulla frequenza del Fox (sotto 1000 Hz), poi si torna dove si chiamava.</summary>
+    public bool Hound { get => Seq.Hound; set { Seq.Hound = value; if (!value) RestoreHound(); } }
+    /// <summary>SuperFox: la Hound non cambia frequenza.</summary>
+    public bool HoundStays { get; set; }
+    private double? _houndCall;
+    private void RestoreHound() { if (_houndCall is { } f) { Freq = f; _houndCall = null; } }    public Func<IAudioSink> OpenSink { get; set; } = () => throw new Exception("Scegli l'uscita audio verso la radio");
     public Func<IPtt> OpenPtt { get; set; } = () => new VoxPtt();
     /// <summary>Ultimo controllo prima di trasmettere: restituisce il motivo per cui non si può, oppure null.</summary>
     public Func<string?>? Forbid { get; set; }
@@ -186,7 +193,7 @@ public sealed class TxEngine : IDisposable
     {
         _rx = rx; Seq = new Sequencer(rx.Hashes);
         _tick = new Timer(_ => Tick()); _kill = new Timer(_ => Kill());
-        Seq.Ended += why => { _armed = false; if (why.Length > 0) Notice?.Invoke("warn", why); };
+        Seq.Ended += why => { _armed = false; RestoreHound(); if (why.Length > 0) Notice?.Invoke("warn", why); };
         rx.SkipWindow = (a, b) => Math.Min(b, _lastTo) - Math.Max(a, _lastFrom) > 0.5 * (b - a); // non si ascolta sé stessi
         rx.Decoded += OnDecoded;
     }
@@ -215,6 +222,13 @@ public sealed class TxEngine : IDisposable
 
     // ================= comandi =================
     public void CallCq() => Arm(() => Seq.Cq());
+
+    /// <summary>Avvia il Fox: trasmette sempre nel primo intervallo (pari).</summary>
+    public void StartFox()
+    {
+        if (Fox == null) throw new Exception("Il modo Fox non è attivo");
+        Arm(() => { Seq.Reset(); Parity = 0; _lateSlot = long.MinValue; });
+    }
 
     /// <summary>Chiama la stazione sentita nell'intervallo che inizia a slotStart (ora di inizio, secondi).</summary>
     public void Call(string message, string call, int snr, double slotStart)
@@ -264,7 +278,7 @@ public sealed class TxEngine : IDisposable
     /// <summary>Ferma tutto adesso, anche a metà messaggio.</summary>
     public void StopNow()
     {
-        bool was = _armed || _keyed || _ptt != null; _armed = false; _abort = true;
+        bool was = _armed || _keyed || _ptt != null; _armed = false; _abort = true; Fox?.Dropped(); RestoreHound();
         try { _sink?.Dispose(); } catch { }
         lock (_io) { Unkey(); try { _ptt?.Dispose(); } catch { } _ptt = null; }
         _rx.Early = false; _tick.Change(Timeout.Infinite, Timeout.Infinite); if (was) Changed?.Invoke();
@@ -288,6 +302,12 @@ public sealed class TxEngine : IDisposable
     // ================= ricezione =================
     private void OnDecoded(FtxDecode d, DateTime slot, FtxMode m)
     {
+        if (Fox is { } fox)
+        {
+            // il Fox ascolta chi lo chiama anche prima di partire, così l'elenco è già pronto
+            if (fox.OnDecode(d.Message, d.Snr, d.Freq, DateTime.UtcNow)) { _watch = Now(); Add(new TxLine(slot, false, d.Message, d.Snr, d.Freq)); Changed?.Invoke(); }
+            return;
+        }
         if (!_armed) return;
         bool moved, mine;
         lock (_st)
@@ -295,6 +315,8 @@ public sealed class TxEngine : IDisposable
             var dx = Seq.DxCall; moved = Seq.OnDecode(d.Message, d.Snr, DateTime.UtcNow);
             mine = Sequencer.Parse(d.Message).Any(p => Sequencer.BaseCall(p.To) == Sequencer.BaseCall(Seq.MyCall) || (Seq.DxCall.Length > 0 && Sequencer.BaseCall(p.From) == Sequencer.BaseCall(Seq.DxCall)));
             if (moved) { _watch = Now(); _heardSlot = (long)Math.Round((slot - DateTime.UnixEpoch).TotalSeconds / m.Slot); if (dx.Length == 0 && Seq.DxCall.Length > 0) Parity = 1 - (int)(_heardSlot % 2); }
+            // Hound: il Fox ci ha dato il rapporto, la risposta va sulla sua frequenza
+            if (moved && Hound && !HoundStays && Seq.Step == TxStep.RReport && d.Freq < 1000 && Math.Abs(d.Freq - Freq) > 1) { _houndCall ??= Freq; Freq = Math.Max(200, d.Freq); }
         }
         if (mine) Add(new TxLine(slot, false, d.Message, d.Snr, d.Freq));
         if (moved || mine) Changed?.Invoke();
@@ -315,7 +337,7 @@ public sealed class TxEngine : IDisposable
                 if (now < _end) return;
                 var s = _stepOnAir; bool tune = _tune;
                 lock (_io) Unkey();
-                if (tune) StopNow(); else if (_armed && !_abort) lock (_st) Seq.Sent(s, DateTime.UtcNow);
+                if (tune) StopNow(); else if (_armed && !_abort) { if (Fox != null) Fox.Sent(); else lock (_st) Seq.Sent(s, DateTime.UtcNow); }
                 Changed?.Invoke(); return;
             }
             if (!_armed)
@@ -331,6 +353,7 @@ public sealed class TxEngine : IDisposable
             // la decodifica dell'intervallo appena finito può portare la risposta: se serve la si aspetta un attimo
             if (slot != _lateSlot && _rx.Busy && _heardSlot != slot - 1 && el < HoldUntil(m, PttDelay)) return;
             if (Forbid?.Invoke() is { } no) { Fail(no); return; }
+            if (Fox is { } fox) { FoxTurn(fox, m, slot, s0); return; }
             string? msg; TxStep step;
             lock (_st) { msg = Seq.Next(); step = Seq.Step; }
             if (msg == null) return;
@@ -349,6 +372,35 @@ public sealed class TxEngine : IDisposable
     }
 
     private void Fail(string why) { StopNow(); Notice?.Invoke("error", why); }
+
+    /// <summary>Turno del Fox: i messaggi del piano, ognuno alla sua frequenza, sommati in un solo audio.</summary>
+    private void FoxTurn(FoxEngine fox, FtxMode m, long slot, double s0)
+    {
+        var plan = fox.Plan(DateTime.UtcNow);
+        if (plan.Count == 0) { _done = slot; return; }
+        _starting = true; _done = slot; _stepOnAir = TxStep.None; Sent++; LastTxSlot = slot;
+        var text = string.Join(" · ", plan.Select(p => p.Msg));
+        try
+        {
+            // la frequenza del trasmettitore è quella del primo messaggio: lo spostamento dello split vale per tutti
+            bool ok = Key((r, f) =>
+            {
+                double off = f - Freq; float[]? sum = null;
+                foreach (var (msg, hz) in plan)
+                {
+                    var x = m.Audio(m.Encode(Message77.Pack(msg)), hz + off, r);
+                    sum ??= new float[x.Length];
+                    for (int i = 0; i < Math.Min(x.Length, sum.Length); i++) sum[i] += x[i] / plan.Count;
+                }
+                return sum!;
+            }, s0 + 0.5 - m.Lead, s0 + 0.5 + MaxLate(m) + 0.2, text, false);
+            if (ok) foreach (var (msg, hz) in plan) Add(new TxLine(DateTime.UnixEpoch.AddSeconds(s0), true, msg, 0, hz));
+            else fox.Dropped();
+        }
+        catch { fox.Dropped(); throw; }
+        finally { _starting = false; }
+        Changed?.Invoke();
+    }
 
     private float[] Compose(FtxMode m, string msg, TxStep step, double f, int rate)
     {

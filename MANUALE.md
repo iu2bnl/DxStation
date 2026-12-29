@@ -90,7 +90,15 @@ La pagina **FT8-FT4-FT2** decodifica direttamente l'audio della radio, senza WSJ
 
 DxStation non trasmette fuori dalle bande radioamatoriali né, con il CAT attivo, se la radio è in LSB, CW, AM, FM o RTTY. Rispettare il piano di banda, i limiti di potenza e le regole del tuo Paese resta compito tuo.
 
-Non ci sono: modalità Fox/Hound e SuperFox, scambi da contest, testo libero e CQ continuo dopo ogni QSO: ogni collegamento lo avvii tu. Senza split, se il tono è sotto i 1000 Hz circa, tieni il livello basso per non trasmettere armoniche.
+Non ci sono: scambi da contest, testo libero e CQ continuo dopo ogni QSO: ogni collegamento lo avvii tu. Senza split, se il tono è sotto i 1000 Hz circa, tieni il livello basso per non trasmettere armoniche.
+
+### DXpedition: Hound, Fox e SuperFox
+
+Nella riga **DXpedition** della scheda FT8-FT4-FT2 scegli il modo. Funziona solo in FT8.
+
+- **Hound**: per chiamare una DXpedition che lavora in Fox/Hound. Il doppio clic sul Fox lo chiama sopra i 1000 Hz. Quando il Fox ti manda il rapporto, la risposta va da sola sulla sua frequenza; il QSO va a log con il suo RR73, senza il tuo 73, e poi torni sulla frequenza di chiamata.
+- **SuperFox**: casella accanto a Hound, se la DXpedition trasmette in SuperFox (un solo segnale largo 1,5 kHz da 750 Hz). DxStation legge il SuperFox in ogni intervallo pari e mostra i suoi messaggi nell'Attività di banda come gli altri. Con SuperFox chiami dove vuoi e non cambi frequenza. La firma del Fox (verifica online) non viene controllata.
+- **Fox**: sei tu la DXpedition. **Avvia Fox** chiama CQ nel primo intervallo e lavora fino a 5 stazioni insieme (Messaggi 1-5), a 60 Hz l'una dall'altra a partire da «da Hz» (300 di solito). Chi ti chiama entra in coda da solo (**Coda automatica**) oppure con un doppio clic nell'elenco. Il QSO va a log quando trasmetti l'RR73; chi non risponde a tre rapporti viene lasciato.
 
 ## Attività di banda e Mappa
 
@@ -173,6 +181,14 @@ Nel riquadro **Lettura CW** della pagina **SSB-CW** si legge il CW e si trasmett
 **Trasmettere.** Scrivi il testo e premi **Invio**. Puoi aggiungere altro testo mentre trasmette. **WPM** cambia la velocità anche a metà. **Esc** o **Ferma** interrompono subito. I tasti **F1-F12** inviano i testi pronti, che si cambiano con **☰**: {CALL}, {RST} e {NAME} vengono dal Nuovo QSO; {MYCALL}, {MYNAME}, {MYQTH} e {MYGRID} dalle impostazioni di stazione. Se manca un dato, il programma lo dice e non trasmette.
 
 La trasmissione non parte fuori dal CW o fuori dalle bande radioamatoriali, si ferma se la radio lascia il CW, se esci dalla pagina, se avvii FT8, e comunque dopo tre minuti.
+
+## RTTY: leggere e trasmettere dalla scheda audio
+
+La scheda **RTTY** ha la stessa disposizione della SSB-CW: display della radio, comandi, Nuovo QSO (già in modo RTTY) e il riquadro **Lettura RTTY**. È RTTY radioamatoriale: 45,45 baud, shift di 170 Hz, alfabeto Baudot.
+
+**Leggere.** Metti la radio in **DATA-U** (il tasto della banda lo fa da solo e va sul segmento RTTY) e premi **Avvia la ricezione**. Clicca sul waterfall vicino a uno dei due toni di un segnale: il programma trova la coppia mark/space, segnata con **M** e **S**. **AFC** segue piccoli spostamenti. **Inverti** scambia mark e space, se un segnale forte esce incomprensibile; in LSB lo scambio è già automatico. Lo **Squelch** nasconde i caratteri quando il segnale è troppo debole rispetto al rumore. Clic su un nominativo: va nel Nuovo QSO; clic su un rapporto: va in RST ricevuto.
+
+**Trasmettere.** Uscita audio, PTT e livello sono quelli della scheda FT8-FT4-FT2 (AFSK). Scrivi il testo e premi **Invio** (**Maiusc+Invio** va a capo), oppure usa i tasti **F1-F12**, che si cambiano con **☰**: {CALL}, {RST}, {NAME} dal Nuovo QSO, {MYCALL}, {MYNAME}, {MYQTH}, {MYGRID} dalle impostazioni, {NR} è il numero progressivo. Il testo trasmesso compare man mano. **Esc** o **Ferma** interrompono subito. Non si trasmette fuori dalle bande radioamatoriali, né con la radio in un modo diverso da DATA-U/USB (o DATA-L/LSB).
 
 ## DXpedition, cluster e avvisi
 

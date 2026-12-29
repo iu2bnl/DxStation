@@ -61,9 +61,10 @@ public sealed partial class Backend : IDisposable
     { "callsign":"", "grid":"", "operator":"", "power":"100", "antenna":"", "rigName":"", "myName":"", "myStreet":"", "myPostal":"", "myCity":"", "myCnty":"", "myState":"", "solar":true, "profile":"", "profiles":[],
       "lang":"it", "theme":"dark", "setupDone":false,
       "rx": {"device":"","channel":"left","mode":"FT8","dial":14.074,"autoStart":false,"fmin":200,"fmax":3500,"restoreDial":false,"saveWav":"none","wavDir":"","allTxt":"none"},
-      "tx": {"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
+      "tx": {"dxMode":"","foxStreams":5,"foxFreq":300,"foxAuto":true,"superfox":false,"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
              "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true,"autoDxcc":true,"autoBand":true,"autoGrid":false,"autoIdle":10},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
+      "rtty": {"center":1500,"reverse":false,"afc":true,"usos":true,"squelch":3,"macros":[]},
       "contest": {"on":false,"id":"","name":"","since":"","until":"","start":1,"exch":"","cut":false,"macros":[],"pts":1,"mult":"","scope":"band","dupeMode":true,"esm":true,"run":true,"goal":0,"cat":{}}, "rec": {"on":true}, "swr": {"on":true},
       "backup": {"auto":true,"cloud":"","rec":true,"keep":10},
       "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true},
@@ -118,9 +119,12 @@ public sealed partial class Backend : IDisposable
         _tx.Changed += () => { EmitOwn(); Emit("tx", TxStatus()); SendStatus(); LogTx(); };
         _tx.Notice += (kind, text) => { Log("Trasmissione: " + text); Emit("toast", new { kind, text }); };
         _tx.Seq.Completed += q => Task.Run(() => LogOwnQso(q));
+        _fox.Completed += q => Task.Run(() => LogOwnQso(q));
+        _fox.Notice += text => { Log("Fox: " + text); Emit("toast", new { kind = "warn", text }); };
+        _rx.SlotAudio += SuperFoxSlot;
         // QSO fatto: non si richiama, anche se il log chiede conferma e non è ancora salvato. A parte: qui la sequenza è bloccata
         _tx.Seq.Completed += q => Task.Run(() => { lock (_huntLock) if (_hunt.On) _hunt.Skip(q.Call, Geo.BandFromMHz(RxDial()), DateTime.UtcNow, TimeSpan.FromHours(12)); });
-        ApplyTx(); StartCw(); StartExtras(); if (restored != null) { Log(restored); _logChangedAt = DateTime.UtcNow; }
+        ApplyTx(); StartCw(); StartRtty(); StartExtras(); if (restored != null) { Log(restored); _logChangedAt = DateTime.UtcNow; }
         StartListeners();
         if (CfgBool("rx.autoStart"))
             try { StartRx(); } catch (Exception ex) { _rxError = ex.Message; Log("Avvio del ricevitore non riuscito: " + ex.Message); }
@@ -319,9 +323,45 @@ public sealed partial class Backend : IDisposable
         _tx.Seq.SetStation(Cfg("callsign"), Cfg("grid")); _tx.Seq.AutoAnswer = CfgBool("tx.answer") || _hunt.On && _hunt.CqOnly; _tx.Seq.CqDir = Cfg("tx.cqDir");
         _tx.Seq.SkipTx1 = CfgBool("tx.skipTx1"); _tx.Seq.UseRrr = CfgBool("tx.rrr"); _tx.Seq.Ignore = c => !CfgBool("tx.ansB4") && Sets().CallBand.Contains(c + "|" + Geo.BandFromMHz(RxDial())) || _hunt.On && _hunt.Skipped(c, Geo.BandFromMHz(RxDial()), DateTime.UtcNow); // chi è stato lasciato non riceve risposta per un'ora
         _tx.Freq = Math.Clamp(CfgInt("tx.freq", 1500), 200, 3000); _tx.TuneSeconds = Math.Clamp(CfgInt("tx.tuneSecs", 10), 3, 60); ApplyLevels();
+        ApplyDxMode();
         _tx.PttDelay = Math.Clamp(CfgInt("tx.delay", 200), 0, 500) / 1000.0; _tx.WatchdogMinutes = Math.Clamp(CfgInt("tx.watchdog", 6), 1, 30);
         lock (_huntLock) { _hunt.NewDxcc = CfgBool("tx.autoDxcc"); _hunt.NewBand = CfgBool("tx.autoBand"); _hunt.NewGrid = CfgBool("tx.autoGrid"); _hunt.IdleMinutes = Math.Clamp(CfgInt("tx.autoIdle", 10), 1, 120); }
     }
+
+    // ================= Fox e Hound (DXpedition, solo FT8) =================
+    private readonly FoxEngine _fox = new();
+    private string DxMode => Cfg("rx.mode") == "FT8" && Cfg("tx.dxMode") is "fox" or "hound" ? Cfg("tx.dxMode") : "";
+
+    /// <summary>Hound con SuperFox: l'intervallo pari del Fox passa anche dal lettore SuperFox, e i messaggi vanno alla sequenza come gli altri.</summary>
+    private void SuperFoxSlot(float[] audio, DateTime start, FtxMode m, int n)
+    {
+        if (m != FtxMode.Ft8 || DxMode != "hound" || !CfgBool("tx.superfox") || (long)(start - DateTime.UnixEpoch).TotalSeconds / 15 % 2 != 0) return;
+        _ = Task.Run(() =>
+        {
+            try { foreach (var x in SuperFoxDecoder.Decode(audio)) OnOwnDecode(new FtxDecode(x.Text, x.Freq, x.Dt, x.Snr, 0, false), start, m); }
+            catch (Exception ex) { Log("SuperFox: " + ex.Message); }
+        });
+    }
+
+    private void ApplyDxMode()
+    {
+        var dm = DxMode;
+        _tx.Hound = dm == "hound"; _tx.HoundStays = dm == "hound" && CfgBool("tx.superfox");
+        if (dm == "fox")
+        {
+            _fox.SetStation(Cfg("callsign"), Cfg("grid")); _fox.Streams = Math.Clamp(CfgInt("tx.foxStreams", 5), 1, 5);
+            _fox.BaseFreq = Math.Clamp(CfgInt("tx.foxFreq", 300), 200, 2700); _fox.AutoQueue = CfgBool("tx.foxAuto");
+            if (_tx.Fox == null) { _tx.StopNow(); _fox.Reset(); _tx.Fox = _fox; Log("Modo Fox attivo"); }
+            _tx.Freq = _fox.BaseFreq;
+        }
+        else if (_tx.Fox != null) { _tx.StopNow(); _tx.Fox = null; Log("Modo Fox spento"); }
+    }
+
+    private object FoxStatus() => new
+    {
+        streams = _fox.Streams, freq = (int)_fox.BaseFreq, auto = _fox.AutoQueue,
+        hounds = _fox.Hounds.OrderBy(h => h.State).ThenBy(h => h.Heard).Select(h => new { call = h.Call, grid = h.Grid, snr = h.Snr, df = (int)h.Freq, state = h.State.ToString().ToLowerInvariant(), tries = h.Tries, sent = h.Sent, rcvd = h.Rcvd, age = (int)(DateTime.UtcNow - h.Heard).TotalSeconds }).ToList(),
+    };
 
     // ================= chiamata automatica =================
     private readonly AutoCaller _hunt = new();
@@ -329,6 +369,7 @@ public sealed partial class Backend : IDisposable
 
     private object AutoSet(bool on)
     {
+        if (on && DxMode != "") throw new Exception("La chiamata automatica non funziona in modo Fox o Hound");
         if (on)
         {
             if (!TxReady) throw new Exception("Configura prima la trasmissione nella pagina FT8-FT4-FT2");
@@ -459,7 +500,9 @@ public sealed partial class Backend : IDisposable
     {
         if (_mox) return "Stai già trasmettendo dalla pagina Radio";
         if (_cwKey.Active) return "Stai già trasmettendo dalla pagina CW";
+        if (_rtTx) return "Stai già trasmettendo dalla scheda RTTY";
         if (!TxReady) return "Configura prima la trasmissione: uscita audio e comando della radio";
+        if (Cfg("tx.dxMode") is "fox" or "hound" && Cfg("rx.mode") != "FT8") return "Fox e Hound esistono solo in FT8: scegli FT8 o torna al modo normale";
         if (Cfg("callsign").Trim().Length == 0) return "Imposta prima il tuo nominativo nelle Impostazioni";
         double width = Cfg("rx.mode") == "FT8" ? 50e-6 : Cfg("rx.mode") == "FT4" ? 90e-6 : 180e-6;
         if (!Geo.InBand(RxDial() + _tx.Freq / 1e6, width, Region)) return "La frequenza è fuori dalle bande radioamatoriali: trasmissione bloccata";
@@ -477,7 +520,7 @@ public sealed partial class Backend : IDisposable
             ready = TxReady, armed = _tx.Armed, on = _tx.Transmitting, tuning = _tx.Tuning, onAir = _tx.OnAir, step = (int)s.Step, dx = s.DxCall, dxGrid = s.DxGrid, report = s.Report, rcvd = s.Rcvd, qsoStart = s.Start, rxFreq = CfgInt("tx.rxFreq", 1500), parity = _tx.Parity, freq = (int)_tx.Freq, level = CurrentLevel,
             messages = s.MyCall.Length == 0 ? [] : new[] { TxStep.Call, TxStep.Report, TxStep.RReport, TxStep.Rr73, TxStep.Final, TxStep.Cq }.Select(x => new { step = (int)x, text = s.MessageFor(x) }).Where(x => x.text.Length > 0).ToList(),
             lines = _tx.Lines.Where(l => (!l.Tx || CfgBool("ui.txToQso")) && !(l.Partial && CfgBool("ui.hidePartial"))).Select(l => new { partial = l.Partial, time = l.Time.ToString("HHmmss"), tx = l.Tx, text = l.Message, snr = l.Snr, df = (int)l.Freq }).ToList(),
-            settings = _settings["tx"], autoState = !_rig.Connected ? "none" : _autoState,
+            settings = _settings["tx"], autoState = !_rig.Connected ? "none" : _autoState, dxMode = DxMode, fox = DxMode == "fox" ? FoxStatus() : null,
             autoCall = new { on = _hunt.On, cq = _hunt.CqOnly, target = _hunt.Target, idleLeft = (int)Math.Ceiling(_hunt.IdleLeft(DateTime.UtcNow)) },
         };
     }
@@ -491,8 +534,12 @@ public sealed partial class Backend : IDisposable
     {
         if (Geo.BandFromMHz(RxDial()) != r.Band) throw new Exception($"{r.Call} era in {r.Band}: sei su un'altra banda");
         if (r.Msg.Mode != Cfg("rx.mode")) throw new Exception($"{r.Call} era in {r.Msg.Mode}: ora ricevi in {Cfg("rx.mode")}");
+        // Fox: il doppio clic mette in coda chi ha chiamato
+        if (DxMode == "fox") { _fox.Queue(r.Call, true); Emit("tx", TxStatus()); return new { ok = true, call = r.Call, client = OwnId, txEnabled = true, wait = 0.0 }; }
         EditTx(t => t["rxFreq"] = (int)Math.Clamp(r.Msg.Df, 200, 3500));
-        if (!CfgBool("tx.hold")) SetTxFreq((int)Math.Clamp(r.Msg.Df, 200, 3000));
+        // Hound: si chiama sopra 1000 Hz, mai sulla frequenza del Fox
+        if (DxMode == "hound") { if (!CfgBool("tx.superfox") && _tx.Freq < 1000) SetTxFreq(1500); }
+        else if (!CfgBool("tx.hold")) SetTxFreq((int)Math.Clamp(r.Msg.Df, 200, 3000));
         _tx.Call(r.Msg.Message, r.Call, r.Msg.Snr, r.Msg.TimeMs / 1000.0);
         Log($"Chiamata di {r.Call}");
         return new { ok = true, call = r.Call, client = OwnId, txEnabled = true, wait = Math.Round(_tx.NextIn(), 1) };
@@ -1061,7 +1108,7 @@ public sealed partial class Backend : IDisposable
 
             case "settings.save":
             {
-                _tx.StopNow(); await Task.Run(() => _cwKey.Stop()); await EndSplit();
+                _tx.StopNow(); await Task.Run(() => _cwKey.Stop()); RttyStop(); await EndSplit();
                 if ((a as JsonObject)?["settings"] is JsonObject incoming)
                 {
                     var s = JsonNode.Parse(DefaultSettings)!.AsObject();
@@ -1298,7 +1345,12 @@ public sealed partial class Backend : IDisposable
                 Emit("tx", TxStatus());
                 return TxStatus();
             }
-            case "tx.cq": _tx.Parity = CfgInt("tx.parity", 0) & 1; _tx.CallCq(); Log("Chiamata CQ"); return TxStatus();
+            case "tx.cq":
+                if (DxMode == "fox") { _tx.StartFox(); Log("Fox avviato"); return TxStatus(); }
+                if (DxMode == "hound") throw new Exception("In modo Hound non si chiama CQ: fai doppio clic sul Fox per chiamarlo");
+                _tx.Parity = CfgInt("tx.parity", 0) & 1; _tx.CallCq(); Log("Chiamata CQ"); return TxStatus();
+            case "tx.foxQueue": _fox.Queue(S(a, "call").Trim().ToUpperInvariant(), S(a, "on") != "false"); Emit("tx", TxStatus()); return TxStatus();
+            case "tx.foxClear": _fox.Clean(DateTime.UtcNow.AddHours(1)); Emit("tx", TxStatus()); return TxStatus();
             case "tx.step":
                 // una stazione scritta a mano si chiama negli intervalli in cui non trasmette
                 if (!_tx.Armed) _tx.Parity = I(a, "step", 0) != 6 && LastHeard(_tx.Seq.DxCall) is { } lh ? 1 - SlotParity(lh) : CfgInt("tx.parity", 0) & 1;
@@ -1333,6 +1385,7 @@ public sealed partial class Backend : IDisposable
             case "spot.send": return await SendSpot(a);
             case "psk.status": return PskStatus();
             case { } when cmd.StartsWith("cw."): return await HandleCw(cmd, a);
+            case { } when cmd.StartsWith("rtty."): return await HandleRtty(cmd, a);
             case { } when cmd.StartsWith("rig."): return await HandleRig(cmd, a);
             case { } when cmd.StartsWith("pending."): return HandlePending(cmd, a);
 
