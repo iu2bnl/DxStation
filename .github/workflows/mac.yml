@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-14 # chip Apple
+    runs-on: macos-15 # chip Apple
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
