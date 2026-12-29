@@ -304,6 +304,24 @@ public class UpdateTests
     }
 
     [Fact]
+    public void EachSystemTakesItsOwnFile()
+    {
+        const string zip = "https://github.com/iu2bnl/DxStation/releases/download/v1.1.3/DxStation-mac-arm64.zip";
+        // release con i due file: Windows prende l'installer, il Mac lo zip
+        var both = Release().Replace("\"assets\": [", $$"""
+            "assets": [ { "name": "DxStation-mac-arm64.zip", "browser_download_url": "{{zip}}", "size": 9, "digest": "sha256:FF" },
+            """);
+        Assert.Equal("DxStation_setup.exe", ReleaseParser.Parse(both, mac: false)!.InstallerName);
+        var m = ReleaseParser.Parse(both, mac: true)!;
+        Assert.Equal(("DxStation-mac-arm64.zip", zip, "ff", 9L), (m.InstallerName, m.InstallerUrl, m.Sha256, m.InstallerSize));
+        // release senza lo zip: il Mac non trova niente da installare
+        Assert.Null(ReleaseParser.Parse(Release(), mac: true));
+        // senza impronta SHA-256 il Mac non sostituisce l'app
+        Assert.Null(ReleaseParser.Parse(Release(name: "DxStation-mac-arm64.zip", url: zip, digest: ""), mac: true));
+        Assert.NotNull(ReleaseParser.Parse(Release(name: "DxStation-mac-arm64.zip", url: zip), mac: true));
+    }
+
+    [Fact]
     public async Task OnlyNewerVersionsAreOffered()
     {
         var svc = new UpdateService(new HttpClient(new Stub(Encoding.UTF8.GetBytes(Release()))));

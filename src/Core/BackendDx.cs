@@ -495,8 +495,8 @@ public sealed partial class Backend
     private async Task CheckUpdate(bool manual)
     {
         if (_updBusy) return; _updAt = DateTime.UtcNow;
-        // la versione per Mac non si aggiorna da sola: su GitHub c'è solo l'installer di Windows
-        if (!SelfUpdate) { _updText = "Su Mac gli aggiornamenti si installano a mano"; _update = null; if (manual) Emit("update", UpdateStatus()); return; }
+        // una copia di prova (non installata) non si aggiorna da sola
+        if (!SelfUpdate) { _updText = "Questa copia di DxStation non si aggiorna da sola"; _update = null; if (manual) Emit("update", UpdateStatus()); return; }
         try
         {
             var i = await new UpdateService(DxHttp).CheckAsync(ThisVersion, default);

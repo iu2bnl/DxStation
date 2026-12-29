@@ -13,7 +13,11 @@
 - Prima trasmissione a bassa potenza o su carico fittizio.
 
 ## Differenze rispetto a Windows
-- Niente OmniRig, icona vicino all'orologio, avvio automatico, aggiornamento automatico.
+- Niente OmniRig, icona vicino all'orologio, avvio automatico.
+- Aggiornamento automatico: come su Windows, ma solo se nella release c'è anche
+  DxStation-mac-arm64.zip. L'app deve stare in Applicazioni (non aperta dai Download):
+  si chiude, viene sostituita e si riapre. Registro in logs/aggiornamento.log.
+  Dopo un aggiornamento macOS può richiedere di nuovo il permesso per il Portachiavi.
 - Dati in ~/Library/Application Support/DxStation.
 - Una copia di sicurezza fatta su Windows si ripristina; le password vanno riscritte.
 
@@ -25,7 +29,7 @@ esportazione ADIF, scelta di file e cartelle, video dell'acquisitore.
 La compilazione automatica su GitHub (.github/workflows/mac.yml) è disattivata:
 i Mac virtuali di GitHub erano quasi sempre occupati. Si riattiva dalla scheda
 Actions o con: gh workflow enable mac.yml -R iu2bnl/DxStation
-Per ora lo zip si fa su un Mac e si allega alla release già pubblicata:
+Per ora lo zip si fa su un Mac e si allega alla release già pubblicata (senza lo zip i Mac non si aggiornano):
   ./build-mac.sh
   gh release upload vX.Y.Z dist/mac/DxStation-mac-arm64.zip --clobber -R iu2bnl/DxStation
 

@@ -30,7 +30,9 @@ public static class Program
         }
         if (single == null) { MacShell.Notify("DxStation", "DxStation è già aperto"); return 0; }
 
-        var backend = new Backend(DataDir, ResDir) { SelfUpdate = false };
+        var app = MacUpdate.AppBundle();
+        // si aggiorna da GitHub solo l'app vera, non una copia di prova
+        var backend = new Backend(DataDir, ResDir) { SelfUpdate = app != null };
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { LogCrash(e.ExceptionObject as Exception); backend.PanicStop(); };
 
         int closed = 0;
@@ -52,6 +54,12 @@ public static class Program
             var self = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
             self.ArgumentList.Add("--restart"); System.Diagnostics.Process.Start(self);
             Environment.Exit(0);
+        };
+        backend.InstallUpdate = zip =>
+        {
+            if (MacUpdate.WhyNot(app) is { } why) throw new Exception(why);
+            MacUpdate.Start(zip, app!, Path.Combine(DataDir, "logs"));
+            Shutdown(); single?.Dispose(); Environment.Exit(0); // lo script aspetta che l'app si chiuda, poi la sostituisce e la riapre
         };
         backend.Event += (name, data) => { if (name == "alert") Alert(data); };
 

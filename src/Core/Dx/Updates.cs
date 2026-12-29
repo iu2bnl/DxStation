@@ -15,6 +15,8 @@ public static class ReleaseParser
     public static string LatestApiUrl => $"https://api.github.com/repos/{Owner}/{Repo}/releases/latest";
 
     private static readonly Regex InstallerName = new(@"^DxStation[-_ ]?(?:setup)?[-_ ]?(?:v?\d+(?:\.\d+){1,3})?\.exe$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // la versione per Mac è uno zip con DxStation.app (build-mac.sh)
+    private static readonly Regex MacZipName = new(@"^DxStation[-_ ]?mac[-_ ]?arm64(?:[-_ ]?v?\d+(?:\.\d+){1,3})?\.zip$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>"v1.1.3", "1.1.3", "DxStation 1.1.3" → 1.1.3.</summary>
     public static Version? ParseVersion(string? tag)
@@ -26,11 +28,14 @@ public static class ReleaseParser
     }
 
     /// <summary>
-    /// La release con il suo installer DxStation_setup.exe, oppure null se la release è una bozza,
-    /// una pre-release, non ha un installer o l'indirizzo non è di github.com.
+    /// La release con il suo installer DxStation_setup.exe (su Mac lo zip DxStation-mac-arm64.zip), oppure null
+    /// se la release è una bozza, una pre-release, non ha il file per questo sistema o l'indirizzo non è di github.com.
     /// </summary>
-    public static UpdateInfo? Parse(string json)
+    public static UpdateInfo? Parse(string json) => Parse(json, OperatingSystem.IsMacOS());
+
+    public static UpdateInfo? Parse(string json, bool mac)
     {
+        var wanted = mac ? MacZipName : InstallerName;
         using var doc = JsonDocument.Parse(json);
         var r = doc.RootElement;
         if (Bool(r, "draft") || Bool(r, "prerelease")) return null;
@@ -42,10 +47,12 @@ public static class ReleaseParser
         {
             var name = Str(a, "name");
             var url = Str(a, "browser_download_url");
-            if (!InstallerName.IsMatch(name) || !IsGitHubDownload(url)) continue;
+            if (!wanted.IsMatch(name) || !IsGitHubDownload(url)) continue;
             // GitHub indica l'impronta SHA-256 di ogni file ("digest": "sha256:…"): serve a verificare il download.
             var digest = Str(a, "digest");
             var sha = digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
+            // su Mac l'app viene sostituita senza un installer che controlli il file: senza impronta non si aggiorna
+            if (mac && sha == null) continue;
             return new UpdateInfo(version, tag, Str(r, "html_url"), Str(r, "body"), name, url,
                 a.TryGetProperty("size", out var s) && s.TryGetInt64(out var n) ? n : 0, sha);
         }
