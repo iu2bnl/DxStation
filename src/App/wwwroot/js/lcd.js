@@ -86,7 +86,7 @@ const LANES = 4, OLD = 30 * 60;
 export function spotLabels({ span, onSpan, onPick, modes = ['SSB', 'CW'] }) {
   const marks = h('div', { class: 'smarks' }), over = h('div', { class: 'sover' }), note = h('span', { class: 'snote' }); let last = null, key = '';
   const sel = select([10, 25, 50, 100].map(x => [String(x), '± ' + x + ' kHz']), String(span), { title: 'Quanto cluster mostrare intorno alla frequenza', onchange: () => { span = +sel.value; onSpan(span); key = ''; if (last) draw(last); } });
-  const strip = h('div', { class: 'sstrip' }, h('div', { class: 'shead' }, h('span', null, modes.includes('RTTY') ? 'Cluster RTTY' : modes.length > 1 ? 'Cluster SSB e CW' : 'Cluster CW'), note, sel), marks);
+  const strip = h('div', { class: 'sstrip' }, h('div', { class: 'shead' }, h('span', null, modes.includes('RTTY') ? 'Cluster RTTY' : modes.includes('SSTV') ? 'Cluster SSTV' : modes.length > 1 ? 'Cluster SSB e CW' : 'Cluster CW'), note, sel), marks);
   const chip = (s, x, y) => {
     const m = Math.max(0, Math.round((Date.now() / 1000 - s.ts) / 60));
     return h('button', { class: `schip ${s.mode === 'CW' ? 'cw' : 'ssb'}${s.newDxcc ? ' new' : s.newBand ? ' band' : s.worked ? ' old' : ''}`, style: `left:${x.toFixed(2)}%;top:${y}px`, title: `${s.call} · ${s.freq.toFixed(1)} kHz · ${s.mode} · ${s.country} · ${m} min · de ${s.spotter}${s.comment ? ' · ' + s.comment : ''}`, onclick: () => onPick(s) }, s.call);

@@ -36,6 +36,17 @@ static class RttyTests
         var (drift, _) = RttyModem.Audio(msg + " " + msg, 1508, true, RttyDecoder.Rate);
         Eq(Read(drift, 1500, noise: 0.03), (msg + " " + msg).Replace("\r\n", "\n"), "RTTY: con 8 Hz di errore la correzione automatica segue il segnale");
         Eq(Read(new float[RttyDecoder.Rate * 8], 1500, noise: 0.3), "", "RTTY: solo rumore, lo squelch non mostra caratteri a caso");
+        {
+            // rumore passato dal filtro stretto (500 Hz) del modo RTTY-L della radio: intorno ai toni c'è solo silenzio
+            var r = new Random(5); int n = RttyDecoder.Rate * 8; var nb = new float[n]; var f = new double[200]; var ph = new double[200];
+            for (int k = 0; k < 200; k++) { f[k] = 1960 + r.NextDouble() * 500; ph[k] = r.NextDouble() * 2 * Math.PI; }
+            for (int i = 0; i < n; i++) { double s = 0; for (int k = 0; k < 200; k++) s += Math.Sin(2 * Math.PI * f[k] * i / RttyDecoder.Rate + ph[k]); nb[i] = (float)(s * 0.02); }
+            var d = new RttyDecoder { CenterHz = 2210, MarkHigh = false }; var sb = new System.Text.StringBuilder(); d.Text += s => sb.Append(s); d.Push(nb);
+            Eq(sb.ToString().Trim(), "", $"RTTY: rumore dietro il filtro stretto della radio, lo squelch resta chiuso (SNR {d.Snr:0} dB)");
+            var sig = RttyModem.Audio("CQ CQ DE IU2BNL IU2BNL K", 2210, false, RttyDecoder.Rate).Audio; var mix = new float[n]; for (int i = 0; i < n; i++) mix[i] = nb[i] + (i >= 6000 && i - 6000 < sig.Length ? sig[i - 6000] * 0.5f : 0);
+            var d2 = new RttyDecoder { CenterHz = 2210, MarkHigh = false }; var sb2 = new System.Text.StringBuilder(); d2.Text += s => sb2.Append(s); d2.Push(mix);
+            Check(sb2.ToString().Contains("DE IU2BNL"), $"RTTY: segnale in RTTY-L dietro il filtro stretto letto ({sb2.ToString().Trim()})");
+        }
         var (at48, _) = RttyModem.Audio("RYRYRY", 1500, true, 48000);
         Check(Math.Abs(at48.Length / 48000.0 - a.Length / (double)RttyDecoder.Rate) > 0 && at48.Max() <= 1.0001f, "RTTY: audio a 48 kHz per la scheda di uscita, senza superare il fondo scala");
     }

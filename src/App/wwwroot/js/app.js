@@ -5,6 +5,7 @@ import entry from './entry.js';
 import rx from './rx.js';
 import cw from './cw.js';
 import rtty from './rtty.js';
+import sstv from './sstv.js';
 import map from './map.js';
 import cluster, { onair } from './cluster.js';
 import { active, planned, dxmap } from './dxped.js';
@@ -34,7 +35,8 @@ const VIEWS = [
   ['entry', 'Nuovo QSO', entry, '\uE710', 'STAZIONE', 'inserimento manuale per fonia, CW e altri modi'],
   ['rx', 'FT8-FT4-FT2', rx, '\uE720', 'STAZIONE', 'ricezione e trasmissione in FT8, FT4 e FT2 direttamente dalla scheda audio'],
   ['ssbcw', 'SSB-CW', cw, '\uE704', 'STAZIONE', 'fonia e CW: display e comandi della radio, nuovo QSO, lettura del CW e trasmissione da tastiera'],
-  ['rtty', 'RTTY', rtty, '\uE8BD', 'STAZIONE', 'RTTY dalla scheda audio: lettura, trasmissione con i testi pronti e nuovo QSO'],
+  ['rtty', 'RTTY', rtty, '\uE8BD', 'STAZIONE', 'RTTY: lettura, trasmissione con i testi pronti (FSK o scheda audio) e nuovo QSO'],
+  ['sstv', 'SSTV', sstv, '\uE722', 'STAZIONE', 'SSTV: immagini ricevute e trasmesse (Martin, Scottie, Robot, PD) e nuovo QSO'],
   ['map', 'Mappa', map, '\uE909', 'STAZIONE', 'stazioni ricevute, QSO del log e dove ti sentono'],
   ['cluster', 'DX Cluster', cluster, '\uE701', 'DX E CONTEST', 'tutti gli spot in tempo reale dai nodi scelti'],
   ['onair', 'On Air', onair, '\uE7F6', 'DX E CONTEST', 'DXpedition ascoltate adesso dai cluster'],

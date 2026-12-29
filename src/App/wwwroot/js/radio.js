@@ -25,8 +25,10 @@ const autoMode = f => { const b = bandOf(f), near = t => t[b] && f >= t[b] - .00
 const STEPS = [1, 10, 100, 500, 1000, 2500, 5000, 10000];
 // frequenze di partenza (MHz) della scelta di banda in SSB e in CW; poi vale l'ultima usata su quella banda
 const SSBF = { '160m': 1.850, '80m': 3.700, '60m': 5.3605, '40m': 7.150, '20m': 14.200, '17m': 18.140, '15m': 21.250, '12m': 24.950, '10m': 28.500, '6m': 50.150 };
-// RTTY in DATA-U: frequenza della radio, il segnale cade 1,5 kHz sopra
-const RTTYF = { '80m': 3.5785, '40m': 7.0385, '30m': 10.1385, '20m': 14.0785, '17m': 18.0985, '15m': 21.0785, '12m': 24.9185, '10m': 28.0785 };
+// RTTY: frequenza della radio (in RTTY-L con FSK, oppure in DATA-U con la scheda audio)
+const RTTYF = { '160m': 1.838, '80m': 3.584, '40m': 7.040, '30m': 10.145, '20m': 14.090, '17m': 18.105, '15m': 21.085, '12m': 24.925, '10m': 28.085, '6m': 50.600 };
+// SSTV: frequenze di chiamata; sotto i 10 MHz in LSB, come la fonia
+const SSTVF = { '160m': 1.890, '80m': 3.735, '40m': 7.043, '30m': 10.132, '20m': 14.230, '15m': 21.340, '12m': 24.975, '10m': 28.680 };
 const CWF = { '160m': 1.830, '80m': 3.530, '60m': 5.3545, '40m': 7.025, '30m': 10.115, '20m': 14.030, '17m': 18.080, '15m': 21.030, '12m': 24.900, '10m': 28.030, '6m': 50.090 };
 const kindOf = m => ['CW', 'CWR'].includes(m) ? 'CW' : ['LSB', 'USB'].includes(m) ? 'SSB' : '';
 const KEY = 'dxstation.radio4';
@@ -211,15 +213,18 @@ export default function (view, _params, addon, kind = {}) {
     if (!BANDS.includes(b)) b = '20m';
     if (k === 'SSB' && !SSBF[b]) { toast(`In ${b} la fonia non è permessa: la radio va in CW`, 'warn', 6000); k = 'CW'; }
     if (k === 'RTTY' && !RTTYF[b]) { toast(`In ${b} non c'è un segmento RTTY`, 'warn', 6000); return; }
-    const f = opt.mem[b + ':' + k] || (k === 'CW' ? CWF : k === 'RTTY' ? RTTYF : SSBF)[b];
-    await run('rig.recall', { mhz: f, mode: k === 'CW' ? 'CW' : k === 'RTTY' ? 'PKTUSB' : b !== '60m' && f < 10 ? 'LSB' : 'USB' }); refresh();
+    if (k === 'SSTV' && !SSTVF[b]) { toast(`In ${b} non c'è una frequenza SSTV`, 'warn', 6000); return; }
+    const f = opt.mem[b + ':' + k] || (k === 'CW' ? CWF : k === 'RTTY' ? RTTYF : k === 'SSTV' ? SSTVF : SSBF)[b];
+    await run('rig.recall', { mhz: f, mode: k === 'CW' ? 'CW' : k === 'RTTY' ? ((S.settings.rtty || {}).rig === 'data' ? 'PKTUSB' : 'RTTY') : b !== '60m' && f < 10 ? 'LSB' : 'USB' }); refresh();
   }
   const bandSel = select([['', '—'], ...BANDS.map(b => [b, b])], '', { title: 'Banda', onchange: () => bandSel.value && goBand(bandSel.value, kind.mode || kindOf(rig.mode) || 'SSB') });
   const ssbB = h('button', { title: 'Fonia: LSB sotto i 10 MHz, USB sopra', onclick: () => goBand(bandOf(rig.freq) || bandSel.value, 'SSB') }, 'SSB');
   const cwB = h('button', { title: 'CW', onclick: () => goBand(bandOf(rig.freq) || bandSel.value, 'CW') }, 'CW');
   const bandBar = h('div', { class: 'sbands' }, bandSel, ...kind.mode ? [] : [ssbB, cwB]);
+  // la frequenza si ricorda solo se la radio è nel modo giusto per la scheda (non la frequenza FT8 in DATA-U da cui si arriva)
+  const modeFits = m => kind.mode === 'RTTY' ? ['RTTY', 'RTTYR'].includes(m) || ((S.settings.rtty || {}).rig === 'data' && ['PKTUSB', 'PKTLSB'].includes(m)) : kind.mode === 'SSTV' ? ['USB', 'LSB'].includes(m) : ['PKTUSB', 'PKTLSB', 'USB', 'LSB'].includes(m);
   updates.push(() => {
-    const b = bandOf(rig.freq), k = kind.mode && ['PKTUSB', 'PKTLSB', 'USB', 'LSB'].includes(rig.mode) ? kind.mode : kind.mode ? '' : kindOf(rig.mode); for (const x of [bandSel, ssbB, cwB]) x.disabled = !rig.connected;
+    const b = bandOf(rig.freq), k = kind.mode && modeFits(rig.mode) ? kind.mode : kind.mode ? '' : kindOf(rig.mode); for (const x of [bandSel, ssbB, cwB]) x.disabled = !rig.connected;
     if (document.activeElement !== bandSel) bandSel.value = rig.connected && BANDS.includes(b) ? b : '';
     ssbB.classList.toggle('active', !!rig.connected && k === 'SSB'); cwB.classList.toggle('active', !!rig.connected && k === 'CW');
     if (rig.connected && BANDS.includes(b) && k && !want && !busy) { const key = b + ':' + k, f = Math.round(rig.freq * 1e6) / 1e6; if (opt.mem[key] !== f) { opt.mem[key] = f; keep(); } }

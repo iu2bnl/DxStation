@@ -102,7 +102,7 @@ public sealed class RttyDecoder
         {
             _ring[_rp] = s; _rp = (_rp + 1) % Ring; _n++;
             double em = _ch[0].Step(s), es = _ch[1].Step(s), nl = _ch[2].Step(s), nh = _ch[3].Step(s);
-            _lev += (Math.Max(em, es) - _lev) * a; _noise += (Math.Max(1e-12, Math.Min(nl, nh)) - _noise) * a;
+            _lev += (Math.Max(em, es) - _lev) * a; _noise += (Math.Max(1e-12, Math.Max(Math.Min(nl, nh), Math.Min(em, es))) - _noise) * a; // il tono spento dice il rumore anche dietro il filtro stretto dei modi RTTY della radio
             double am = Math.Sqrt(em), asp = Math.Sqrt(es), d = (am - asp) / (am + asp + 1e-9);
             Uart(d);
             if (Afc && _n - _afcAt >= Rate / 2) { _afcAt = _n; if (Open && _state < 0) Follow(); }

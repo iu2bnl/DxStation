@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using DxStation.Core.Digital;
 
@@ -39,8 +41,24 @@ public sealed partial class Backend
     }
     private RttyLine AddRtty(RttyLine l) { _rtLines.Add(l); if (_rtLines.Count > 500) _rtLines.RemoveRange(0, 100); return l; }
 
-    /// <summary>In LSB (e nel modo RTTY della radio) il mark è sotto lo space nell'audio; "inverti" scambia i due.</summary>
+    /// <summary>In LSB (e in RTTY-L) il mark è sotto lo space nell'audio; in USB, DATA-U e RTTY-U sopra. "Inverti" scambia i due.</summary>
     private bool RttyMarkHigh => !(_rig.Connected && _rig.Mode.ToUpperInvariant() is "LSB" or "PKTLSB" or "RTTY") ^ CfgBool("rtty.reverse");
+
+    /// <summary>Radio nei suoi modi RTTY (RTTY-L = "RTTY", RTTY-U = "RTTYR"): la radio filtra e trasmette in FSK da sola.</summary>
+    private bool RttyFsk => _rig.Connected && _rig.Mode.ToUpperInvariant() is "RTTY" or "RTTYR";
+    /// <summary>Porta COM della manipolazione FSK: quella scelta per l'RTTY, altrimenti quella del tasto CW.</summary>
+    private string FskPort => Cfg("rtty.fskPort").Trim() is { Length: > 0 } p ? p : Cfg("cw.port").Trim();
+    private string _rtMode = "";
+
+    /// <summary>Nei modi RTTY della radio i toni stanno fissi: mark alla frequenza del menu della radio (2125 Hz), space 170 Hz sopra in RTTY-L e sotto in RTTY-U.</summary>
+    private void RttyFollowMode()
+    {
+        string m = _rig.Connected ? _rig.Mode.ToUpperInvariant() : ""; if (m == _rtMode) return; _rtMode = m;
+        ApplyRtty(); if (m is not ("RTTY" or "RTTYR")) { EmitRtty(null); return; }
+        double mark = Math.Clamp(Geo.ParseDouble(Cfg("rtty.markHz")) is var k && k >= 300 ? k : 2125, 300, 3000), c = m == "RTTY" ? mark + 85 : mark - 85;
+        lock (_rtDec) _rtDec.CenterHz = c;
+        _settings["rtty"]!["center"] = c; SaveSettings(); EmitRtty(null);
+    }
 
     private void ApplyRtty()
     {
@@ -61,6 +79,7 @@ public sealed partial class Backend
             while (true)
             {
                 float[] b; lock (_rtAudio) { if (_rtAudio.Count == 0) { _rtBusy = false; break; } b = _rtAudio.Dequeue(); }
+                RttyFollowMode();
                 try { lock (_rtDec) { bool hi = RttyMarkHigh; if (hi != _rtDec.MarkHigh) _rtDec.MarkHigh = hi; double c = _rtDec.CenterHz; _rtDec.Push(b); tell |= Math.Abs(c - _rtDec.CenterHz) > 0.5; } }
                 catch (Exception ex) { Log("Decodifica RTTY: " + ex.Message); }
             }
@@ -72,7 +91,7 @@ public sealed partial class Backend
     private object RttyLight() => new
     {
         on = _rtOn && _listen.Running, center = Math.Round(_rtDec.CenterHz, 1), mark = Math.Round(_rtDec.MarkHz), space = Math.Round(_rtDec.SpaceHz), snr = Math.Round(_rtDec.Snr), open = _rtDec.Open,
-        tx = _rtTx, rest = _rtRest, ready = TxReady, markHigh = _rtDec.MarkHigh,
+        tx = _rtTx, rest = _rtRest, ready = RttyFsk ? FskPort.Length > 0 : TxReady, fsk = RttyFsk, fskPort = FskPort, markHigh = _rtDec.MarkHigh,
     };
 
     private void EmitRtty(RttyLine? l)
@@ -87,12 +106,19 @@ public sealed partial class Backend
     {
         if (_mox) return "Stai già trasmettendo dalla pagina Radio";
         if (_cwKey.Active) return "Stai già trasmettendo in CW";
+        if (_ssTx) return "Stai già trasmettendo dalla scheda SSTV";
         if (_tx.Armed || _tx.Transmitting) return "Ferma prima la trasmissione FT8-FT4-FT2";
-        if (!TxReady) return "Configura prima la trasmissione nella scheda FT8-FT4-FT2: uscita audio e PTT";
         if (Cfg("callsign").Trim().Length == 0) return "Imposta prima il tuo nominativo nelle Impostazioni";
+        if (RttyFsk)
+        {
+            if (FskPort.Length == 0) return "Per trasmettere in RTTY-L o RTTY-U scegli la porta COM della manipolazione FSK (☰ della scheda RTTY)";
+            if (!Geo.InBand(_rig.Yaesu?.TxMHz() ?? _rig.FreqMHz, 1e-3, Region)) return "La frequenza è fuori dalle bande radioamatoriali: trasmissione bloccata";
+            return null;
+        }
+        if (!TxReady) return "Configura prima la trasmissione nella scheda FT8-FT4-FT2: uscita audio e PTT";
         if (_rig.Connected)
         {
-            if (_rig.Mode.ToUpperInvariant() is not ("USB" or "LSB" or "PKTUSB" or "PKTLSB")) return $"La radio è in {_rig.Mode}: per l'RTTY da scheda audio mettila in DATA-U (o USB)";
+            if (_rig.Mode.ToUpperInvariant() is not ("USB" or "LSB" or "PKTUSB" or "PKTLSB")) return $"La radio è in {_rig.Mode}: per l'RTTY mettila in RTTY-L o RTTY-U (FSK) oppure in DATA-U (scheda audio)";
             double audio = _rtDec.CenterHz, mhz = _rig.Yaesu?.TxMHz() ?? _rig.FreqMHz; bool lsb = _rig.Mode.ToUpperInvariant() is "LSB" or "PKTLSB";
             if (!Geo.InBand(mhz + (lsb ? -audio : audio) / 1e6, 200e-6, Region)) return "La frequenza è fuori dalle bande radioamatoriali: trasmissione bloccata";
         }
@@ -108,8 +134,9 @@ public sealed partial class Backend
             if (RttyForbidden() is { } no) throw new Exception(no);
             _rtTx = true; _rtRest = "";
         }
-        var cts = new CancellationTokenSource(); _rtCts = cts; Log("RTTY: " + Baudot.Clean(text).Replace('\n', ' '));
-        _ = Task.Run(() => RttyRun(text, cts.Token));
+        var cts = new CancellationTokenSource(); _rtCts = cts; bool fsk = RttyFsk; Log("RTTY" + (fsk ? " FSK: " : ": ") + Baudot.Clean(text).Replace('\n', ' '));
+        if (fsk) new Thread(() => RttyRunFsk(text, cts.Token)) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "RTTY FSK" }.Start();
+        else _ = Task.Run(() => RttyRun(text, cts.Token));
     }
 
     private void RttyRun(string text, CancellationToken stop)
@@ -152,14 +179,74 @@ public sealed partial class Backend
         }
     }
 
+    [DllImport("winmm.dll")] private static extern int timeBeginPeriod(int ms);
+    [DllImport("winmm.dll")] private static extern int timeEndPeriod(int ms);
+
+    /// <summary>
+    /// RTTY-L/RTTY-U: la radio genera mark e space, il programma muove una linea della porta COM (RTS o DTR, come nel menu
+    /// «RTTY SHIFT PORT» della radio) a 45,45 baud. Linea spenta = mark, accesa = space; «Inverti FSK» le scambia. PTT dal CAT.
+    /// </summary>
+    private void RttyRunFsk(string text, CancellationToken stop)
+    {
+        string why = ""; ICwPort? port = null; bool ptt = false, win = OperatingSystem.IsWindows(), dtr = Cfg("rtty.fskLine") == "dtr", inv = CfgBool("rtty.fskInvert");
+        if (win) timeBeginPeriod(1);
+        var sw = Stopwatch.StartNew(); double at = 0;
+        bool Until(double ms)
+        {
+            at += ms; double left; if (sw.Elapsed.TotalMilliseconds - at > 40) at = sw.Elapsed.TotalMilliseconds;
+            while ((left = at - sw.Elapsed.TotalMilliseconds) > 0) { if (stop.IsCancellationRequested) return false; if (left > 2.5) Thread.Sleep(1); else Thread.SpinWait(200); }
+            return !stop.IsCancellationRequested;
+        }
+        try
+        {
+            string name = FskPort;
+            port = _rig.SerialPort.Length > 0 && _rig.SerialPort.Equals(name, StringComparison.OrdinalIgnoreCase) ? new SharedCwPort(_rig) : CwPort(name);
+            void Mark(bool mark) => port!.Line(dtr, mark == inv);
+            Mark(true);
+            _rig.NoteTx(true); _rig.SetPtt(true).GetAwaiter().GetResult(); ptt = true;
+            at = sw.Elapsed.TotalMilliseconds; bool go = Until(Math.Clamp(CfgInt("tx.delay", 200), 0, 1000) + 150);
+            const double Bit = 1000 / 45.45;
+            while (go)
+            {
+                var l = new RttyLine { Id = ++_rtId, Tx = true, Time = DateTime.UtcNow, Last = DateTime.UtcNow, Mhz = _rig.FreqMHz };
+                lock (_rtLines) AddRtty(l); EmitRtty(l);
+                var codes = new List<(int Code, string Show)> { (Baudot.Ltrs, ""), (Baudot.Ltrs, "") };
+                codes.AddRange(Baudot.Encode("\r\n" + text + "\r\n", CfgBool("rtty.usos")));
+                foreach (var (code, show) in codes)
+                {
+                    if (!RttyFsk) { why = "La radio ha lasciato il modo RTTY: trasmissione fermata"; go = false; break; }
+                    Mark(false); if (!(go = Until(Bit))) break;
+                    for (int b = 0; b < 5 && go; b++) { Mark((code >> b & 1) == 1); go = Until(Bit); }
+                    Mark(true); if (!go || !(go = Until(1.5 * Bit))) break;
+                    if (show.Length > 0 && !(show == "\n" && l.Text.Length == 0)) { lock (_rtLines) { l.Text += show; l.Last = DateTime.UtcNow; } EmitRtty(l); }
+                }
+                if (!go) break;
+                lock (_moxLock) { text = _rtRest.Trim(); _rtRest = ""; if (text.Length == 0) break; }
+            }
+            if (go) Until(100);
+        }
+        catch (Exception ex) { why = ex.Message; }
+        finally
+        {
+            try { port?.Line(dtr, inv); } catch { }
+            if (ptt) for (int i = 0; ; i++) try { _rig.SetPtt(false).GetAwaiter().GetResult(); break; } catch (Exception ex) { if (i < 4) { Thread.Sleep(150); continue; } why = "ATTENZIONE: la radio non conferma la fine della trasmissione. Fermala dal suo pannello. " + ex.Message; break; }
+            try { port?.Dispose(); } catch { }
+            if (win) timeEndPeriod(1);
+            _rig.NoteTx(false); lock (_moxLock) { _rtTx = false; _rtRest = ""; }
+            lock (_rtDec) _rtDec.Reset();
+            if (why.Length > 0) { Log("RTTY: " + why); Emit("toast", new { kind = "error", text = why }); }
+            EmitRtty(null);
+        }
+    }
+
     private void RttyStop() { _rtCts?.Cancel(); lock (_moxLock) _rtRest = ""; }
 
     private async Task<object?> HandleRtty(string cmd, JsonNode? a)
     {
         switch (cmd)
         {
-            case "rtty.status": return RttyStatus();
-            case "rtty.on": _rtOn = true; ApplyRtty(); return RttyStatus();
+            case "rtty.status": RttyFollowMode(); return RttyStatus();
+            case "rtty.on": _rtOn = true; ApplyRtty(); RttyFollowMode(); return RttyStatus();
             case "rtty.off": _rtOn = false; return true;
             case "rtty.send": await Task.Run(() => RttySend(S(a, "text"))); return RttyLight();
             case "rtty.stop": RttyStop(); return RttyLight();

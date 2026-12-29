@@ -64,7 +64,8 @@ public sealed partial class Backend : IDisposable
       "tx": {"dxMode":"","foxStreams":5,"foxFreq":300,"foxAuto":true,"superfox":false,"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
              "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true,"autoDxcc":true,"autoBand":true,"autoGrid":false,"autoIdle":10},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
-      "rtty": {"center":1500,"reverse":false,"afc":true,"usos":true,"squelch":3,"macros":[]},
+      "rtty": {"center":1500,"reverse":false,"afc":true,"usos":true,"squelch":3,"macros":[],"rig":"rtty","fskPort":"","fskLine":"rts","fskInvert":false,"markHz":2125},
+      "sstv": {"txMode":"Scottie 1","text1":"{MYCALL}","text2":"","rst":"595"},
       "contest": {"on":false,"id":"","name":"","since":"","until":"","start":1,"exch":"","cut":false,"macros":[],"pts":1,"mult":"","scope":"band","dupeMode":true,"esm":true,"run":true,"goal":0,"cat":{}}, "rec": {"on":true}, "swr": {"on":true},
       "backup": {"auto":true,"cloud":"","rec":true,"keep":10},
       "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true},
@@ -124,7 +125,7 @@ public sealed partial class Backend : IDisposable
         _rx.SlotAudio += SuperFoxSlot;
         // QSO fatto: non si richiama, anche se il log chiede conferma e non è ancora salvato. A parte: qui la sequenza è bloccata
         _tx.Seq.Completed += q => Task.Run(() => { lock (_huntLock) if (_hunt.On) _hunt.Skip(q.Call, Geo.BandFromMHz(RxDial()), DateTime.UtcNow, TimeSpan.FromHours(12)); });
-        ApplyTx(); StartCw(); StartRtty(); StartExtras(); if (restored != null) { Log(restored); _logChangedAt = DateTime.UtcNow; }
+        ApplyTx(); StartCw(); StartRtty(); StartSstv(); StartExtras(); if (restored != null) { Log(restored); _logChangedAt = DateTime.UtcNow; }
         StartListeners();
         if (CfgBool("rx.autoStart"))
             try { StartRx(); } catch (Exception ex) { _rxError = ex.Message; Log("Avvio del ricevitore non riuscito: " + ex.Message); }
@@ -501,6 +502,7 @@ public sealed partial class Backend : IDisposable
         if (_mox) return "Stai già trasmettendo dalla pagina Radio";
         if (_cwKey.Active) return "Stai già trasmettendo dalla pagina CW";
         if (_rtTx) return "Stai già trasmettendo dalla scheda RTTY";
+        if (_ssTx) return "Stai già trasmettendo dalla scheda SSTV";
         if (!TxReady) return "Configura prima la trasmissione: uscita audio e comando della radio";
         if (Cfg("tx.dxMode") is "fox" or "hound" && Cfg("rx.mode") != "FT8") return "Fox e Hound esistono solo in FT8: scegli FT8 o torna al modo normale";
         if (Cfg("callsign").Trim().Length == 0) return "Imposta prima il tuo nominativo nelle Impostazioni";
@@ -1108,7 +1110,7 @@ public sealed partial class Backend : IDisposable
 
             case "settings.save":
             {
-                _tx.StopNow(); await Task.Run(() => _cwKey.Stop()); RttyStop(); await EndSplit();
+                _tx.StopNow(); await Task.Run(() => _cwKey.Stop()); RttyStop(); SstvStop(); await EndSplit();
                 if ((a as JsonObject)?["settings"] is JsonObject incoming)
                 {
                     var s = JsonNode.Parse(DefaultSettings)!.AsObject();
@@ -1386,6 +1388,7 @@ public sealed partial class Backend : IDisposable
             case "psk.status": return PskStatus();
             case { } when cmd.StartsWith("cw."): return await HandleCw(cmd, a);
             case { } when cmd.StartsWith("rtty."): return await HandleRtty(cmd, a);
+            case { } when cmd.StartsWith("sstv."): return await HandleSstv(cmd, a);
             case { } when cmd.StartsWith("rig."): return await HandleRig(cmd, a);
             case { } when cmd.StartsWith("pending."): return HandlePending(cmd, a);
 

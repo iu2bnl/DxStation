@@ -1,4 +1,4 @@
-import { S, call, on, h, t, toast, field, download, openModal, closeModal } from './core.js';
+import { S, call, on, h, t, toast, field, download, openModal, closeModal, select } from './core.js';
 import radio from './radio.js';
 
 const MACROS = [
@@ -54,12 +54,13 @@ function rttyPanel({ scope, qso, mode, toMode }) {
   const inp = h('textarea', { class: 'mono cwin rtin', rows: '2', placeholder: 'Scrivi il testo da trasmettere, Invio = trasmetti, Maiusc+Invio = a capo', spellcheck: 'false', maxlength: '1000',
     onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (inp.value.trim()) send(inp.value, true); } } });
   const go = h('button', { class: 'cwgo', onclick: () => light.tx ? halt() : inp.value.trim() ? send(inp.value, true) : inp.focus() });
-  const dataBtn = h('button', { class: 'small hidden', onclick: () => toMode('PKTUSB') }, 'Metti la radio in DATA-U');
+  const wantMode = () => set.rig === 'data' ? 'PKTUSB' : 'RTTY';
+  const dataBtn = h('button', { class: 'small hidden', onclick: () => toMode(wantMode()) });
   const foot = h('span', { class: 'muted' });
   const change = async a => { try { load(await call('rtty.set', a), true); } catch (e) { toast(e.message, 'error', 6000); } };
   const halt = () => call('rtty.stop').then(update).catch(e => toast(e.message, 'error', 8000));
   async function send(s, typed) {
-    if (!light.ready) { toast('Configura prima la trasmissione nella scheda FT8-FT4-FT2: uscita audio e PTT', 'warn', 6000); return; }
+    if (!light.ready) { toast(light.fsk ? 'Scegli prima la porta COM della manipolazione FSK (☰)' : 'Configura prima la trasmissione nella scheda FT8-FT4-FT2: uscita audio e PTT', 'warn', 6000); return; }
     const q = qso.get(), v = { MYCALL: own(), CALL: q.call, RST: q.rst || '599', NAME: q.name, MYNAME: S.settings.myName, MYQTH: S.settings.myCity, MYGRID: (S.settings.grid || '').slice(0, 6), NR: String(nr).padStart(3, '0') };
     const names = { MYCALL: 'il tuo nominativo', CALL: 'il nominativo del corrispondente', NAME: 'il nome del corrispondente', MYNAME: 'il tuo nome', MYQTH: 'la tua città', MYGRID: 'il tuo locatore' };
     let miss = ''; s = s.replace(/\{(\w+)\}/g, (m, k) => { k = k.toUpperCase(); if (!v[k]) { miss ||= names[k] || m; return ''; } return v[k]; });
@@ -83,13 +84,23 @@ function rttyPanel({ scope, qso, mode, toMode }) {
   function setup() {
     const rows = macros().map(([n, s], i) => [h('input', { value: n, maxlength: '14' }), h('textarea', { class: 'mono', rows: '2', maxlength: '600' }, s), i]);
     const usos = h('input', { type: 'checkbox' }); usos.checked = set.usos !== false;
+    const rigSel = select([['rtty', 'RTTY-L (FSK: la radio genera i toni)'], ['data', 'DATA-U (AFSK dalla scheda audio)']], set.rig === 'data' ? 'data' : 'rtty');
+    const portSel = h('select', null, h('option', { value: '' }, 'Come il tasto CW' + (S.settings.cw?.port ? ` (${S.settings.cw.port})` : '')));
+    call('rig.ports').then(p => { for (const x of new Set([...(p || []), set.fskPort].filter(Boolean))) portSel.append(h('option', { value: x }, x)); portSel.value = set.fskPort || ''; }).catch(() => {});
+    const lineSel = select([['rts', 'RTS'], ['dtr', 'DTR']], set.fskLine === 'dtr' ? 'dtr' : 'rts');
+    const finv = h('input', { type: 'checkbox' }); finv.checked = !!set.fskInvert;
+    const markIn = h('input', { type: 'number', class: 'mono', min: '1000', max: '2500', step: '5', value: String(set.markHz || 2125), style: 'width:80px' });
     const ok = async () => {
-      try { load(await call('rtty.set', { usos: usos.checked, macros: rows.map(([n, s, i]) => [n.value.trim() || MACROS[i][0], s.value.trim() || MACROS[i][1]]) }), true); macKey = ''; drawMacros(); closeModal(); toast('Impostazioni RTTY salvate', 'ok'); }
+      try { load(await call('rtty.set', { usos: usos.checked, rig: rigSel.value, fskPort: portSel.value, fskLine: lineSel.value, fskInvert: finv.checked, markHz: Math.min(2500, Math.max(1000, +markIn.value || 2125)), macros: rows.map(([n, s, i]) => [n.value.trim() || MACROS[i][0], s.value.trim() || MACROS[i][1]]) }), true); macKey = ''; drawMacros(); closeModal(); toast('Impostazioni RTTY salvate', 'ok'); }
       catch (e) { toast(e.message, 'error', 6000); }
     };
     openModal(h('div', { class: 'dialog' }, h('header', null, 'Impostazioni RTTY'), h('div', { class: 'body' }, h('div', { style: 'grid-column:1/-1;flex:1;min-width:0' },
       h('label', { class: 'chk' }, usos, 'Dopo uno spazio torna alle lettere (USOS), come quasi tutti i programmi'),
-      h('div', { class: 'hint', style: 'margin:10px 0' }, 'RTTY a 45,45 baud con shift di 170 Hz, generato dalla scheda audio (AFSK): la radio va in DATA-U, come per l\'FT8. Uscita audio, PTT e livello sono quelli della scheda FT8-FT4-FT2. In LSB mark e space si scambiano da soli.'),
+      h('div', { class: 'rtset' },
+        h('label', null, 'Modo dei tasti di banda', rigSel),
+        h('label', null, 'Porta COM FSK', portSel), h('label', null, 'Linea', lineSel), h('label', null, 'Mark Hz', markIn),
+        h('label', { class: 'chk' }, finv, 'Inverti FSK')),
+      h('div', { class: 'hint', style: 'margin:10px 0' }, 'RTTY a 45,45 baud, shift 170 Hz. In RTTY-L e RTTY-U la radio genera mark e space: il programma muove la linea scelta della porta COM «Standard» (la stessa del tasto CW va bene) e va in trasmissione dal CAT. Nel menu RTTY della radio imposta RTTY SHIFT PORT sulla stessa linea (RTS o DTR) e lascia shift 170 Hz; «Mark Hz» è la frequenza di mark del menu (di solito 2125). Se il corrispondente ti legge invertito, usa «Inverti FSK» o la polarità TX della radio. In DATA-U i toni li genera la scheda audio, con uscita, PTT e livello della scheda FT8-FT4-FT2.'),
       h('h3', { style: 'margin:14px 0 6px' }, 'Testi F1-F12'),
       h('div', { class: 'cwedit' }, ...rows.flatMap(([n, s, i]) => [h('b', { class: 'mono' }, 'F' + (i + 1)), n, s])),
       h('div', { class: 'hint', style: 'margin-top:8px' }, 'Nei testi {MYCALL} {CALL} {RST} {NAME} {MYNAME} {MYQTH} {MYGRID} prendono i valori dal nuovo QSO e dalle impostazioni, {NR} è il numero progressivo (sale a ogni QSO salvato). Un a capo nel testo diventa un a capo in RTTY.'))),
@@ -108,10 +119,10 @@ function rttyPanel({ scope, qso, mode, toMode }) {
     info.textContent = l.tx ? 'TX 45 baud' : l.on ? [`${Math.round(l.center)} Hz`, `SNR ${l.snr} dB`, l.open ? 'aperto' : 'squelch'].join(' · ') : '';
     info.classList.toggle('dim', !l.tx && l.on && !l.open);
     if (document.activeElement !== toneIn) toneIn.value = Math.round(l.center);
-    const m = mode(); dataBtn.classList.toggle('hidden', !m || ['PKTUSB', 'USB', 'PKTLSB', 'LSB'].includes(m));
+    const m = mode(); dataBtn.textContent = set.rig === 'data' ? 'Metti la radio in DATA-U' : 'Metti la radio in RTTY-L'; dataBtn.classList.toggle('hidden', !m || ['PKTUSB', 'USB', 'PKTLSB', 'LSB', 'RTTY', 'RTTYR'].includes(m));
     empty.textContent = l.on ? 'In ascolto: clicca sul waterfall su uno dei due toni di un segnale RTTY.' : 'Avvia la ricezione per leggere l\'RTTY.';
     go.textContent = l.tx ? 'Ferma' : 'Trasmetti'; go.classList.toggle('on', !!l.tx); panel.classList.toggle('air', !!l.tx); drawMacros();
-    foot.textContent = (l.rest ? `In coda: ${l.rest.trim().slice(0, 60)} · ` : '') + (l.ready ? 'Uscita audio e PTT della scheda FT8-FT4-FT2 · Esc ferma la trasmissione' : 'Trasmissione da configurare nella scheda FT8-FT4-FT2');
+    foot.textContent = (l.rest ? `In coda: ${l.rest.trim().slice(0, 60)} · ` : '') + (l.fsk ? (l.ready ? `FSK su ${l.fskPort} ${(set.fskLine || 'rts').toUpperCase()}, PTT dal CAT · Esc ferma la trasmissione` : 'FSK: scegli la porta COM con ☰') : l.ready ? 'AFSK: uscita audio e PTT della scheda FT8-FT4-FT2 · Esc ferma la trasmissione' : 'Trasmissione da configurare nella scheda FT8-FT4-FT2');
   }
   const panel = h('section', { class: 'rpanel cwp rttyp' }, h('header', null, h('b', null, 'Lettura RTTY'), info, copy, wipe, save),
     h('div', { class: 'rtctl' }, h('label', { class: 'lab' }, 'Centro Hz', toneIn), revL, afcL, h('label', { class: 'lab', title: sq.title }, 'Squelch', sq), dataBtn),

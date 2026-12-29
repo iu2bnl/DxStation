@@ -589,3 +589,18 @@ table.prop th.now { color: var(--accent); }
 .rtctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 12px; border-bottom: 1px solid var(--line, #2a2f3a); } .rtctl .lab { display: inline-flex; align-items: center; gap: 6px; } .rtctl input[type=number] { width: 72px; } .rtctl input[type=range] { width: 110px; } .rtctl .chk { margin: 0; }
 .remote .cwtx textarea.rtin { flex: 1; font-size: 15px; text-transform: uppercase; resize: vertical; min-height: 40px; } .remote .cwtx textarea.rtin::placeholder { text-transform: none; }
 .rttyp .cwinfo.dim { opacity: .55; } .cwedit textarea { width: 100%; resize: vertical; }
+
+.rtset { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 10px; }
+.rtset > label:not(.chk) { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.sstvgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.sstvc { display: block; width: 100%; height: auto; image-rendering: auto; background: #05080f; border: 1px solid var(--line, #24324a); border-radius: 6px; }
+.sstvcap { font-size: 12px; margin-top: 4px; min-height: 16px; }
+.sstvctl { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 8px; }
+.sstvctl input.mono { width: 150px; }
+.sstvbar { height: 6px; margin-top: 4px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.sstvbar i { display: block; height: 100%; width: 0; background: #ef4444; transition: width .9s linear; }
+.sstvgal { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; min-height: 40px; align-items: center; }
+.sstvth { padding: 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; background: transparent; border: 1px solid var(--line, #24324a); border-radius: 5px; flex: 0 0 auto; }
+.sstvth img { height: 64px; width: auto; display: block; border-radius: 3px; }
+.sstvth small { font-size: 10px; color: var(--muted); }
+img.sstvbig { max-width: min(80vw, 820px); max-height: 70vh; display: block; margin: auto; image-rendering: auto; }

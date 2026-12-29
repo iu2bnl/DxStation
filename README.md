@@ -8,7 +8,7 @@ Log di stazione per radioamatori per Windows 10/11 (64 bit). L'installer pronto 
 |---|---|
 | `src/Core` | Motore in C# (.NET 8): database SQLite, ADIF, paesi DXCC (`cty.csv`), servizi online, DX cluster, CAT Yaesu/rigctld/OmniRig (`Rig.cs`), invio a PSK Reporter (`PskReporter.cs`), uscite verso altri programmi (`Station.cs`, `WsjtxOut.cs`) |
 | `src/Core/Dx` | Elenchi delle DXpedition, contest, avvisi, province cinesi e aggiornamenti, ripresi da DXAllert. I diplomi sono in `src/Core/Awards.cs`, i nodi del cluster in `ClusterHub.cs`, il passaggio da MyDxLog in `Migration.cs` |
-| `src/Core/Digital` | RTTY (`Rtty.cs`), Fox/Hound (`Fox.cs`), ricezione SuperFox (`SuperFox.cs`, GPL-3). Ricevitore e trasmettitore FT8/FT4/FT2 scritto per DxStation: audio di Windows, sincronismo, LDPC con ricerca ordinata, sottrazione dei segnali, messaggi a 77 bit, sequenza dei QSO (`Sequencer.cs`), audio in uscita, PTT e arresti di sicurezza (`Transmitter.cs`) |
+| `src/Core/Digital` | SSTV (`Sstv.cs`), RTTY (`Rtty.cs`), Fox/Hound (`Fox.cs`), ricezione SuperFox (`SuperFox.cs`, GPL-3). Ricevitore e trasmettitore FT8/FT4/FT2 scritto per DxStation: audio di Windows, sincronismo, LDPC con ricerca ordinata, sottrazione dei segnali, messaggi a 77 bit, sequenza dei QSO (`Sequencer.cs`), audio in uscita, PTT e arresti di sicurezza (`Transmitter.cs`) |
 | `src/Core/ContestRules.cs`, `ContestPanel.cs` | Regole dei contest (punti, moltiplicatori, scambi), punteggio, controllo dei doppi e Cabrillo |
 | `src/Core/Extras.cs` | Registrazione dei QSO, propagazione, registro errori, QSL mancanti, controllo del ROS, copia di sicurezza completa (`FullBackup.cs`) e file WAV (`Wav.cs`) |
 | `src/App` | Applicazione Windows (WPF + WebView2) e interfaccia in `wwwroot` (HTML/CSS/JavaScript, mappa con Leaflet) |
@@ -66,6 +66,8 @@ Verificato:
 - Fox e Hound (FT8): un Fox e due Hound in etere simulato, QSO completi con rapporti giusti, PTT rilasciati e Hound tornate sulla frequenza di chiamata; Fox provato anche nella scheda con la stazione simulata. **Mai provati in aria.**
 - SuperFox in ricezione: i toni ricostruiti dai simboli coincidono uno per uno con una trasmissione vera di WSJT-X 3.0.2 (registrata da JTDX_CONTEST), e i nove messaggi vengono letti dall'audio, anche deboli e 40 Hz fuori centro (circa 0,3 s a intervallo). Provato con FSK semplice, **non con il GFSK di un Fox vero né in aria**; la firma del Fox non si verifica.
 - RTTY: lettore e generatore AFSK provati con segnali sintetici (rumore, mark/space invertiti, segnale fuori sintonia e in deriva, solo rumore); scheda e trasmissione provate con la radio simulata. **Mai provati con una radio né in aria.**
+- RTTY-L e RTTY-U (FSK su una linea della porta COM, PTT dal CAT): provati con la radio simulata; **tempi della manipolazione FSK mai misurati su una radio vera**.
+- SSTV (Martin, Scottie, Robot, PD): ogni modo generato e riletto con rumore e con 300 ppm di differenza fra le schede audio, anche a 48 kHz; scheda provata nel browser con trasmissione simulata e prova del ricevitore. **Mai provata con una radio, né contro MMSSTV o altri programmi**: la conversione dei colori dei modi Robot e PD segue quella di slowrx.
 - Interfaccia provata schermata per schermata con l'etere simulato, in italiano e in inglese.
 - Installer compilato e installato sopra MyDxLog 1.7.0 (dati copiati, vecchio programma rimosso, dati vecchi intatti), avviato (QSO FT2 attraverso l'audio di Windows, mappa con zone CQ/ITU e paesi DXCC) e disinstallato.
 

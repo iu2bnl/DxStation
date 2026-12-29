@@ -155,7 +155,7 @@ static class Tests
 {
     private static int _pass, _fail;
     /// <summary>Un gruppo di prove solo, mentre si lavora: rtty, fox.</summary>
-    public static int Only(string what) { if (what == "rtty") RttyTests.Unit(); else if (what == "fox") FoxTests.Unit(); else if (what == "superfox") SuperFoxTests.Unit(); Console.WriteLine($"RISULTATO: {_pass} superate, {_fail} fallite"); return _fail == 0 ? 0 : 1; }
+    public static int Only(string what) { if (what == "rtty") RttyTests.Unit(); else if (what == "fox") FoxTests.Unit(); else if (what == "superfox") SuperFoxTests.Unit(); else if (what == "sstv") SstvTests.Unit(); Console.WriteLine($"RISULTATO: {_pass} superate, {_fail} fallite"); return _fail == 0 ? 0 : 1; }
     internal static void Check(bool cond, string name)
     {
         if (cond) Interlocked.Increment(ref _pass); else { Interlocked.Increment(ref _fail); Console.WriteLine("  FALLITO: " + name); }
@@ -412,7 +412,7 @@ static class Tests
         // le prove in tempo reale occupano un thread ciascuna: senza questi in più, timer e audio simulato resterebbero in coda
         ThreadPool.SetMinThreads(64, 64);
         Console.WriteLine("== Trasmissione ==");
-        TxMessages(); AutoCall(); FoxTests.Unit(); RttyTests.Unit();
+        TxMessages(); AutoCall(); FoxTests.Unit(); RttyTests.Unit(); SuperFoxTests.Unit(); SstvTests.Unit();
         Console.WriteLine("== ADIF ==");
         {
             var p = Adif.Parse("intestazione <adif_ver:5>3.1.4 <eoh>\n<CALL:6>IK1ABC <QSO_DATE:8>20250102 <time_on:6>123456 <BAND:3>20M <mode:3>SSB <eor>\n<call:5>K1ABC<eor>\n<call:4>W1AW <qso_date:8>20250103 <comment:7>ciao <3 <eor>");
