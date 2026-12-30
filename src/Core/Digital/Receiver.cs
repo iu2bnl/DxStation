@@ -159,6 +159,8 @@ public sealed class Receiver : IDisposable
     private Timer? _timer; private long _lastSlot = long.MinValue, _partSlot = long.MinValue, _seenSlot = long.MinValue; private int _part, _partMs;
     private readonly Dictionary<string, double> _seen = new(); // messaggi già mostrati nell'intervallo in corso
     private int _busy; private long _wfNext;
+    /// <summary>Vero se la radio ha un filtro stretto (modi RTTY e CW): il waterfall prende il fondo dentro il filtro.</summary>
+    public bool Narrow { get; set; }
     private readonly float[] _floor = new float[16]; private float _floorMed; private double _rms, _peak; private DateTime _lastData;
     private readonly CallHashes _hashes = new();
     private readonly Dictionary<string, double> _recent = new();
@@ -261,7 +263,9 @@ public sealed class Receiver : IDisposable
         // fondo stimato a tratti di 250 Hz e seguito lentamente: resta uniforme anche con la curva del filtro della radio
         const int N = 16, W = WfBins / N; var now = new float[N]; var part = new float[W];
         for (int s = 0; s < N; s++) { Array.Copy(db, s * W, part, 0, W); Array.Sort(part); now[s] = part[W * 3 / 10]; }
-        var mid = now[1..11]; Array.Sort(mid); float med = mid[5]; bool fresh = float.IsNaN(_floor[0]) || Math.Abs(med - _floorMed) > 20; _floorMed = fresh ? med : _floorMed + 0.06f * (med - _floorMed);
+        var mid = now[1..11]; Array.Sort(mid); float med = mid[5];
+        // filtro stretto della radio (RTTY, CW): fuori filtro c'è solo silenzio, il fondo è il rumore dentro il filtro
+        if (Narrow) { var hi = now[1..15]; Array.Sort(hi); med = hi[^2]; } bool fresh = float.IsNaN(_floor[0]) || Math.Abs(med - _floorMed) > 20; _floorMed = fresh ? med : _floorMed + 0.06f * (med - _floorMed);
         for (int s = 0; s < N; s++) { float v = Math.Clamp(now[s], med - 25, med + 12); _floor[s] = fresh ? v : _floor[s] + 0.06f * (v - _floor[s]); }
         var o = new byte[WfBins];
         for (int i = 0; i < WfBins; i++)

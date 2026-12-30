@@ -41,7 +41,7 @@ export function scope() {
   function push(b) {
     if (!n) return; const img = og.createImageData(n, 1), px = new Uint32Array(img.data.buffer);
     // il fondo segue il rumore ricevuto: così il waterfall si legge con qualunque livello audio
-    hist.fill(0); for (let i = 0; i < n; i++) hist[b[i]]++; let q = 0, med = 0; while (med < 255 && (q += hist[med]) < n / 2) med++; floor = floor ? floor + (med - floor) * .05 : med; const up = 72 - floor;
+    hist.fill(0); for (let i = 0; i < n; i++) hist[b[i]]++; const lit = n - hist[0], z = lit > n / 20 ? hist[0] : 0; let q = z, med = 0; while (med < 255 && (q += med || !z ? hist[med] : 0) < z + (n - z) / 2) med++; /* fuori dal filtro stretto (zeri) non conta */ floor = floor ? floor + (med - floor) * .05 : med; const up = 72 - floor;
     for (let i = 0; i < n; i++) { prev[i] = prev[i] * .4 + b[i] * .6; spec[i] += (b[i] - spec[i]) * .35; px[st.lsb ? n - 1 - i : i] = lut[Math.max(0, Math.min(255, prev[i] + up)) | 0]; }
     row = (row + ROWS - 1) % ROWS; og.putImageData(img, 0, row); later();
   }

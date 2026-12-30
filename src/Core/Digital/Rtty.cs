@@ -32,24 +32,24 @@ public static class RttyModem
     public const double Baud = 45.45, Shift = 170, Stop = 1.5;
 
     /// <summary>Audio da trasmettere e, per ogni carattere del testo, il secondo in cui finisce (per mostrare il testo mentre parte).</summary>
-    public static (float[] Audio, List<(double At, string Text)> Marks) Audio(string text, double centerHz, bool markHigh, int rate, double lead = 0.25, double tail = 0.15)
+    public static (float[] Audio, List<(double At, string Text)> Marks) Audio(string text, double centerHz, bool markHigh, int rate, double lead = 0.25, double tail = 0.15, double baud = Baud, double shift = Shift)
     {
-        double mark = centerHz + (markHigh ? 1 : -1) * Shift / 2, space = centerHz - (markHigh ? 1 : -1) * Shift / 2;
-        var bits = new List<(bool Mark, double Len)> { (true, lead * Baud) };
+        double mark = centerHz + (markHigh ? 1 : -1) * shift / 2, space = centerHz - (markHigh ? 1 : -1) * shift / 2;
+        var bits = new List<(bool Mark, double Len)> { (true, lead * baud) };
         var marks = new List<(double, string)>(); double t = lead;
         void Ch(int code, string show)
         {
             bits.Add((false, 1)); for (int i = 0; i < 5; i++) bits.Add(((code >> i & 1) == 1, 1)); bits.Add((true, Stop));
-            t += (6 + Stop) / Baud; if (show.Length > 0) marks.Add((t, show));
+            t += (6 + Stop) / baud; if (show.Length > 0) marks.Add((t, show));
         }
         Ch(Baudot.Ltrs, ""); Ch(Baudot.Ltrs, "");
         foreach (var (code, show) in Baudot.Encode(text)) Ch(code, show);
-        bits.Add((true, tail * Baud));
-        double total = bits.Sum(b => b.Len) / Baud; var x = new float[(int)Math.Ceiling(total * rate)];
+        bits.Add((true, tail * baud));
+        double total = bits.Sum(b => b.Len) / baud; var x = new float[(int)Math.Ceiling(total * rate)];
         double ph = 0, pos = 0; int n = 0; double ramp = rate * 0.005;
         foreach (var (m, len) in bits)
         {
-            pos += len / Baud; int end = Math.Min(x.Length, (int)Math.Round(pos * rate)); double w = 2 * Math.PI * (m ? mark : space) / rate;
+            pos += len / baud; int end = Math.Min(x.Length, (int)Math.Round(pos * rate)); double w = 2 * Math.PI * (m ? mark : space) / rate;
             for (; n < end; n++) { ph += w; if (ph > Math.PI * 2) ph -= Math.PI * 2; double g = Math.Min(1, Math.Min(n / ramp, (x.Length - 1 - n) / ramp)); x[n] = (float)(Math.Sin(ph) * Math.Max(0, g)); }
         }
         return (x, marks);
@@ -66,19 +66,23 @@ public sealed class RttyDecoder
     private const int Ring = Rate; // un secondo di audio per sintonizzare
     private readonly float[] _ring = new float[Ring]; private int _rp; private long _n;
     private readonly Chan[] _ch = [new(), new(), new(), new()]; // mark, space, rumore sotto, rumore sopra
-    private readonly int _len = (int)Math.Round(Rate / RttyModem.Baud);
+    private int _len = (int)Math.Round(Rate / RttyModem.Baud); private double _baud = RttyModem.Baud, _shift = RttyModem.Shift;
     private double _center = 1500; private bool _markHigh = true;
-    private double _lev, _noise = 1e-12; private bool _figs, _lastCr;
+    private double _lev, _noise = 1e-12, _envM, _envS; private bool _figs, _lastCr;
     private int _state = -1, _t, _markRun, _cnt; private double _acc, _qual; private bool _openAtStart; private int _val; private long _afcAt;
 
     public double CenterHz { get => _center; set { _center = Math.Clamp(value, 300, 3200); Tuned(); } }
     /// <summary>Mark sopra lo space in frequenza audio: vero in USB/DATA-U, falso in LSB.</summary>
     public bool MarkHigh { get => _markHigh; set { _markHigh = value; Tuned(); } }
+    /// <summary>Velocità in baud: 45,45 per i radioamatori, 50 per il DWD, 75 e 100 per altri servizi.</summary>
+    public double Baud { get => _baud; set { _baud = Math.Clamp(value, 20, 300); _len = (int)Math.Round(Rate / _baud); _state = -1; Tuned(); } }
+    /// <summary>Distanza fra mark e space in Hz: 170 per i radioamatori, 425, 450 o 850 per altri servizi.</summary>
+    public double Shift { get => _shift; set { _shift = Math.Clamp(value, 50, 1200); Tuned(); } }
     public bool Afc { get; set; } = true;
     public bool Usos { get; set; } = true;
     public double SquelchDb { get; set; } = 3;
-    public double MarkHz => _center + (_markHigh ? 1 : -1) * RttyModem.Shift / 2;
-    public double SpaceHz => _center - (_markHigh ? 1 : -1) * RttyModem.Shift / 2;
+    public double MarkHz => _center + (_markHigh ? 1 : -1) * _shift / 2;
+    public double SpaceHz => _center - (_markHigh ? 1 : -1) * _shift / 2;
     /// <summary>Rapporto segnale/rumore nella banda di un bit (circa 45 Hz), in dB; vicino a 0 senza segnale.</summary>
     public double Snr => Math.Max(-10, 10 * Math.Log10(_lev / _noise) - 4.8);
     public bool Open => Snr >= SquelchDb;
@@ -89,11 +93,11 @@ public sealed class RttyDecoder
 
     private void Tuned()
     {
-        double off = RttyModem.Shift / 2 + 170;
+        double off = _shift / 2 + 170;
         _ch[0].Set(MarkHz, _len); _ch[1].Set(SpaceHz, _len); _ch[2].Set(_center - off, _len); _ch[3].Set(_center + off, _len);
     }
 
-    public void Reset() { foreach (var c in _ch) c.Clear(); _state = -1; _markRun = 0; _figs = false; _lev = 0; _noise = 1e-12; Array.Clear(_ring); }
+    public void Reset() { foreach (var c in _ch) c.Clear(); _state = -1; _markRun = 0; _figs = false; _lev = 0; _noise = 1e-12; _envM = _envS = 0; Array.Clear(_ring); }
 
     public void Push(ReadOnlySpan<float> x)
     {
@@ -103,7 +107,10 @@ public sealed class RttyDecoder
             _ring[_rp] = s; _rp = (_rp + 1) % Ring; _n++;
             double em = _ch[0].Step(s), es = _ch[1].Step(s), nl = _ch[2].Step(s), nh = _ch[3].Step(s);
             _lev += (Math.Max(em, es) - _lev) * a; _noise += (Math.Max(1e-12, Math.Max(Math.Min(nl, nh), Math.Min(em, es))) - _noise) * a; // il tono spento dice il rumore anche dietro il filtro stretto dei modi RTTY della radio
-            double am = Math.Sqrt(em), asp = Math.Sqrt(es), d = (am - asp) / (am + asp + 1e-9);
+            // livello di ciascun tono seguito a parte: il filtro della radio spesso ne attenua uno e i fronti dei bit si sposterebbero
+            double am = Math.Sqrt(em), asp = Math.Sqrt(es);
+            _envM += (am - _envM) * (am > _envM ? 4.0 / _len : 1.0 / Rate); _envS += (asp - _envS) * (asp > _envS ? 4.0 / _len : 1.0 / Rate);
+            double sum = _envM + _envS + 1e-12, nm = am / Math.Max(_envM, sum * 0.2), ns = asp / Math.Max(_envS, sum * 0.2), d = (nm - ns) / (nm + ns + 1e-9);
             Uart(d);
             if (Afc && _n - _afcAt >= Rate / 2) { _afcAt = _n; if (Open && _state < 0) Follow(); }
         }
@@ -153,13 +160,13 @@ public sealed class RttyDecoder
     public double Tune(double hz)
     {
         double best = 0, at = hz, sum = 0; int n = 0;
-        for (double f = hz - 110; f <= hz + 110; f += 2) { double s = Score(f, Ring); sum += s; n++; if (s > best) { best = s; at = f; } }
+        for (double r = Math.Max(110, _shift / 2 + 40), f = hz - r; f <= hz + r; f += 2) { double s = Score(f, Ring); sum += s; n++; if (s > best) { best = s; at = f; } }
         if (best < 4 * sum / Math.Max(1, n)) at = hz;
         else for (double f = at - 2, top = at; f <= top + 2; f += 0.5) { double s = Score(f, Ring); if (s > best) { best = s; at = f; } }
         CenterHz = at; _state = -1; return _center;
     }
 
-    private double Score(double center, int len) => Power(center - RttyModem.Shift / 2, len) + Power(center + RttyModem.Shift / 2, len);
+    private double Score(double center, int len) => Power(center - _shift / 2, len) + Power(center + _shift / 2, len);
 
     private double Power(double hz, int len)
     {

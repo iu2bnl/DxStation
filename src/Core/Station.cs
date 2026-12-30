@@ -100,6 +100,7 @@ public sealed partial class Backend
     {
         if (_rig.Connected && !_wasConnected) { _wasConnected = true; Log($"Radio collegata: {_rig.Model} {_rig.FreqMHz:0.000000} MHz {_rig.Mode}"); if (_rx.Running || _restoreDial) _ = Task.Run(PrepareRig); }
         else if (!_rig.Connected && _wasConnected) { _wasConnected = false; Log("Radio scollegata: " + _rig.Error); }
+        _listen.Narrow = _rig.Connected && _rig.Mode.ToUpperInvariant() is "RTTY" or "RTTYR" or "CW" or "CWR";
         SwrWatch(); ApplyLevels(); Emit("rig", RigStatus()); EmitOwn();
     }
 

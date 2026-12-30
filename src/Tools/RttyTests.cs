@@ -47,6 +47,18 @@ static class RttyTests
             var d2 = new RttyDecoder { CenterHz = 2210, MarkHigh = false }; var sb2 = new System.Text.StringBuilder(); d2.Text += s => sb2.Append(s); d2.Push(mix);
             Check(sb2.ToString().Contains("DE IU2BNL"), $"RTTY: segnale in RTTY-L dietro il filtro stretto letto ({sb2.ToString().Trim()})");
         }
+        {
+            // DWD meteo: 50 baud, shift 450 Hz, con il tono di space attenuato dal filtro della radio (come sulla FT-710 in RTTY-U)
+            const string wx = "ASSISTANCE RESTRICTIONS: MINIMUM ICE CLASS 2000 TONS";
+            var (a50, _) = RttyModem.Audio(wx, 2350, false, RttyDecoder.Rate, baud: 50, shift: 450);
+            var d = new RttyDecoder { Baud = 50, Shift = 450, MarkHigh = false, CenterHz = 2350 }; var sb = new System.Text.StringBuilder(); d.Text += s => sb.Append(s);
+            var sp = new float[a50.Length]; double w = 2 * Math.PI * 2575 / RttyDecoder.Rate; // filtro che attenua lo space di circa 10 dB: si toglie una parte del tono alto
+            double re = 0, im = 0; for (int i = 0; i < a50.Length; i++) { re += (Math.Cos(w * i) * a50[i] - re) * 0.05; im += (-Math.Sin(w * i) * a50[i] - im) * 0.05; sp[i] = (float)(a50[i] - 1.4 * (re * Math.Cos(w * i) - im * Math.Sin(w * i))); }
+            var x = new float[sp.Length + RttyDecoder.Rate]; var r = new Random(3); for (int i = 0; i < x.Length; i++) { double u1 = 1 - r.NextDouble(), u2 = r.NextDouble(); x[i] = (float)((i >= 6000 && i - 6000 < sp.Length ? sp[i - 6000] * 0.3 : 0) + Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2) * 0.01); }
+            d.Push(x);
+            Eq(sb.ToString().Trim(), wx, "RTTY: 50 baud e shift 450 Hz con lo space attenuato dal filtro della radio");
+            Check(Math.Abs(d.MarkHz - 2125) < 1 && Math.Abs(d.SpaceHz - 2575) < 1, $"RTTY: shift 450 Hz, mark {d.MarkHz:0} e space {d.SpaceHz:0}");
+        }
         var (at48, _) = RttyModem.Audio("RYRYRY", 1500, true, 48000);
         Check(Math.Abs(at48.Length / 48000.0 - a.Length / (double)RttyDecoder.Rate) > 0 && at48.Max() <= 1.0001f, "RTTY: audio a 48 kHz per la scheda di uscita, senza superare il fondo scala");
     }

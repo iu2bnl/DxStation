@@ -64,7 +64,7 @@ public sealed partial class Backend : IDisposable
       "tx": {"dxMode":"","foxStreams":5,"foxFreq":300,"foxAuto":true,"superfox":false,"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
              "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true,"autoDxcc":true,"autoBand":true,"autoGrid":false,"autoIdle":10},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
-      "rtty": {"center":1500,"reverse":false,"afc":true,"usos":true,"squelch":3,"macros":[],"rig":"rtty","fskPort":"","fskLine":"rts","fskInvert":false,"markHz":2125},
+      "rtty": {"center":1500,"reverse":false,"afc":true,"usos":true,"squelch":3,"macros":[],"rig":"rtty","fskPort":"","fskLine":"rts","fskInvert":false,"markHz":2125,"baud":45.45,"shift":170},
       "sstv": {"txMode":"Scottie 1","text1":"{MYCALL}","text2":"","rst":"595"},
       "contest": {"on":false,"id":"","name":"","since":"","until":"","start":1,"exch":"","cut":false,"macros":[],"pts":1,"mult":"","scope":"band","dupeMode":true,"esm":true,"run":true,"goal":0,"cat":{}}, "rec": {"on":true}, "swr": {"on":true},
       "backup": {"auto":true,"cloud":"","rec":true,"keep":10},

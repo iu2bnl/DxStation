@@ -41,21 +41,25 @@ public sealed partial class Backend
     }
     private RttyLine AddRtty(RttyLine l) { _rtLines.Add(l); if (_rtLines.Count > 500) _rtLines.RemoveRange(0, 100); return l; }
 
-    /// <summary>In LSB (e in RTTY-L) il mark è sotto lo space nell'audio; in USB, DATA-U e RTTY-U sopra. "Inverti" scambia i due.</summary>
-    private bool RttyMarkHigh => !(_rig.Connected && _rig.Mode.ToUpperInvariant() is "LSB" or "PKTLSB" or "RTTY") ^ CfgBool("rtty.reverse");
+    /// <summary>In LSB il mark è sotto lo space nell'audio, in USB e DATA-U sopra. Nei modi RTTY della radio (RTTY-L e RTTY-U) l'audio è lo stesso:
+    /// mark alla frequenza del menu (2125 Hz) e space sopra; RTTY-U inverte solo il segnale in aria (provato con la FT-710). "Inverti" scambia i due.</summary>
+    private bool RttyMarkHigh => !(_rig.Connected && _rig.Mode.ToUpperInvariant() is "LSB" or "PKTLSB" or "RTTY" or "RTTYR") ^ CfgBool("rtty.reverse");
 
     /// <summary>Radio nei suoi modi RTTY (RTTY-L = "RTTY", RTTY-U = "RTTYR"): la radio filtra e trasmette in FSK da sola.</summary>
     private bool RttyFsk => _rig.Connected && _rig.Mode.ToUpperInvariant() is "RTTY" or "RTTYR";
     /// <summary>Porta COM della manipolazione FSK: quella scelta per l'RTTY, altrimenti quella del tasto CW.</summary>
     private string FskPort => Cfg("rtty.fskPort").Trim() is { Length: > 0 } p ? p : Cfg("cw.port").Trim();
     private string _rtMode = "";
+    /// <summary>Velocità e shift scelti: 45,45 baud e 170 Hz per i radioamatori, 50 baud e 450 Hz per il DWD.</summary>
+    private double RttyBaud => Geo.ParseDouble(Cfg("rtty.baud")) is var b && b >= 20 && b <= 300 ? b : RttyModem.Baud;
+    private double RttyShift => Geo.ParseDouble(Cfg("rtty.shift")) is var s && s >= 50 && s <= 1200 ? s : RttyModem.Shift;
 
-    /// <summary>Nei modi RTTY della radio i toni stanno fissi: mark alla frequenza del menu della radio (2125 Hz), space 170 Hz sopra in RTTY-L e sotto in RTTY-U.</summary>
+    /// <summary>Nei modi RTTY della radio i toni stanno fissi: mark alla frequenza del menu della radio (2125 Hz) e space sopra, in RTTY-L come in RTTY-U.</summary>
     private void RttyFollowMode()
     {
         string m = _rig.Connected ? _rig.Mode.ToUpperInvariant() : ""; if (m == _rtMode) return; _rtMode = m;
         ApplyRtty(); if (m is not ("RTTY" or "RTTYR")) { EmitRtty(null); return; }
-        double mark = Math.Clamp(Geo.ParseDouble(Cfg("rtty.markHz")) is var k && k >= 300 ? k : 2125, 300, 3000), c = m == "RTTY" ? mark + 85 : mark - 85;
+        double mark = Math.Clamp(Geo.ParseDouble(Cfg("rtty.markHz")) is var k && k >= 300 ? k : 2125, 300, 3000), c = mark + RttyShift / 2;
         lock (_rtDec) _rtDec.CenterHz = c;
         _settings["rtty"]!["center"] = c; SaveSettings(); EmitRtty(null);
     }
@@ -64,6 +68,7 @@ public sealed partial class Backend
     {
         lock (_rtDec)
         {
+            if (_rtDec.Baud != RttyBaud) _rtDec.Baud = RttyBaud; if (_rtDec.Shift != RttyShift) _rtDec.Shift = RttyShift;
             _rtDec.MarkHigh = RttyMarkHigh; _rtDec.Afc = CfgBool("rtty.afc"); _rtDec.Usos = CfgBool("rtty.usos");
             _rtDec.SquelchDb = Math.Clamp(CfgInt("rtty.squelch", 3), 0, 30);
         }
@@ -148,7 +153,7 @@ public sealed partial class Backend
             {
                 sink ??= AudioSink(Cfg("tx.device")); ptt ??= OpenPtt();
                 double center; bool hi; lock (_rtDec) { center = _rtDec.CenterHz; hi = RttyMarkHigh; }
-                var (audio, marks) = RttyModem.Audio("\r\n" + text + "\r\n", center, hi, sink.Rate);
+                var (audio, marks) = RttyModem.Audio("\r\n" + text + "\r\n", center, hi, sink.Rate, baud: RttyBaud, shift: RttyShift);
                 _rig.NoteTx(true); ptt.Set(true);
                 if (stop.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(Math.Clamp(CfgInt("tx.delay", 200), 0, 1000)))) break;
                 double at = TxEngine.Now() + 0.05; float g = _tx.Gain; sink.Play(audio, at, () => g);
@@ -205,7 +210,7 @@ public sealed partial class Backend
             Mark(true);
             _rig.NoteTx(true); _rig.SetPtt(true).GetAwaiter().GetResult(); ptt = true;
             at = sw.Elapsed.TotalMilliseconds; bool go = Until(Math.Clamp(CfgInt("tx.delay", 200), 0, 1000) + 150);
-            const double Bit = 1000 / 45.45;
+            double Bit = 1000 / RttyBaud;
             while (go)
             {
                 var l = new RttyLine { Id = ++_rtId, Tx = true, Time = DateTime.UtcNow, Last = DateTime.UtcNow, Mhz = _rig.FreqMHz };
@@ -260,8 +265,8 @@ public sealed partial class Backend
             case "rtty.set":
             {
                 var rt = _settings["rtty"]!.AsObject(); var o = a as JsonObject;
-                foreach (var k in rt.Select(p => p.Key).ToList()) if (o?[k] is { } v) rt[k] = v.DeepClone();
-                SaveSettings(); ApplyRtty(); return RttyStatus();
+                double sh = RttyShift; foreach (var k in rt.Select(p => p.Key).ToList()) if (o?[k] is { } v) rt[k] = v.DeepClone();
+                SaveSettings(); if (sh != RttyShift) _rtMode = ""; ApplyRtty(); RttyFollowMode(); return RttyStatus();
             }
             default: throw new Exception("Comando sconosciuto: " + cmd);
         }

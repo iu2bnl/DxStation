@@ -48,6 +48,9 @@ function rttyPanel({ scope, qso, mode, toMode }) {
   const [rev, revL] = chk('reverse', 'Inverti', 'Scambia mark e space: serve se il testo esce incomprensibile su un segnale forte');
   const [afc, afcL] = chk('afc', 'AFC', 'Segue da sola piccoli spostamenti del segnale');
   const sq = h('input', { type: 'range', min: '0', max: '20', step: '1', title: 'Squelch: sotto questo rapporto segnale/rumore il testo non viene mostrato', onchange: () => change({ squelch: +sq.value }) });
+  // velocità e shift: 45,45 baud e 170 Hz per i radioamatori; 50 baud e 450 Hz per le stazioni meteo DWD
+  const SPEEDS = [['45.45/170', '45,45 Bd · 170 Hz (radioamatori)'], ['50/170', '50 Bd · 170 Hz'], ['50/450', '50 Bd · 450 Hz (DWD meteo)'], ['50/425', '50 Bd · 425 Hz'], ['50/85', '50 Bd · 85 Hz'], ['75/170', '75 Bd · 170 Hz'], ['75/850', '75 Bd · 850 Hz'], ['100/850', '100 Bd · 850 Hz']];
+  const speed = select(SPEEDS, '45.45/170', { title: 'Velocità e shift del segnale da leggere', onchange: () => { const [b, s] = speed.value.split('/').map(Number); change({ baud: b, shift: s, usos: b === 45.45 && s === 170 }); } /* le stazioni di servizio (DWD) non usano l'USOS */ });
   const toneIn = h('input', { type: 'number', class: 'mono', min: '300', max: '3200', step: '5', title: 'Frequenza audio del centro tra mark e space', onchange: () => tune(+toneIn.value, true) });
 
   // ---------- trasmissione ----------
@@ -100,7 +103,7 @@ function rttyPanel({ scope, qso, mode, toMode }) {
         h('label', null, 'Modo dei tasti di banda', rigSel),
         h('label', null, 'Porta COM FSK', portSel), h('label', null, 'Linea', lineSel), h('label', null, 'Mark Hz', markIn),
         h('label', { class: 'chk' }, finv, 'Inverti FSK')),
-      h('div', { class: 'hint', style: 'margin:10px 0' }, 'RTTY a 45,45 baud, shift 170 Hz. In RTTY-L e RTTY-U la radio genera mark e space: il programma muove la linea scelta della porta COM «Standard» (la stessa del tasto CW va bene) e va in trasmissione dal CAT. Nel menu RTTY della radio imposta RTTY SHIFT PORT sulla stessa linea (RTS o DTR) e lascia shift 170 Hz; «Mark Hz» è la frequenza di mark del menu (di solito 2125). Se il corrispondente ti legge invertito, usa «Inverti FSK» o la polarità TX della radio. In DATA-U i toni li genera la scheda audio, con uscita, PTT e livello della scheda FT8-FT4-FT2.'),
+      h('div', { class: 'hint', style: 'margin:10px 0' }, 'Velocità e shift si scelgono nel riquadro di lettura (45,45 baud e 170 Hz per i radioamatori). In RTTY-L e RTTY-U la radio genera mark e space: il programma muove la linea scelta della porta COM «Standard» (la stessa del tasto CW va bene) e va in trasmissione dal CAT. Nel menu RTTY della radio imposta RTTY SHIFT PORT sulla stessa linea (RTS o DTR) e lascia shift 170 Hz; «Mark Hz» è la frequenza di mark del menu (di solito 2125). Se il corrispondente ti legge invertito, usa «Inverti FSK» o la polarità TX della radio. In DATA-U i toni li genera la scheda audio, con uscita, PTT e livello della scheda FT8-FT4-FT2.'),
       h('h3', { style: 'margin:14px 0 6px' }, 'Testi F1-F12'),
       h('div', { class: 'cwedit' }, ...rows.flatMap(([n, s, i]) => [h('b', { class: 'mono' }, 'F' + (i + 1)), n, s])),
       h('div', { class: 'hint', style: 'margin-top:8px' }, 'Nei testi {MYCALL} {CALL} {RST} {NAME} {MYNAME} {MYQTH} {MYGRID} prendono i valori dal nuovo QSO e dalle impostazioni, {NR} è il numero progressivo (sale a ogni QSO salvato). Un a capo nel testo diventa un a capo in RTTY.'))),
@@ -111,6 +114,7 @@ function rttyPanel({ scope, qso, mode, toMode }) {
   function load(r, only) {
     set = S.settings.rtty = r.settings; if (!only) { lines.clear(); read.replaceChildren(); }
     update(r.light); if (!only) for (const l of r.lines) show(l);
+    { const v = `${+set.baud || 45.45}/${+set.shift || 170}`; if (![...speed.options].some(o => o.value === v)) speed.append(h('option', { value: v }, v.replace('/', ' Bd · ') + ' Hz')); speed.value = v; }
     rev.checked = !!set.reverse; afc.checked = set.afc !== false; sq.value = set.squelch ?? 3; drawMacros(); draw();
   }
   function update(l) { light = l; draw(); }
@@ -125,7 +129,7 @@ function rttyPanel({ scope, qso, mode, toMode }) {
     foot.textContent = (l.rest ? `In coda: ${l.rest.trim().slice(0, 60)} · ` : '') + (l.fsk ? (l.ready ? `FSK su ${l.fskPort} ${(set.fskLine || 'rts').toUpperCase()}, PTT dal CAT · Esc ferma la trasmissione` : 'FSK: scegli la porta COM con ☰') : l.ready ? 'AFSK: uscita audio e PTT della scheda FT8-FT4-FT2 · Esc ferma la trasmissione' : 'Trasmissione da configurare nella scheda FT8-FT4-FT2');
   }
   const panel = h('section', { class: 'rpanel cwp rttyp' }, h('header', null, h('b', null, 'Lettura RTTY'), info, copy, wipe, save),
-    h('div', { class: 'rtctl' }, h('label', { class: 'lab' }, 'Centro Hz', toneIn), revL, afcL, h('label', { class: 'lab', title: sq.title }, 'Squelch', sq), dataBtn),
+    h('div', { class: 'rtctl' }, h('label', { class: 'lab' }, 'Centro Hz', toneIn), speed, revL, afcL, h('label', { class: 'lab', title: sq.title }, 'Squelch', sq), dataBtn),
     h('div', { class: 'cwbox' }, read, empty),
     h('div', { class: 'cwtx' }, h('span', { class: 'lab' }, 'TX'), inp, go, h('button', { title: 'USOS e testi F1-F12', onclick: setup }, '☰')), mac,
     h('div', { class: 'cwfoot' }, foot));

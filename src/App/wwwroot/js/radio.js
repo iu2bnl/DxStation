@@ -355,8 +355,8 @@ export default function (view, _params, addon, kind = {}) {
     if (air && rig.swr != null) hand.swr(rig.swr); else hand.s(air ? null : rig.s); hand.el.setAttribute('aria-label', rig.s == null ? '' : sUnits(rig.s));
     tuneL.textContent = [v('tuner') && 'TUNE', v('nr') && 'DNR', v('nb') && 'NB', v('narrow') && 'NAR', rig.split && 'SPLIT', air && rig.alc != null && 'ALC ' + Math.round(rig.alc * 100) + '%'].filter(Boolean).join('  ');
     scopeL.textContent = usable('scMode') ? [v('scMode') < 3 && '3DSS', POS[parts(v('scMode'))[1]], usable('scSpeed') && SPD[v('scSpeed')], usable('scSpan') && 'SPAN ' + SPANS[v('scSpan')].replace(' ', '')].filter(Boolean).join(' ') : '';
-    // in CW la frequenza indicata corrisponde alla nota, non a 0 Hz
-    const base = ['CW', 'CWR'].includes(rig.mode) ? v('pitch') || 700 : 0; lab.draw({ f: rig.connected ? want || rig.freq : 0, lsb, base, spots: store.spots, on: store.cluster.connected || store.web });
+    // in CW la frequenza indicata corrisponde alla nota, non a 0 Hz; nei modi RTTY della radio corrisponde al mark (2125 Hz di solito)
+    const base = ['CW', 'CWR'].includes(rig.mode) ? v('pitch') || 700 : ['RTTY', 'RTTYR'].includes(rig.mode) ? +((S.settings.rtty || {}).markHz) || 2125 : 0; lab.draw({ f: rig.connected ? want || rig.freq : 0, lsb, base, spots: store.spots, on: store.cluster.connected || store.web });
     sc.set({ base, dial: rig.freq || 0, lsb, mark: !kind.mode && ['PKTUSB', 'PKTLSB'].includes(rig.mode) && S.tx ? S.tx.freq : null, shift: v('shift') || 0, width: (ssb ? W_SSB : W_CW)[w || 0] || 3000 });
     for (const f of updates) f(); if (more) { more.draw(); drawAlert(); }
   }
