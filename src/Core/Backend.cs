@@ -68,7 +68,7 @@ public sealed partial class Backend : IDisposable
       "sstv": {"txMode":"Scottie 1","text1":"{MYCALL}","text2":"","rst":"595"},
       "contest": {"on":false,"id":"","name":"","since":"","until":"","start":1,"exch":"","cut":false,"macros":[],"pts":1,"mult":"","scope":"band","dupeMode":true,"esm":true,"run":true,"goal":0,"cat":{}}, "rec": {"on":true}, "swr": {"on":true},
       "backup": {"auto":true,"cloud":"","rec":true,"keep":10},
-      "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true},
+      "ui": {"region":0,"miles":false,"font":"","fontSize":13,"decFont":"","decSize":13,"sep":true,"newestBottom":false,"country":"name","hidePartial":false,"txToQso":true,"zoom":"auto"},
       "log": {"how":"auto","rtty":false,"reports":false,"distance":false,"clearDx":false,"myCall":false,"myGrid":false,"sinceOn":false,"since":""},
       "psk": {"send":false},
       "spot": {"via":"none","confirmed":true},

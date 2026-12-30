@@ -1,6 +1,7 @@
 import { S, call, on, h, t, toast, select, field, download, openModal, closeModal } from './core.js';
 import radio from './radio.js';
 import { CMACROS } from './contestbar.js';
+import { rttyPanel } from './rtty.js';
 
 const MACROS = [
   ['CQ SHORT', 'CQ CQ DE {MYCALL} {MYCALL} K'], ['CQ LONG', 'CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} PSE K'], ['ANSWER', '{CALL} DE {MYCALL} {MYCALL} K'],
@@ -10,8 +11,20 @@ const MACROS = [
 const CALL = /^(?:[A-Z0-9]{1,3}\/)?(?:[A-Z]{1,2}|[A-Z]\d|\d[A-Z])\d{1,3}[A-Z]{1,4}(?:\/[A-Z0-9]{1,4})?$/, RST = /^[1-5][1-9N][1-9N]$/;
 const COLORS = ['#34d399', '#f5a623', '#60a5fa', '#f472b6', '#c084fc', '#facc15'];
 
-/** Scheda SSB-CW: i comandi della radio, il nuovo QSO, la lettura del CW e la trasmissione da tastiera. */
-export default (view, params) => radio(view, params, cwPanel);
+/** Scheda SSB-CW-RTTY: i comandi della radio, il nuovo QSO e, secondo il pulsante scelto in alto, la lettura e la trasmissione
+ *  del CW (anche in SSB) o dell'RTTY. Cambiando pulsante si ricostruisce la pagina con l'altro riquadro. */
+const PICK = 'dxstation.voice';
+export default (view, params) => {
+  let close = null;
+  const show = (k, start) => {
+    close?.(); close = null; view.replaceChildren(); try { localStorage.setItem(PICK, k); } catch { }
+    close = k === 'RTTY' ? radio(view, params, rttyPanel, { mode: 'RTTY', spots: ['RTTY', 'DIGI'], pick: show, start }) : radio(view, params, cwPanel, { pick: show, start });
+  };
+  // si apre sull'RTTY se la radio è già in RTTY, altrimenti sull'ultima scelta
+  const m = (S.rig || {}).mode || '', last = (() => { try { return localStorage.getItem(PICK); } catch { return null; } })();
+  show(['RTTY', 'RTTYR'].includes(m) ? 'RTTY' : ['CW', 'CWR', 'USB', 'LSB'].includes(m) ? 'SSB' : last === 'RTTY' ? 'RTTY' : 'SSB', null);
+  return () => close?.();
+};
 
 function cwPanel({ scope, qso, inCw, toCw, contest }) {
   let light = { on: false, tone: 0, tail: '', rest: '' }, set = S.settings.cw || {}, wasTx = false, trace = '';

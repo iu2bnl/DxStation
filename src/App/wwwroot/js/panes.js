@@ -1,4 +1,4 @@
-import { h } from './core.js';
+import { h, uiZoom } from './core.js';
 
 const KEY = 'dxstation.rxsize';
 const size = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
@@ -10,9 +10,9 @@ export function splitter(key, { vertical, px, before, after, min = 200, minAfter
   const show = () => apply(size[key] ?? null);
   el.addEventListener('pointerdown', e => {
     if (e.button) return; e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('on');
-    const a = before(), r = a.getBoundingClientRect(), x0 = vertical ? e.clientX : e.clientY, s0 = vertical ? r.width : r.height, aw = vertical ? after().getBoundingClientRect().width : 0, tot = s0 + aw;
+    const z = uiZoom(), a = before(), r = a.getBoundingClientRect(), x0 = vertical ? e.clientX : e.clientY, s0 = (vertical ? r.width : r.height) / z, aw = vertical ? after().getBoundingClientRect().width / z : 0, tot = s0 + aw; // in punti CSS
     el.onpointermove = m => {
-      const s = s0 + (vertical ? m.clientX : m.clientY) - x0;
+      const s = s0 + ((vertical ? m.clientX : m.clientY) - x0) / z;
       if (vertical && px) size[key] = Math.round(Math.max(minAfter, Math.min(max, tot - min, tot - s))); // la seconda finestra ha una larghezza fissa
       else if (vertical) { const w = Math.max(min, Math.min(tot - minAfter, s)); size[key] = w / (tot - w); } else size[key] = Math.round(Math.max(min, Math.min(max, s)));
       show();

@@ -218,15 +218,18 @@ export default function (view, _params, addon, kind = {}) {
     await run('rig.recall', { mhz: f, mode: k === 'CW' ? 'CW' : k === 'RTTY' ? ((S.settings.rtty || {}).rig === 'data' ? 'PKTUSB' : 'RTTY') : b !== '60m' && f < 10 ? 'LSB' : 'USB' }); refresh();
   }
   const bandSel = select([['', '—'], ...BANDS.map(b => [b, b])], '', { title: 'Banda', onchange: () => bandSel.value && goBand(bandSel.value, kind.mode || kindOf(rig.mode) || 'SSB') });
-  const ssbB = h('button', { title: 'Fonia: LSB sotto i 10 MHz, USB sopra', onclick: () => goBand(bandOf(rig.freq) || bandSel.value, 'SSB') }, 'SSB');
-  const cwB = h('button', { title: 'CW', onclick: () => goBand(bandOf(rig.freq) || bandSel.value, 'CW') }, 'CW');
-  const bandBar = h('div', { class: 'sbands' }, bandSel, ...kind.mode ? [] : [ssbB, cwB]);
+  // nella scheda SSB-CW-RTTY i tre pulsanti scelgono anche il riquadro: passando da o verso l'RTTY la pagina si ricostruisce
+  const go = k => kind.pick && (k === 'RTTY') !== (kind.mode === 'RTTY') ? kind.pick(k === 'RTTY' ? 'RTTY' : 'SSB', k) : goBand(bandOf(rig.freq) || bandSel.value, k);
+  const ssbB = h('button', { title: 'Fonia: LSB sotto i 10 MHz, USB sopra', onclick: () => go('SSB') }, 'SSB');
+  const cwB = h('button', { title: 'CW', onclick: () => go('CW') }, 'CW');
+  const rttyB = h('button', { title: 'RTTY: la radio va in RTTY-L (o DATA-U, se scelto in ☰ del riquadro RTTY)', onclick: () => go('RTTY') }, 'RTTY');
+  const bandBar = h('div', { class: 'sbands' }, bandSel, ...kind.pick ? [ssbB, cwB, rttyB] : kind.mode ? [] : [ssbB, cwB]);
   // la frequenza si ricorda solo se la radio è nel modo giusto per la scheda (non la frequenza FT8 in DATA-U da cui si arriva)
   const modeFits = m => kind.mode === 'RTTY' ? ['RTTY', 'RTTYR'].includes(m) || ((S.settings.rtty || {}).rig === 'data' && ['PKTUSB', 'PKTLSB'].includes(m)) : kind.mode === 'SSTV' ? ['USB', 'LSB'].includes(m) : ['PKTUSB', 'PKTLSB', 'USB', 'LSB'].includes(m);
   updates.push(() => {
-    const b = bandOf(rig.freq), k = kind.mode && modeFits(rig.mode) ? kind.mode : kind.mode ? '' : kindOf(rig.mode); for (const x of [bandSel, ssbB, cwB]) x.disabled = !rig.connected;
+    const b = bandOf(rig.freq), k = kind.mode && modeFits(rig.mode) ? kind.mode : kind.mode ? '' : kindOf(rig.mode); for (const x of [bandSel, ssbB, cwB, rttyB]) x.disabled = !rig.connected;
     if (document.activeElement !== bandSel) bandSel.value = rig.connected && BANDS.includes(b) ? b : '';
-    ssbB.classList.toggle('active', !!rig.connected && k === 'SSB'); cwB.classList.toggle('active', !!rig.connected && k === 'CW');
+    ssbB.classList.toggle('active', !!rig.connected && k === 'SSB'); cwB.classList.toggle('active', !!rig.connected && k === 'CW'); rttyB.classList.toggle('active', kind.mode === 'RTTY');
     if (rig.connected && BANDS.includes(b) && k && !want && !busy) { const key = b + ':' + k, f = Math.round(rig.freq * 1e6) / 1e6; if (opt.mem[key] !== f) { opt.mem[key] = f; keep(); } }
   });
 
@@ -332,7 +335,8 @@ export default function (view, _params, addon, kind = {}) {
   let body;
   if (more) {
     const ctl = h('section', { class: 'rpanel ctlp' }, h('header', null, h('b', null, 'Comandi della radio')), h('div', { class: 'ropts' }, cols));
-    const q = quad({ disp: { el: disp, head: disp.firstChild }, qso: { el: qsoP, head: qsoP.firstChild }, cw: { el: more.el, head: more.el.firstChild }, ctl: { el: ctl, head: ctl.firstChild } }, ['disp', 'cw', 'qso', 'ctl']);
+    const right = more.side || qsoP; // l'SSTV mette la trasmissione al posto del nuovo QSO
+    const q = quad({ disp: { el: disp, head: disp.firstChild }, qso: { el: right, head: right.firstChild }, cw: { el: more.el, head: more.el.firstChild }, ctl: { el: ctl, head: ctl.firstChild } }, ['disp', 'cw', 'qso', 'ctl']);
     bandBar.append(h('button', { class: 'ghost', title: 'Rimette i quattro riquadri al loro posto e alla misura di partenza', onclick: () => q.reset() }, 'Disposizione di partenza'));
     body = h('div', { class: 'rgrid quadgrid' }, q.el);
   } else body = h('div', { class: 'rgrid' }, h('div', { class: 'rleft' }, disp, h('div', { class: 'ropts' }, cols)), qsoP);
@@ -362,7 +366,9 @@ export default function (view, _params, addon, kind = {}) {
   }
 
   let loading = false;
-  async function refresh() { if (loading || disposed || busy) return; loading = true; try { const r = await call('rig.panel'); if (!busy && !disposed) { st = r; rig = r.rig; draw(); } } catch { } loading = false; }
+  async function refresh() { if (loading || disposed || busy) return; loading = true; try { const r = await call('rig.panel'); if (!busy && !disposed) { st = r; rig = r.rig; draw(); } } catch { } loading = false; startMode(); }
+  // dopo un cambio di pulsante: la radio va nel modo scelto sulla banda in cui è
+  function startMode() { const k = kind.start; if (!k || disposed || !rig.connected) return; kind.start = null; goBand(bandOf(rig.freq) || bandSel.value, k); }
   const timer = setInterval(() => { if (!document.hidden) refresh(); }, 700);
   const rxPoll = () => call('rx.listen').then(r => { if (!disposed) wfFormat(r); }).catch(() => {}), rxTimer = setInterval(rxPoll, 3000);
   const offs = [on('rig', r => { rig = r; draw(); }), on('listen.line', line), on('listen', wfFormat), on('spot', () => draw()), on('tx', () => draw()), on('swr', drawSwr), on('rig.mox', m => { if (st) st.mox = m.on; if (!m.on && moxDown) { moxDown = false; clearInterval(moxTimer); ptt.classList.remove('active'); } draw(); })];

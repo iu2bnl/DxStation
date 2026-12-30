@@ -1,4 +1,4 @@
-import { h, select } from './core.js';
+import { h, select, uiZoom } from './core.js';
 
 // Altezze in pixel: spettro, scala delle frequenze, waterfall
 const SP = 58, AX = 20, TOP = SP + AX, MIN = 100, MAX = 800;
@@ -137,14 +137,15 @@ export function waterfall(onPick) {
     for (const l of labels) l.x *= w / (W || w);
     W = w; dpr = r; cv.width = w * r; cv.height = ALL * r; cv.style.width = w + 'px'; cv.style.height = ALL + 'px'; draw();
   }
-  const at = e => Math.round(e.offsetX / W * MAX_HZ);
+  // posizione nel waterfall in punti CSS, giusta anche con lo zoom dell'interfaccia
+  const xOf = e => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / r.width * W; }, at = e => Math.round(xOf(e) / W * MAX_HZ);
   cv.title = 'Clic: frequenza TX · Ctrl+clic: frequenza RX';
   cv.addEventListener('click', e => onPick(at(e), e.ctrlKey));
-  cv.addEventListener('mousemove', e => { cur.classList.remove('hidden'); cur.style.left = e.offsetX + 'px'; cur.firstChild.textContent = at(e) + ' Hz'; cur.classList.toggle('flip', e.offsetX > W - 70); });
+  cv.addEventListener('mousemove', e => { cur.classList.remove('hidden'); cur.style.left = xOf(e) + 'px'; cur.firstChild.textContent = at(e) + ' Hz'; cur.classList.toggle('flip', xOf(e) > W - 70); });
   cv.addEventListener('mouseleave', () => cur.classList.add('hidden'));
   grip.addEventListener('pointerdown', e => {
     const y0 = e.clientY, h0 = WF; grip.setPointerCapture(e.pointerId);
-    grip.onpointermove = m => { opt.height = Math.max(MIN, Math.min(MAX, h0 + m.clientY - y0)); size(); };
+    grip.onpointermove = m => { opt.height = Math.max(MIN, Math.min(MAX, h0 + (m.clientY - y0) / uiZoom())); size(); };
     grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = grip.onpointerup = grip.onpointercancel = null; keep(); };
   });
   grip.addEventListener('dblclick', () => { opt.height = 0; keep(); size(); });

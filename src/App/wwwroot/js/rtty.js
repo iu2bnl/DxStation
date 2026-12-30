@@ -11,6 +11,7 @@ const CALL = /^(?:[A-Z0-9]{1,3}\/)?(?:[A-Z]{1,2}|[A-Z]\d|\d[A-Z])\d{1,3}[A-Z]{1,
 
 /** Scheda RTTY: i comandi della radio, il nuovo QSO, la lettura dell'RTTY e la trasmissione da tastiera e con i testi F1-F12. */
 export default (view, params) => radio(view, params, rttyPanel, { mode: 'RTTY', spots: ['RTTY', 'DIGI'] });
+export { rttyPanel };
 
 function rttyPanel({ scope, qso, mode, toMode }) {
   let light = { on: false, center: 1500, tx: false, rest: '' }, set = S.settings.rtty || {};

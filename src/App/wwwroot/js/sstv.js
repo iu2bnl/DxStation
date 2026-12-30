@@ -1,7 +1,7 @@
 import { S, call, on, h, t, toast, openModal, closeModal, select } from './core.js';
 import radio from './radio.js';
 
-/** Scheda SSTV: i comandi della radio, il nuovo QSO, le immagini ricevute e la trasmissione di un'immagine. */
+/** Scheda SSTV: i comandi della radio, le immagini ricevute e, al posto del nuovo QSO, la trasmissione di un'immagine. */
 export default (view, params) => radio(view, params, sstvPanel, { mode: 'SSTV', spots: ['SSTV'] });
 
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -84,18 +84,19 @@ function sstvPanel({ scope, qso, mode }) {
     const l = light, m = cur();
     info.textContent = l.tx ? `TX ${l.txMode} · ${l.txPct}%` : l.rx ? `${l.rx} · riga ${l.row}/${l.rows}` : l.on ? 'In ascolto' : '';
     abort.classList.toggle('hidden', !l.rx);
-    go.textContent = l.tx ? 'Ferma' : 'Trasmetti'; go.classList.toggle('on', !!l.tx); panel.classList.toggle('air', !!l.tx);
+    go.textContent = l.tx ? 'Ferma' : 'Trasmetti'; go.classList.toggle('on', !!l.tx); txp.classList.toggle('air', !!l.tx);
     bar.firstChild.style.width = (l.tx ? l.txPct : 0) + '%'; bar.classList.toggle('hidden', !l.tx);
     const rm = mode(); const bad = rm && !['USB', 'LSB', 'PKTUSB', 'PKTLSB'].includes(rm);
     foot.textContent = bad ? `La radio è in ${rm}: per l'SSTV usa USB o LSB` : !l.on ? 'Avvia la ricezione per ricevere le immagini' : l.ready ? `${m.name}: ${m.w}×${m.h}, ${Math.round(m.s / 6) / 10} minuti · Esc ferma la trasmissione` : 'Trasmissione da configurare nella scheda FT8-FT4-FT2 (uscita audio e PTT)';
   }
-  const panel = h('section', { class: 'rpanel cwp sstvp' }, h('header', null, h('b', null, 'SSTV'), info, abort),
-    h('div', { class: 'sstvgrid' },
-      h('div', null, h('div', { class: 'lab' }, 'Ricevuta'), rx, rxCap),
-      h('div', null, h('div', { class: 'lab' }, 'Da trasmettere'), tx, bar)),
-    h('div', { class: 'sstvctl' }, h('label', { class: 'lab' }, 'Modo', modeSel), pick, bars, file, text1, text2, go),
+  // due riquadri: la ricezione con le ultime immagini, e la trasmissione al posto del nuovo QSO (per l'SSTV non serve)
+  const panel = h('section', { class: 'rpanel cwp sstvp' }, h('header', null, h('b', null, 'SSTV ricevute'), info, abort),
+    h('div', { class: 'sstvone' }, rx, rxCap),
     h('div', { class: 'lab', style: 'margin-top:8px' }, 'Ultime ricevute'), gallery,
     h('div', { class: 'cwfoot' }, foot));
+  const txp = h('section', { class: 'rpanel cwp sstvp' }, h('header', null, h('b', null, 'SSTV da trasmettere')),
+    h('div', { class: 'sstvone' }, tx, bar),
+    h('div', { class: 'sstvctl' }, h('label', { class: 'lab' }, 'Modo', modeSel), pick, bars, file, text1, text2, go));
   const off = on('sstv', e => { const x = e.extra; if (x?.start) start(x.start); if (x?.rows) rows(x.rows); if (x?.done) done(x.done); update(e.light); });
   scope.set({ pair: null, tone: 0 });
   call('sstv.on').then(update).catch(() => {});
@@ -105,5 +106,5 @@ function sstvPanel({ scope, qso, mode }) {
     modeSel.value = set.txMode || 'Scottie 1'; text1.value = set.text1 ?? '{MYCALL}'; text2.value = set.text2 ?? '';
     drawGallery(); update(r.light); drawTx();
   }).catch(e => toast(e.message, 'error'));
-  return { el: panel, draw, close() { off(); document.removeEventListener('keydown', keys, true); call('sstv.off').catch(() => {}); if (light.tx) halt(); } };
+  return { el: panel, side: txp, draw, close() { off(); document.removeEventListener('keydown', keys, true); call('sstv.off').catch(() => {}); if (light.tx) halt(); } };
 }

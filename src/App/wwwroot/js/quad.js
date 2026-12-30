@@ -10,6 +10,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
  * parts: { id: { el, head, title } } — head è l'intestazione a cui si aggiunge la maniglia.
  * def: ordine di partenza [alto sinistra, basso sinistra, alto destra, basso destra].
  */
+// di partenza il display (in alto a sinistra) è un po' più alto: spettro e waterfall si vedono anche sugli schermi bassi
 export function quad(parts, def) {
   let st; try { st = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { st = {}; }
   const ids = Object.keys(parts), ok = o => Array.isArray(o) && o.length === 4 && ids.every(i => o.includes(i));
@@ -56,7 +57,7 @@ export function quad(parts, def) {
   }
   function size() {
     root.style.setProperty('--qw', ((st.w ?? .5) * 100).toFixed(2) + '%');
-    [colL, colR].forEach((c, i) => c.style.setProperty('--qh', ((st.h[i] ?? .5) * 100).toFixed(2) + '%'));
+    [colL, colR].forEach((c, i) => c.style.setProperty('--qh', ((st.h[i] ?? (i ? .5 : .58)) * 100).toFixed(2) + '%'));
   }
   function place() {
     colL.replaceChildren(cells[order[0]], hs[0], cells[order[1]]); colR.replaceChildren(cells[order[2]], hs[1], cells[order[3]]);

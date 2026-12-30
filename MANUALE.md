@@ -112,9 +112,9 @@ Nella riga **DXpedition** della scheda FT8-FT4-FT2 scegli il modo. Funziona solo
 
 DxStation non si collega a WSJT-X e JTDX: riceve, trasmette e registra da solo. Per portare nel log i QSO fatti con altri programmi importa il loro file ADIF dalla pagina **Log**.
 
-## SSB-CW: la radio, il nuovo QSO e il CW in una pagina
+## SSB-CW-RTTY: la radio, il nuovo QSO, il CW e l'RTTY in una pagina
 
-La pagina **Stazione → SSB-CW** riunisce le vecchie pagine Radio e CW in quattro riquadri:
+La pagina **Stazione → SSB-CW-RTTY** riunisce radio, CW e RTTY. In alto, accanto alla banda, i pulsanti **SSB**, **CW** e **RTTY** mettono la radio nel modo scelto e cambiano il riquadro di lettura: con SSB e CW c'è la **Lettura CW**, con RTTY la **Lettura RTTY** (la pagina si ricostruisce, la radio resta sulla stessa banda). All'apertura la pagina segue il modo della radio, altrimenti l'ultima scelta. I riquadri sono quattro:
 
 | | A sinistra | A destra |
 |---|---|---|
@@ -153,7 +153,7 @@ Il contest si sceglie e si gestisce nella pagina **Contest** (vedi più avanti):
 
 ### Registrazione dei QSO
 
-Con la ricezione avviata nella pagina SSB-CW (o in FT8-FT4-FT2) il programma tiene in memoria gli ultimi 12 minuti di audio ricevuto. Quando salvi un QSO in **SSB, CW, AM o FM** dalla pagina SSB-CW, salva anche l'audio, dal momento in cui hai scritto il nominativo (10 secondi prima) fino al salvataggio, al massimo 10 minuti. Senza nominativo scritto prende gli ultimi 90 secondi.
+Con la ricezione avviata nella pagina SSB-CW-RTTY (o in FT8-FT4-FT2) il programma tiene in memoria gli ultimi 12 minuti di audio ricevuto. Quando salvi un QSO in **SSB, CW, AM o FM** dalla pagina SSB-CW, salva anche l'audio, dal momento in cui hai scritto il nominativo (10 secondi prima) fino al salvataggio, al massimo 10 minuti. Senza nominativo scritto prende gli ultimi 90 secondi.
 
 - Nella pagina **Log**, selezionando il QSO compare **Registrazione del QSO** con il lettore: **Ascolta** e **Cancella la registrazione**.
 - I file sono in `%APPDATA%\DxStation\rec`, un WAV per QSO (circa 1,4 MB al minuto). Cancellando il QSO si cancella anche la registrazione.
@@ -161,7 +161,7 @@ Con la ricezione avviata nella pagina SSB-CW (o in FT8-FT4-FT2) il programma tie
 
 ## CW: leggere e trasmettere da tastiera
 
-Nel riquadro **Lettura CW** della pagina **SSB-CW** si legge il CW e si trasmette dalla tastiera del PC.
+Nel riquadro **Lettura CW** della pagina **SSB-CW-RTTY** si legge il CW e si trasmette dalla tastiera del PC.
 
 **Leggere.** Metti la radio in CW e premi **Avvia la ricezione**. Il programma segue da solo la nota più forte e la velocità. Ogni stazione ha una lettera e un colore (A, B…): cambiano quando cambiano nota o velocità. In grigio ci sono le ultime lettere, che possono ancora cambiare.
 
@@ -184,7 +184,7 @@ La trasmissione non parte fuori dal CW o fuori dalle bande radioamatoriali, si f
 
 ## RTTY: leggere e trasmettere dalla scheda audio
 
-La scheda **RTTY** ha la stessa disposizione della SSB-CW: display della radio, comandi, Nuovo QSO (già in modo RTTY) e il riquadro **Lettura RTTY**. È RTTY radioamatoriale: 45,45 baud, shift di 170 Hz, alfabeto Baudot.
+Con il pulsante **RTTY** della pagina SSB-CW-RTTY la pagina mostra: display della radio, comandi, Nuovo QSO (già in modo RTTY) e il riquadro **Lettura RTTY**. È RTTY radioamatoriale: 45,45 baud, shift di 170 Hz, alfabeto Baudot.
 
 **Modo della radio.** Con la Yaesu puoi lavorare in **RTTY-L** o **RTTY-U** (la radio filtra e genera i toni da sola, in FSK) oppure in **DATA-U** (i toni li genera la scheda audio, in AFSK). I tasti di banda della scheda vanno in RTTY-L; in ☰ puoi farli andare in DATA-U. In RTTY-L e RTTY-U il centro si mette da solo sui toni della radio: mark a 2125 Hz (si cambia in ☰, «Mark Hz») e space sopra, in RTTY-L come in RTTY-U (RTTY-U inverte solo il segnale in aria). Nel waterfall la frequenza della radio cade sul mark, come sul display della Yaesu.
 
@@ -198,7 +198,7 @@ La scheda **RTTY** ha la stessa disposizione della SSB-CW: display della radio, 
 
 ## SSTV: ricevere e trasmettere immagini
 
-La scheda **SSTV** in Stazione ha il display della radio, i comandi, il Nuovo QSO (modo SSTV, rapporto 595) e il riquadro **SSTV**. Modi: Martin 1 e 2, Scottie 1, 2 e DX, Robot 36 e 72, PD 90, 120, 180 e 240.
+La scheda **SSTV** in Stazione ha il display della radio, i comandi, il riquadro **SSTV ricevute** (immagine in arrivo e galleria) e, al posto del Nuovo QSO, il riquadro **SSTV da trasmettere**. Modi: Martin 1 e 2, Scottie 1, 2 e DX, Robot 36 e 72, PD 90, 120, 180 e 240.
 
 **Frequenze.** I tasti di banda vanno sulle frequenze di chiamata SSTV: 1,890, 3,735 e 7,043 MHz in LSB; 10,132, 14,230 (la più attiva), 21,340, 24,975 e 28,680 MHz in USB. Dopo il primo contatto ci si sposta su una frequenza libera della parte fonia.
 
@@ -226,7 +226,7 @@ La pagina **DX e contest → Contest** serve durante la gara. Scegli il contest 
 2. Passa allo scambio con `Spazio`. Se si può prevedere (zona, provincia di un QSO precedente) è già scritto: controllalo sempre con quello che ascolti.
 3. `Invio` registra. Se lo scambio non è valido o la stazione è un doppio non registra: un secondo `Invio`, o `Ctrl+Invio`, registra comunque.
 
-**In CW** (serve il tasto CW configurato nella pagina SSB-CW) `Invio` **trasmette** anche il testo giusto:
+**In CW** (serve il tasto CW configurato nella pagina SSB-CW-RTTY) `Invio` **trasmette** anche il testo giusto:
 
 - **RUN**, quando chiami tu: a campo vuoto manda CQ; con il nominativo manda lo scambio; con lo scambio ricevuto manda TU e registra.
 - **S&P**, quando cerchi: prima manda il tuo nominativo, poi lo scambio e registra.
@@ -394,3 +394,4 @@ In **Impostazioni → Programma e copie → Copia di sicurezza completa e ripris
 - **Radio**: Yaesu via USB, Hamlib `rigctld` oppure **OmniRig** (Impostazioni → Radio).
 - **Copie di sicurezza**: un file ADIF al giorno in `%APPDATA%\DxStation\backup` (ultime 14), oltre alla copia completa descritta sopra.
 - **Tema** scuro o chiaro e **lingua** italiana o inglese in Impostazioni → Aspetto.
+- **Zoom dell'interfaccia** in Impostazioni → Aspetto. Con **Automatico** (di partenza) sugli schermi piccoli, per esempio Full HD 1920×1080 con Windows al 125 o 150% o un portatile, la pagina si rimpicciolisce fino al 75%, così display, waterfall e riquadri ci stanno; sugli schermi bassi sparisce anche la riga di descrizione sotto il titolo. Puoi anche scegliere tu 100, 90, 85, 80 o 75%.

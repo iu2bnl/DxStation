@@ -65,6 +65,19 @@ const EN = {
 export function t(s) { return S.settings.lang === 'en' && EN[s] ? EN[s] : s; }
 
 // ---------- DOM ----------
+/** Zoom dell'interfaccia (CSS zoom sulla pagina): i trascinamenti misurano in punti dello schermo, le misure CSS no. */
+export const uiZoom = () => parseFloat(document.documentElement.style.zoom) || 1;
+/** Zoom scelto in Impostazioni > Aspetto. «Automatico»: sotto circa 1500×860 punti (Full HD con Windows al 125-150%,
+ *  portatili, monitor piccoli) la pagina si rimpicciolisce fino al 75%, così waterfall e riquadri restano visibili. */
+export function applyZoom() {
+  const pref = String((S.settings && S.settings.ui && S.settings.ui.zoom) || 'auto'), fixed = parseFloat(pref);
+  const z = pref !== 'auto' && fixed >= .5 && fixed <= 1.5 ? fixed : Math.max(.75, Math.min(1, Math.floor(Math.min(innerWidth / 1500, innerHeight / 860) * 20) / 20));
+  const css = document.documentElement.style; if (Math.abs(z - 1) < .001) css.removeProperty('zoom'); else css.zoom = String(z);
+  // vh e vw non seguono lo zoom: le misure della pagina usano --vh e --vw, un centesimo della finestra in punti CSS
+  css.setProperty('--vh', innerHeight / z / 100 + 'px'); css.setProperty('--vw', innerWidth / z / 100 + 'px');
+}
+{ let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(applyZoom, 200); }); }
+
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   attrs = attrs || {};
@@ -176,7 +189,7 @@ export async function refreshInit() {
   Object.assign(S, { settings: r.settings, secrets: r.secrets, bands: r.bands, own: r.own, rig: r.rig, tx: r.tx, count: r.count, version: r.version, cty: r.cty, dataDir: r.dataDir, limits: r.limits, pending: r.pending, psk: r.psk });
   store.cluster = { connected: r.cluster.connected, message: r.cluster.message, wanted: r.cluster.wanted }; store.web = r.cluster.web;
   const ll = gridToLatLon(r.settings.grid); S.home = ll ? { lat: ll[0], lon: ll[1], call: r.settings.callsign, locator: r.settings.grid } : null;
-  document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = S.settings.theme === 'light' ? 'light' : 'dark'; applyZoom();
   const ui = S.settings.ui || {}, css = document.documentElement.style, font = (n, v, fb) => v ? css.setProperty(n, `"${v}", ${fb}`) : css.removeProperty(n);
   font('--sans', ui.font, '"Segoe UI", sans-serif'); font('--decfont', ui.decFont, 'Consolas, monospace');
   css.setProperty('--fs', Math.min(20, Math.max(10, ui.fontSize || 13)) + 'px'); css.setProperty('--decfs', Math.min(22, Math.max(10, ui.decSize || 13)) - 1 + 'px');
