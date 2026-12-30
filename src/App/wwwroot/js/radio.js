@@ -162,7 +162,7 @@ export default function (view, _params, addon, kind = {}) {
   const rxBtn = h('button', { class: 'small', onclick: () => listen(!(lst && lst.running)) }), goBtn = h('button', { class: 'small', onclick: () => listen(true) }, 'Avvia la ricezione'), wfNote = h('div', { class: 'schint' }, rxText, goBtn);
   // stazioni SSB e CW dal cluster: clic per andarci e preparare il QSO
   const pickSpot = s => { run('rig.recall', { mhz: s.freq / 1000, mode: s.mode === 'CW' ? 'CW' : bandOf(s.freq / 1000) !== '60m' && s.freq < 10000 ? 'LSB' : 'USB' }).then(refresh); qso.pick(s.call); };
-  const lab = spotLabels({ modes: kind.spots || ['SSB', 'CW'], span: opt.cspan || 50, onSpan: x => { opt.cspan = x; keep(); }, onPick: pickSpot });
+  const lab = spotLabels({ modes: kind.spots || ['SSB', 'CW'], span: opt.wspan || 5, onSpan: x => { opt.wspan = x; keep(); draw(); }, onPick: pickSpot }); // ± 5 kHz: come lo scope della radio a 10 kHz
   const lcd = h('div', { class: 'lcd' }, h('div', { class: 'ltop' }, hand.el, h('div', { class: 'lbadge' }, txt('tag grn', 'RX'), rxMode), rxF, h('div', { class: 'ltx' }, h('div', { class: 'lbadge' }, txt('tag red', 'TX'), txMode), txF, power)),
     cells, h('div', { class: 'lline' }, tuneL, scopeL), lab.strip, h('div', { class: 'scwrap' }, sc.el, txt('sclab', 'Audio del ricevitore'), lab.over, wfNote));
   const wfFormat = r => {
@@ -357,7 +357,7 @@ export default function (view, _params, addon, kind = {}) {
     scopeL.textContent = usable('scMode') ? [v('scMode') < 3 && '3DSS', POS[parts(v('scMode'))[1]], usable('scSpeed') && SPD[v('scSpeed')], usable('scSpan') && 'SPAN ' + SPANS[v('scSpan')].replace(' ', '')].filter(Boolean).join(' ') : '';
     // in CW la frequenza indicata corrisponde alla nota, non a 0 Hz; nei modi RTTY della radio corrisponde al mark (2125 Hz di solito)
     const base = ['CW', 'CWR'].includes(rig.mode) ? v('pitch') || 700 : ['RTTY', 'RTTYR'].includes(rig.mode) ? +((S.settings.rtty || {}).markHz) || 2125 : 0; lab.draw({ f: rig.connected ? want || rig.freq : 0, lsb, base, spots: store.spots, on: store.cluster.connected || store.web });
-    sc.set({ base, dial: rig.freq || 0, lsb, mark: !kind.mode && ['PKTUSB', 'PKTLSB'].includes(rig.mode) && S.tx ? S.tx.freq : null, shift: v('shift') || 0, width: (ssb ? W_SSB : W_CW)[w || 0] || 3000 });
+    sc.set({ span: lab.span() * 1000, base, dial: rig.freq || 0, lsb, mark: !kind.mode && ['PKTUSB', 'PKTLSB'].includes(rig.mode) && S.tx ? S.tx.freq : null, shift: v('shift') || 0, width: (ssb ? W_SSB : W_CW)[w || 0] || 3000 });
     for (const f of updates) f(); if (more) { more.draw(); drawAlert(); }
   }
 

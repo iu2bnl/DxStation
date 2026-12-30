@@ -32,10 +32,14 @@ const lut = (() => {
 })();
 const MAX_HZ = 3500, ROWS = 200;
 
-/** Spettro e waterfall disegnati come sulla radio, ma dall'audio del ricevitore: via CAT lo scope RF non esce. */
+/** Spettro e waterfall disegnati come sulla radio, ma dall'audio del ricevitore: via CAT lo scope RF non esce.
+ *  Con span (metà larghezza in Hz) la frequenza della radio sta al centro, come nello scope della Yaesu, e l'audio cade al suo posto. */
 export function scope() {
   const cv = h('canvas', { class: 'lcdscope' }), g = cv.getContext('2d'), off = document.createElement('canvas'), og = off.getContext('2d'), fcv = h('canvas', { class: 'lcdfilter' }), fg = fcv.getContext('2d');
-  let floor = 0, hist = new Uint32Array(256), n = 0, prev = null, spec = null, row = 0, raf = 0, closed = false; const st = { dial: 0, lsb: false, mark: 1500, width: 3000, shift: 0, live: false, base: 0, band: null, tone: 0, hold: false, pair: null };
+  let floor = 0, hist = new Uint32Array(256), n = 0, prev = null, spec = null, row = 0, raf = 0, closed = false; const st = { dial: 0, lsb: false, mark: 1500, width: 3000, shift: 0, live: false, base: 0, band: null, tone: 0, hold: false, pair: null, span: 0 };
+  // posizione (0-1) di una nota audio sullo schermo, e il contrario
+  const P = hz => st.span ? .5 + (hz - st.base) * (st.lsb ? -1 : 1) / (2 * st.span) : st.lsb ? 1 - hz / MAX_HZ : hz / MAX_HZ;
+  const HZ = p => st.span ? st.base + (p - .5) * 2 * st.span * (st.lsb ? -1 : 1) : (st.lsb ? 1 - p : p) * MAX_HZ;
   function clear() { og.fillStyle = '#000'; og.fillRect(0, 0, off.width, ROWS); if (spec) { spec.fill(0); prev.fill(0); } row = 0; floor = 0; }
   function format(bins, maxHz) { const k = Math.round(bins * MAX_HZ / maxHz); if (k === n) return; n = k; prev = new Float32Array(n); spec = new Float32Array(n); off.width = n; off.height = ROWS; clear(); }
   function push(b) {
@@ -51,16 +55,25 @@ export function scope() {
     x.fillStyle = color; const per = n / w;
     for (let i = 0; i < w; i++) { let m = 0; for (let k = Math.floor(i * per), e = Math.max(k + 1, Math.floor((i + 1) * per)); k < e; k++) m = Math.max(m, spec[st.lsb ? n - 1 - k : k] || 0); const v = Math.max(0, Math.min(1, (m - floor - 4) / 130)) * hh; if (v > .5) x.fillRect(i, y0 - v, 1, v); }
   }
+  // spettro sullo schermo: per ogni pixel le note audio che ci cadono
+  function barsAt(w, y0, hh) {
+    g.fillStyle = '#c9c9ff';
+    for (let i = 0; i < w; i++) { const p = HZ(i / w), r = HZ((i + 1) / w), k0 = Math.max(0, Math.floor(Math.min(p, r) / MAX_HZ * n)), k1 = Math.min(n, Math.max(k0 + 1, Math.floor(Math.max(p, r) / MAX_HZ * n))); if (k0 >= n || Math.max(p, r) < 0) continue; let m = 0; for (let j = k0; j < k1; j++) m = Math.max(m, spec[j]); const v = Math.max(0, Math.min(1, (m - floor - 4) / 130)) * hh; if (v > .5) g.fillRect(i, y0 - v, 1, v); }
+  }
   function draw() {
-    const [w, k] = fitTo(cv, g); if (!w) return; const top = Math.round((k - 18) * .46), bot = k - 18, X = hz => (st.lsb ? 1 - hz / MAX_HZ : hz / MAX_HZ) * w;
-    g.fillStyle = '#000'; g.fillRect(0, 0, w, k); g.fillStyle = '#3c3c44'; for (let y = 8; y < top; y += 9) g.fillRect(0, y, w, 1); for (let f = 500; f < MAX_HZ; f += 500) g.fillRect(Math.round(X(f)), 0, 1, bot);
+    const [w, k] = fitTo(cv, g); if (!w) return; const top = Math.round((k - 18) * .46), bot = k - 18, X = hz => P(hz) * w;
+    // con lo span: righe e scritte ogni passo intorno alla frequenza della radio, come sulla Yaesu (−4k … +4k)
+    const s = st.span, step = s <= 2500 ? 500 : s <= 5000 ? 1000 : s <= 10000 ? 2000 : s <= 25000 ? 5000 : s <= 50000 ? 10000 : 20000, XO = o => (.5 + o / (2 * s)) * w;
+    g.fillStyle = '#000'; g.fillRect(0, 0, w, k); g.fillStyle = '#3c3c44'; for (let y = 8; y < top; y += 9) g.fillRect(0, y, w, 1);
+    if (s) for (let o = -Math.floor(s / step) * step; o <= s; o += step) g.fillRect(Math.round(XO(o)), 0, 1, bot); else for (let f = 500; f < MAX_HZ; f += 500) g.fillRect(Math.round(X(f)), 0, 1, bot);
     if (n && st.live) {
-      bars(g, w, top, top - 6, '#c9c9ff'); const hh = bot - top - 1, a = ROWS - row, q = hh / ROWS; // memoria circolare: due pezzi
-      g.drawImage(off, 0, row, n, a, 0, top + 1, w, a * q); if (row) g.drawImage(off, 0, 0, n, row, 0, top + 1 + a * q, w, row * q);
+      barsAt(w, top, top - 6); const hh = bot - top - 1, a = ROWS - row, q = hh / ROWS, x0 = Math.min(X(0), X(MAX_HZ)), ww = Math.abs(X(MAX_HZ) - X(0)); // memoria circolare: due pezzi
+      g.drawImage(off, 0, row, n, a, x0, top + 1, ww, a * q); if (row) g.drawImage(off, 0, 0, n, row, x0, top + 1 + a * q, ww, row * q);
     }
     g.fillStyle = '#d8d8d8'; g.fillRect(0, top, w, 1); g.fillRect(0, bot, w, 1); g.font = '11px Arial'; g.textBaseline = 'middle';
     const f0 = Math.round(st.dial * 1e6), p3 = x => String(x % 1000).padStart(3, '0'), lab = f0 ? `${Math.floor(f0 / 1e6)}.${p3(Math.floor(f0 / 1000))}.${p3(f0)}` : '';
-    for (let f = 0; f <= 2; f++) { const mid = f || st.base; g.textAlign = mid ? 'center' : st.lsb ? 'right' : 'left'; g.fillText(f ? (st.lsb ? '−' : '+') + f + 'k' : lab, X(st.base + f * 1000) + (mid ? 0 : st.lsb ? -2 : 2), bot + 10); }
+    if (s) { g.textAlign = 'center'; for (let o = -Math.floor(s / step / 2) * step * 2; o <= s; o += step * 2) { const x = XO(o); if (x > 20 && x < w - 20 || !o) g.fillText(o ? (o > 0 ? '+' : '−') + Math.abs(o) / 1000 + 'k' : lab, x, bot + 10); } }
+    else for (let f = 0; f <= 2; f++) { const mid = f || st.base; g.textAlign = mid ? 'center' : st.lsb ? 'right' : 'left'; g.fillText(f ? (st.lsb ? '−' : '+') + f + 'k' : lab, X(st.base + f * 1000) + (mid ? 0 : st.lsb ? -2 : 2), bot + 10); }
     if (st.band) { const [a, b] = st.band.map(X); g.fillStyle = 'rgba(52,170,100,.75)'; g.fillRect(Math.min(a, b), bot - 5, Math.abs(b - a), 5); }
     if (st.tone) { const x = X(st.tone); g.strokeStyle = 'rgba(52,211,153,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 18); g.lineTo(x, bot); g.stroke(); g.beginPath(); g.arc(x, 10, 7, 0, 7); g.fillStyle = st.hold ? '#34d399' : '#04140d'; g.fill(); g.strokeStyle = '#34d399'; g.lineWidth = 1.5; g.stroke(); g.fillStyle = st.hold ? '#04140d' : '#34d399'; g.font = 'bold 10px Arial'; g.textAlign = 'center'; g.fillText('1', x, 10.5); }
     if (st.pair) for (const [hz, c] of [[st.pair[0], '#facc15'], [st.pair[1], '#60a5fa']]) { const x = X(hz); g.strokeStyle = c; g.lineWidth = 1.5; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(x, 4); g.lineTo(x, bot); g.stroke(); g.setLineDash([]); g.fillStyle = c; g.font = 'bold 10px Arial'; g.textAlign = 'center'; g.fillText(hz === st.pair[0] ? 'M' : 'S', x, top + 10); }
@@ -75,7 +88,7 @@ export function scope() {
   return {
     el: cv, filter: fcv, format, push,
     /** Nota audio sotto un punto dello schermo. */
-    hz(x) { const r = cv.getBoundingClientRect(), p = (x - r.left) / r.width; return (st.lsb ? 1 - p : p) * MAX_HZ; },
+    hz(x) { const r = cv.getBoundingClientRect(); return HZ((x - r.left) / r.width); },
     set(x) { if ((x.live === false && st.live) || (x.lsb !== undefined && x.lsb !== st.lsb)) clear(); Object.assign(st, x); later(); },
     close() { closed = true; cancelAnimationFrame(raf); ro.disconnect(); },
   };
@@ -85,7 +98,7 @@ const LANES = 4, OLD = 30 * 60;
 /** Nominativi SSB e CW del cluster: una striscia larga intorno alla frequenza, e sopra il waterfall quelli che cadono nei suoi 3,5 kHz. */
 export function spotLabels({ span, onSpan, onPick, modes = ['SSB', 'CW'] }) {
   const marks = h('div', { class: 'smarks' }), over = h('div', { class: 'sover' }), note = h('span', { class: 'snote' }); let last = null, key = '';
-  const sel = select([10, 25, 50, 100].map(x => [String(x), '± ' + x + ' kHz']), String(span), { title: 'Quanto cluster mostrare intorno alla frequenza', onchange: () => { span = +sel.value; onSpan(span); key = ''; if (last) draw(last); } });
+  const sel = select([2, 5, 10, 25, 50, 100].map(x => [String(x), '± ' + x + ' kHz']), String(span), { title: 'Quanto cluster mostrare intorno alla frequenza', onchange: () => { span = +sel.value; onSpan(span); key = ''; if (last) draw(last); } });
   const strip = h('div', { class: 'sstrip' }, h('div', { class: 'shead' }, h('span', null, modes.includes('RTTY') ? 'Cluster RTTY' : modes.includes('SSTV') ? 'Cluster SSTV' : modes.length > 1 ? 'Cluster SSB e CW' : 'Cluster CW'), note, sel), marks);
   const chip = (s, x, y) => {
     const m = Math.max(0, Math.round((Date.now() / 1000 - s.ts) / 60));
@@ -104,11 +117,11 @@ export function spotLabels({ span, onSpan, onPick, modes = ['SSB', 'CW'] }) {
     last = o; const f = o.f * 1000, now = Date.now() / 1000, all = f ? o.spots.filter(s => modes.includes(s.mode) && now - s.ts < OLD) : [], near = all.filter(s => Math.abs(s.freq - f) <= span);
     const audio = s => o.base + (o.lsb ? -1 : 1) * (s.freq - f) * 1000, inside = all.filter(s => audio(s) >= -60 && audio(s) <= MAX_HZ), w = strip.clientWidth;
     const k = [f.toFixed(2), span, w, o.lsb, o.base, o.on, Math.floor(now / 60), near.map(s => s.id).join()].join('|'); if (k === key || !w) return; key = k; // niente ridisegno se non cambia nulla: il clic non deve perdersi
-    const [chips, lost] = lay(near, s => (s.freq - f + span) / (2 * span) * 100, w, LANES, 0), ticks = []; const step = span <= 10 ? 5 : span <= 25 ? 10 : span <= 50 ? 20 : 50;
+    const [chips, lost] = lay(near, s => (s.freq - f + span) / (2 * span) * 100, w, LANES, 0), ticks = []; const step = span <= 2 ? 1 : span <= 5 ? 2 : span <= 10 ? 5 : span <= 25 ? 10 : span <= 50 ? 20 : 50;
     if (f) for (let t = Math.ceil((f - span) / step) * step; t <= f + span; t += step) ticks.push(h('i', { style: `left:${((t - f + span) / (2 * span) * 100).toFixed(2)}%` }, (t / 1000).toFixed(3)));
     marks.replaceChildren(h('u'), ...ticks, ...chips);
     note.textContent = near.length ? lost ? `${near.length} stazioni, ${lost} non entrano: riduci la larghezza` : near.length === 1 ? '1 stazione' : `${near.length} stazioni` : o.on ? 'Nessuna stazione qui intorno' : 'Cluster non collegato';
-    over.replaceChildren(...lay(inside, s => { const x = Math.max(0, audio(s)) / MAX_HZ * 100; return o.lsb ? 100 - x : x; }, w, 3, 0)[0]);
+    over.replaceChildren(...lay(inside, s => (s.freq - f + span) / (2 * span) * 100, w, 3, 0)[0]); // stessa scala della striscia e del waterfall
   }
-  return { strip, over, draw };
+  return { strip, over, draw, span: () => span };
 }
