@@ -1,6 +1,7 @@
 #!/bin/bash
 # Crea DxStation.app per i Mac con chip Apple. Richiede .NET 8 SDK (fuori da macOS anche python3 con Pillow).
-# Su macOS firma con codesign, altrove con rcodesign (cargo install apple-codesign).
+# Su macOS firma con codesign (certificato "DxStation firma" del Portachiavi se c'è, altrimenti ad-hoc),
+# altrove con rcodesign (cargo install apple-codesign).
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT=dist/mac; APP="$OUT/DxStation.app"
@@ -49,7 +50,13 @@ if [ "$(uname)" = Darwin ]; then
   # (com.apple.cs.*): zip li perde e l'app estratta risulta danneggiata, ditto li conserva.
   TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
   ditto --norsrc --noextattr "$APP" "$TMP/DxStation.app"
-  codesign --force --deep --sign - "$TMP/DxStation.app"
+  # Con il certificato "DxStation firma" del Portachiavi l'identità dell'app resta la stessa da una
+  # versione all'altra e il Portachiavi non richiede la password a ogni aggiornamento. Senza
+  # certificato si firma ad-hoc: funziona, ma ogni build è un'app nuova per il Portachiavi.
+  SIGN_ID=${DXSTATION_SIGN_ID:-$(security find-identity -p codesigning 2>/dev/null | awk '/"DxStation firma"/ {print $2; exit}')}
+  if [ -n "$SIGN_ID" ]; then echo "Firma con il certificato DxStation firma ($SIGN_ID)"
+  else SIGN_ID=-; echo "Certificato DxStation firma non trovato: firma ad-hoc"; fi
+  codesign --force --deep --sign "$SIGN_ID" "$TMP/DxStation.app"
   codesign --verify --deep --strict "$TMP/DxStation.app"
   (cd "$TMP" && ditto -c -k --keepParent DxStation.app DxStation-mac-arm64.zip)
   rm -rf "$APP"; ditto "$TMP/DxStation.app" "$APP"; mv "$TMP/DxStation-mac-arm64.zip" "$OUT/"
