@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DxStation</AssemblyName>
     <RootNamespace>DxStation.Mac</RootNamespace>
-    <Version>2.11.4</Version>
+    <Version>2.11.5</Version>
     <SatelliteResourceLanguages>it;en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
