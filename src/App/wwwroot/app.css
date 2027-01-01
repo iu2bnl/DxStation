@@ -613,3 +613,6 @@ table.prop th.now { color: var(--accent); }
 img.sstvbig { max-width: min(calc(var(--vw, 1vw) * 80), 820px); max-height: calc(var(--vh, 1vh) * 70); display: block; margin: auto; image-rendering: auto; }
 /* chiamata automatica: con «Nominativo con» acceso le tre ricerche sono grigie */
 .huntrow label.chk.off { opacity: .45; cursor: default; }
+/* chiamata automatica accesa: il pulsante lampeggia */
+button.small.hunt.active { animation: huntblink 1s steps(1, end) infinite; } @keyframes huntblink { 50% { background: transparent; opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { button.small.hunt.active { animation: none; } }

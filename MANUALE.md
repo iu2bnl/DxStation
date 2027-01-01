@@ -99,6 +99,8 @@ Il pulsante **Chiamata automatica** chiama da solo le stazioni in CQ, fa il QSO,
 - **Nuovo paese**, **Nuova banda**, **Nuovo loc.**: chiama le stazioni nuove per il log.
 - **CQ**: nessuna ricerca, solo CQ col tuo nominativo; risponde a chi chiama e dopo il QSO riprende il CQ.
 - **Nominativo con**: scrivi una parte del nominativo nel campo, per esempio **WWA** nelle gare WWA, e spunta la casella **Nominativo con** per accendere il filtro (il testo resta scritto anche a casella tolta). Si chiamano solo le stazioni in CQ che la contengono, una alla volta, anche se sono già a log, purché l'ultimo QSO con loro su quella banda sia di più di 32 giorni fa (collegata ieri in 40 m, oggi la chiama in 20 m). Valgono anche i CQ di gara («CQ WWA ...»). Con il filtro acceso Nuovo paese, Nuova banda e Nuovo loc. diventano grigie perché non contano; togli la spunta per tornare alla ricerca normale. Spuntare CQ spegne il filtro.
+- **Chi ti chiama ha la precedenza**: se mentre chiami una stazione che non ha ancora risposto un'altra ti chiama o ti manda il rapporto (anche dentro un messaggio doppio come «OK6DM RR73; IU2BNL <LZ0WWA> -14»), DxStation risponde a quella, chiude il QSO e poi riprende le chiamate automatiche. Un QSO già avviato si finisce prima. Chi è già a log su quella banda viene ignorato, a meno che sia spuntato **Anche già collegati**.
+- Mentre è accesa, il pulsante **Chiamata automatica: attiva** lampeggia.
 
 ### DXpedition: Hound, Fox e SuperFox
 

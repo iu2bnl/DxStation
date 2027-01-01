@@ -295,6 +295,11 @@ static class Tests
     private static void AutoCall()
     {
         var t = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        Eq(AutoCaller.CallsMe("IU2BNL K1ABC -10", "IU2BNL", "W9XYZ"), "K1ABC", "chiamata automatica: un altro mi dà il rapporto");
+        Eq(AutoCaller.CallsMe("IU2BNL K1ABC FN42", "IU2BNL", ""), "K1ABC", "chiamata automatica: un altro mi chiama col locatore");
+        Eq(AutoCaller.CallsMe("OK6DM RR73; IU2BNL <LZ0WWA> -14", "IU2BNL", "W9XYZ"), "LZ0WWA", "chiamata automatica: rapporto per me nel messaggio doppio");
+        Eq(AutoCaller.CallsMe("IU2BNL W9XYZ -10", "IU2BNL", "W9XYZ"), "", "chiamata automatica: la stazione del QSO in corso non conta");
+        Eq(AutoCaller.CallsMe("IU2BNL K1ABC RR73", "IU2BNL", "") + AutoCaller.CallsMe("IU2BNL K1ABC 73", "IU2BNL", "") + AutoCaller.CallsMe("DL1AA K1ABC -10", "IU2BNL", "") + AutoCaller.CallsMe("CQ K1ABC FN42", "IU2BNL", ""), "", "chiamata automatica: RR73, 73, messaggi per altri e CQ non sono chiamate per me");
         Check(AutoCaller.ForMe("CQ K1XYZ FN42", "EU", "NA") && AutoCaller.ForMe("CQ K1XYZ", "EU", "NA") && AutoCaller.ForMe("CQ DX K1XYZ FN42", "EU", "NA") && AutoCaller.ForMe("CQ EU K1XYZ FN42", "EU", "NA"), "chiamata automatica: CQ normali, CQ DX da un altro continente, CQ verso il proprio continente");
         Check(!AutoCaller.ForMe("CQ DX DL1ABC JO62", "EU", "EU") && !AutoCaller.ForMe("CQ NA K1XYZ FN42", "EU", "NA") && !AutoCaller.ForMe("CQ POTA K1XYZ FN42", "EU", "NA") && !AutoCaller.ForMe("CQ 290 K1XYZ FN42", "EU", "NA") && !AutoCaller.ForMe("K1XYZ IK1ABC -10", "EU", "NA"), "chiamata automatica: niente CQ DX dal proprio continente, CQ per altri, gare o altre frequenze");
         AutoCandidate C(long id, string call, int snr, bool dxcc, bool band, bool grid, string msg = "") => new(id, call, msg.Length > 0 ? msg : $"CQ {call} AA00", snr, "20m", dxcc, band, grid, "NA");

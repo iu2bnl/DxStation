@@ -94,7 +94,7 @@ public sealed partial class Sequencer
     /// <summary>Chiama la stazione di un messaggio ricevuto, riprendendo dal punto giusto se il messaggio è per noi.</summary>
     public void Call(string message, string call, int snr, DateTime now)
     {
-        call = call.Trim('<', '>'); var p = Parse(message).FirstOrDefault(x => x.From == call);
+        call = call.Trim('<', '>'); var ps = Parse(message); var p = ps.FirstOrDefault(x => x.From == call && Same(x.To, MyCall)); if (p.From == null) p = ps.FirstOrDefault(x => x.From == call); /* messaggio doppio: prima la parte per me */
         if (Same(call, MyCall)) throw new Exception("È il tuo nominativo");
         var (oc, og, or, os, ost) = (DxCall, DxGrid, Report, Step, Start);
         Reset(); DxCall = call; DxGrid = p.Kind == Kind.Grid ? p.Value : ""; Report = Clamp(snr); Start = now; _hashes.Add(call);

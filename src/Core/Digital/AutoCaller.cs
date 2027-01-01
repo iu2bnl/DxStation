@@ -85,6 +85,21 @@ public sealed class AutoCaller
         return dir == myCont;
     }
 
+    /// <summary>
+    /// Un'altra stazione chiama noi (locatore, rapporto o R+rapporto, anche dentro un messaggio doppio del Fox):
+    /// il suo nominativo, altrimenti "". busyWith è la stazione del QSO in corso, che non conta.
+    /// </summary>
+    public static string CallsMe(string message, string myCall, string busyWith)
+    {
+        string B(string c) => Sequencer.BaseCall(c.Trim('<', '>').ToUpperInvariant());
+        var me = B(myCall); if (me.Length == 0) return "";
+        foreach (var p in Sequencer.Parse(message))
+            if ((p.Kind is Sequencer.Kind.Grid or Sequencer.Kind.Empty or Sequencer.Kind.Report or Sequencer.Kind.RReport)
+                && !string.IsNullOrEmpty(p.From) && !string.IsNullOrEmpty(p.To) && B(p.To) == me && B(p.From) != me && (busyWith.Length == 0 || B(p.From) != B(busyWith)))
+                return p.From.Trim('<', '>');
+        return "";
+    }
+
     // «<K1XYZ/P>» e «K1XYZ/P» sono la stessa stazione
     private static string Key(string call, string band) => call.Trim('<', '>').ToUpperInvariant() + "|" + band;
     /// <summary>Stazione da non chiamare (né a cui rispondere) per ora. Si può chiedere da qualunque thread.</summary>

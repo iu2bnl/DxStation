@@ -43,6 +43,10 @@ static class FoxTests
         Check(fox.Plan(t).Single().Msg.StartsWith("CQ"), "Fox: senza coda automatica chi chiama aspetta la scelta dell'operatore"); fox.Dropped();
         fox.Queue("DL2DEF", true); Eq(fox.Plan(t).Single().Msg, "DL2DEF KH7Z -04", "Fox: la stazione scelta riceve il rapporto"); fox.Dropped();
 
+        // messaggio doppio: chi trasmette è il terzo nominativo; con un doppio clic si risponde al rapporto per me
+        Eq(DxStation.Core.WsjtxProtocol.ParseDecodeText("OK6DM RR73; IU2BNL <LZ0WWA> -14"), ("LZ0WWA", "", false), "messaggio doppio: nominativo di chi trasmette");
+        var dc = new Sequencer(new CallHashes()); dc.SetStation("IU2BNL", "JN45");
+        dc.Call("OK6DM RR73; IU2BNL <LZ0WWA> -14", "LZ0WWA", -9, t); Eq(dc.Next(), "LZ0WWA IU2BNL R-09", "messaggio doppio: il doppio clic risponde con R+rapporto");
         // Hound: all'RR73 del Fox il QSO è a log e non si manda il 73
         var seq = new Sequencer(new CallHashes()) { Hound = true }; seq.SetStation("IK1ABC", "JN45"); FtxQso? got = null; seq.Completed += q => got = q;
         seq.Call("CQ KH7Z BK29", "KH7Z", -8, t); Eq(seq.Next(), "KH7Z IK1ABC JN45", "Hound: chiama il Fox con il locatore");

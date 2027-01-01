@@ -414,6 +414,25 @@ public sealed partial class Backend : IDisposable
         return list;
     }
 
+    /// <summary>
+    /// Chiamata automatica: l'ultimo messaggio (degli ultimi due turni) in cui un'altra stazione chiama noi, con il suo nominativo;
+    /// null se nessuno. Chi è già a log su questa banda conta solo con «Anche già collegati».
+    /// </summary>
+    private RawDecode? AutoCallsMe(FtxMode m, DateTime now, string busy)
+    {
+        if (DxMode.Length > 0) return null; // Fox e Hound hanno le loro regole
+        var band = Geo.BandFromMHz(RxDial()); var me = Cfg("callsign"); List<RawDecode> raw;
+        lock (_sync) raw = _raw.Where(x => x.Band == band && x.Msg.Mode == m.Name && (now - x.At).TotalSeconds < m.Slot * 2.5).OrderByDescending(x => x.Id).ToList();
+        foreach (var r in raw)
+        {
+            var c = AutoCaller.CallsMe(r.Msg.Message, me, busy); if (c.Length == 0) continue;
+            if (!CfgBool("tx.ansB4") && Sets().CallBand.Contains(c + "|" + band)) continue;
+            if (_hunt.Skipped(c, band, now)) continue; // appena collegata o lasciata: niente QSO doppi né giri a vuoto
+            return r with { Call = c };
+        }
+        return null;
+    }
+
     /// <summary>«NOMINATIVO|banda» collegati negli ultimi 32 giorni, per il filtro della chiamata automatica; si rilegge al più ogni minuto o quando cambia il log.</summary>
     private HashSet<string> RecentCalls(DateTime now)
     {
@@ -422,7 +441,7 @@ public sealed partial class Backend : IDisposable
             if (_recent != null && _recentVer == Interlocked.Read(ref _logVer) && (now - _recentAt).TotalSeconds < 60) return _recent;
             var since = now.AddDays(-AutoCaller.RecentDays).ToString("yyyyMMddHHmmss");
             var s = _db.WorkedSets(CfgBool("log.myCall") ? Cfg("callsign") : "", CfgBool("log.myGrid") ? Cfg("grid") : "", since).CallBand;
-            _recent = new HashSet<string>(s.Select(c => { var i = c.IndexOf('|'); return c[..i].ToUpperInvariant() + "|" + c[(i + 1)..].ToLowerInvariant(); })); // «K1WWA|20m» _recentAt = now; _recentVer = Interlocked.Read(ref _logVer);
+            _recent = new HashSet<string>(s.Select(c => { var i = c.IndexOf('|'); return c[..i].ToUpperInvariant() + "|" + c[(i + 1)..].ToLowerInvariant(); })); /* «K1WWA|20m» */ _recentAt = now; _recentVer = Interlocked.Read(ref _logVer);
             return _recent;
         }
     }
@@ -454,12 +473,26 @@ public sealed partial class Backend : IDisposable
                         // con la chiamata automatica accesa ogni chiamata segue le sue regole, anche quella fatta con un doppio clic
                         // o rimasta in corso da prima di accenderla: altrimenti andrebbe avanti senza fine
                         if (s.DxCall != _hunt.Target) { _hunt.Calling(s.DxCall, Geo.BandFromMHz(RxDial()), _tx.Sent, s.Step); Log($"Chiamata automatica: segue anche la chiamata di {s.DxCall}"); }
+                        // la stazione chiamata non ha ancora risposto e un'altra chiama noi: si risponde a quella, la prima si potrà richiamare
+                        if (s.Step == TxStep.Call && AutoCallsMe(m, now, s.DxCall) is { } cm)
+                        {
+                            try { int sent0 = _tx.Sent; var was = s.DxCall; CallOwn(cm); _hunt.Calling(cm.Call, cm.Band, sent0, _tx.Seq.Step); Log($"Chiamata automatica: mi chiama {cm.Call}, rispondo (lascio {was})"); }
+                            catch (Exception ex) { Log($"Chiamata automatica: risposta a {cm.Call} non riuscita: {ex.Message}"); }
+                            goto done;
+                        }
                         _hunt.Progress(s.Step, s.Rcvd, _tx.Sent); // una risposta fa ripartire il conteggio
                         if (!_hunt.GiveUp(_tx.Sent, _tx.LastTxSlot, heard)) return;
                         Log($"Chiamata automatica: {_hunt.Target} non risponde da {_hunt.MaxTries} trasmissioni, si passa a un'altra stazione");
                         _tx.StopNow(); _hunt.Done(now, false);
                     }
                     else _hunt.Done(now, false); // finita senza QSO (un QSO fatto è già stato segnato)
+                    // prima chi ci sta chiamando, poi le stazioni in CQ
+                    if (AutoCallsMe(m, now, "") is { } me2)
+                    {
+                        try { int sent0 = _tx.Sent; CallOwn(me2); _hunt.Calling(me2.Call, me2.Band, sent0, _tx.Seq.Step); Log($"Chiamata automatica: mi chiama {me2.Call}, rispondo"); }
+                        catch (Exception ex) { _hunt.Skip(me2.Call, me2.Band, now, TimeSpan.FromMinutes(2)); Log($"Chiamata automatica: risposta a {me2.Call} non riuscita: {ex.Message}"); }
+                        goto done;
+                    }
                     var pick = _hunt.Pick(AutoHeard(m, now), Cfg("callsign"), _cty.Lookup(Cfg("callsign"))?.Cont ?? "", now);
                     if (pick == null) return;
                     RawDecode? r; lock (_sync) r = _raw.FirstOrDefault(x => x.Id == pick.Id);

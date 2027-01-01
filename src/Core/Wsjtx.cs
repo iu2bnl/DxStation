@@ -116,6 +116,8 @@ public static partial class WsjtxProtocol
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (t.Length > 0 && t[0] == "TU;") t = t[1..]; // scambio dei contest: «TU; W9XYZ K1ABC 579 MA»
         if (t.Length < 2) return ("", "", false);
+        // messaggio doppio del Fox (DXpedition o contest): «K1ABC RR73; W9XYZ <KH1> -08», chi trasmette è il terzo
+        if (t.Length == 5 && t[1] == "RR73;" && CallRx().IsMatch(t[3])) return (t[3], "", false);
         bool cq = t[0] is "CQ" or "QRZ";
         string call = "";
         if (cq)
