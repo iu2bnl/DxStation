@@ -62,7 +62,7 @@ public sealed partial class Backend : IDisposable
       "lang":"it", "theme":"dark", "setupDone":false,
       "rx": {"device":"","channel":"left","mode":"FT8","dial":14.074,"autoStart":false,"fmin":200,"fmax":3500,"restoreDial":false,"saveWav":"none","wavDir":"","allTxt":"none"},
       "tx": {"dxMode":"","foxStreams":5,"foxFreq":300,"foxAuto":true,"superfox":false,"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
-             "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true,"autoDxcc":true,"autoBand":true,"autoGrid":false,"autoIdle":10,"autoMatch":""},
+             "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true,"autoDxcc":true,"autoBand":true,"autoGrid":false,"autoIdle":10,"autoMatch":"","autoMatchOn":false},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
       "rtty": {"center":1500,"reverse":false,"afc":true,"usos":true,"squelch":3,"macros":[],"rig":"rtty","fskPort":"","fskLine":"rts","fskInvert":false,"markHz":2125,"baud":45.45,"shift":170},
       "sstv": {"txMode":"Scottie 1","text1":"{MYCALL}","text2":"","rst":"595"},
@@ -326,7 +326,7 @@ public sealed partial class Backend : IDisposable
         _tx.Freq = Math.Clamp(CfgInt("tx.freq", 1500), 200, 3000); _tx.TuneSeconds = Math.Clamp(CfgInt("tx.tuneSecs", 10), 3, 60); ApplyLevels();
         ApplyDxMode();
         _tx.PttDelay = Math.Clamp(CfgInt("tx.delay", 200), 0, 500) / 1000.0; _tx.WatchdogMinutes = Math.Clamp(CfgInt("tx.watchdog", 6), 1, 30);
-        lock (_huntLock) { _hunt.NewDxcc = CfgBool("tx.autoDxcc"); _hunt.NewBand = CfgBool("tx.autoBand"); _hunt.NewGrid = CfgBool("tx.autoGrid"); _hunt.Match = Cfg("tx.autoMatch"); _hunt.IdleMinutes = Math.Clamp(CfgInt("tx.autoIdle", 10), 1, 120); }
+        lock (_huntLock) { _hunt.NewDxcc = CfgBool("tx.autoDxcc"); _hunt.NewBand = CfgBool("tx.autoBand"); _hunt.NewGrid = CfgBool("tx.autoGrid"); _hunt.Match = CfgBool("tx.autoMatchOn") ? Cfg("tx.autoMatch") : ""; /* la casella accende il filtro, il testo resta */ _hunt.IdleMinutes = Math.Clamp(CfgInt("tx.autoIdle", 10), 1, 120); }
     }
 
     // ================= Fox e Hound (DXpedition, solo FT8) =================

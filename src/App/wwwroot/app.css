@@ -611,3 +611,5 @@ table.prop th.now { color: var(--accent); }
 .sstvth img { height: 64px; width: auto; display: block; border-radius: 3px; }
 .sstvth small { font-size: 10px; color: var(--muted); }
 img.sstvbig { max-width: min(calc(var(--vw, 1vw) * 80), 820px); max-height: calc(var(--vh, 1vh) * 70); display: block; margin: auto; image-rendering: auto; }
+/* chiamata automatica: con «Nominativo con» acceso le tre ricerche sono grigie */
+.huntrow label.chk.off { opacity: .45; cursor: default; }

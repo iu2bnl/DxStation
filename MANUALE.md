@@ -98,7 +98,7 @@ Il pulsante **Chiamata automatica** chiama da solo le stazioni in CQ, fa il QSO,
 
 - **Nuovo paese**, **Nuova banda**, **Nuovo loc.**: chiama le stazioni nuove per il log.
 - **CQ**: nessuna ricerca, solo CQ col tuo nominativo; risponde a chi chiama e dopo il QSO riprende il CQ.
-- **Nominativo con**: scrivi una parte del nominativo, per esempio **WWA** nelle gare WWA. Si chiamano solo le stazioni in CQ che la contengono, una alla volta, anche se sono già a log, purché l'ultimo QSO con loro su quella banda sia di più di 32 giorni fa (collegata ieri in 40 m, oggi la chiama in 20 m). Valgono anche i CQ di gara («CQ WWA ...»). Con il campo pieno le tre caselle non contano; svuotalo per tornare alla ricerca normale.
+- **Nominativo con**: scrivi una parte del nominativo nel campo, per esempio **WWA** nelle gare WWA, e spunta la casella **Nominativo con** per accendere il filtro (il testo resta scritto anche a casella tolta). Si chiamano solo le stazioni in CQ che la contengono, una alla volta, anche se sono già a log, purché l'ultimo QSO con loro su quella banda sia di più di 32 giorni fa (collegata ieri in 40 m, oggi la chiama in 20 m). Valgono anche i CQ di gara («CQ WWA ...»). Con il filtro acceso Nuovo paese, Nuova banda e Nuovo loc. diventano grigie perché non contano; togli la spunta per tornare alla ricerca normale. Spuntare CQ spegne il filtro.
 
 ### DXpedition: Hound, Fox e SuperFox
 
