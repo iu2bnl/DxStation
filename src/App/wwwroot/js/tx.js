@@ -40,8 +40,12 @@ export function txPanel(freeHz) {
   const idle = h('input', { class: 'mono', type: 'number', min: '1', max: '120', style: 'width:58px', title: 'Minuti senza usare il PC dopo i quali la chiamata automatica e la trasmissione si fermano',
     onchange: () => setTx({ autoIdle: Math.min(120, Math.max(1, Math.round(+idle.value) || 10)) }) });
   const huntInfo = h('span', { class: 'muted huntinfo' });
+  // parte del nominativo: solo le stazioni che la contengono (per esempio WWA), anche già collegate ma non su questa banda negli ultimi 32 giorni
+  const match = h('input', { class: 'mono', style: 'width:70px;text-transform:uppercase', placeholder: 'es. WWA', maxlength: '12',
+    title: 'Chiama solo le stazioni in CQ il cui nominativo contiene questo testo (per esempio WWA), una alla volta: anche se già a log, purché non collegate su questa banda negli ultimi 32 giorni. Vuoto: filtro spento',
+    onchange: () => setTx({ autoMatch: match.value.trim().toUpperCase().replace(/[^A-Z0-9/]/g, '') }) });
   // «CQ» esclude le tre ricerche: la chiamata automatica fa solo CQ quando nessuna delle tre è spuntata
-  const cqOnly = h('input', { type: 'checkbox', onchange: () => setTx(cqOnly.checked ? { autoDxcc: false, autoBand: false, autoGrid: false } : { autoDxcc: true, autoBand: true }) });
+  const cqOnly = h('input', { type: 'checkbox', onchange: () => setTx(cqOnly.checked ? { autoDxcc: false, autoBand: false, autoGrid: false, autoMatch: '' } : { autoDxcc: true, autoBand: true }) });
   // DXpedition (solo FT8): Hound chiama il Fox; Fox fa fino a 5 QSO insieme
   const dxMode = select([['', 'Normale'], ['hound', 'Hound'], ['fox', 'Fox']], '', { onchange: e => setTx({ dxMode: e.target.value }) });
   dxMode.title = 'Modo DXpedition (solo FT8). Hound: chiami una DXpedition che lavora in Fox/Hound. Fox: sei tu la DXpedition e fai fino a 5 QSO insieme';
@@ -65,6 +69,7 @@ export function txPanel(freeHz) {
         h('div', { class: 'txrow huntrow' }, hunt, chk('autoDxcc', 'Nuovo paese', 'Chiama le stazioni in CQ di paesi mai collegati'), chk('autoBand', 'Nuova banda', 'Chiama le stazioni in CQ di paesi mai collegati su questa banda'),
           chk('autoGrid', 'Nuovo loc.', 'Chiama le stazioni in CQ con un locatore mai collegato'),
           h('label', { class: 'chk', title: 'La chiamata automatica fa solo CQ col tuo nominativo, risponde da sola a chi chiama e dopo il QSO riprende il CQ' }, cqOnly, 'CQ'),
+          h('label', { title: match.title }, 'Nominativo con', match),
           h('label', { title: idle.title }, 'Ferma dopo', idle, 'min senza usare il PC'), huntInfo))),
     h('div', { class: 'txrow txfreq' }, h('label', null, 'TX', freq), up, down, h('label', null, 'RX', rxf), free, chk('hold', 'Blocca TX', 'Non spostare la frequenza di trasmissione quando chiami una stazione (split)'),
       h('label', { class: 'pwr' }, 'Pwr', level, pct), auto),
@@ -100,11 +105,11 @@ export function txPanel(freeHz) {
     cq.textContent = dm === 'fox' ? 'Avvia Fox' : 'Chiama CQ'; cq.title = dm === 'fox' ? 'Avvia il Fox: CQ e QSO con le Hound in coda, nel primo intervallo' : dm === 'hound' ? 'In modo Hound non si chiama CQ' : 'Trasmette CQ nei tuoi intervalli';
     hunt.disabled = !!dm;
     drawFox(x);
-    const ac = x.autoCall || {}; put(idle, s.autoIdle || 10);
+    const ac = x.autoCall || {}; put(idle, s.autoIdle || 10); put(match, s.autoMatch || ''); match.classList.toggle('on', !!s.autoMatch);
     hunt.classList.toggle('active', !!ac.on); hunt.textContent = ac.on ? 'Chiamata automatica: attiva' : 'Chiamata automatica';
-    const cqMode = !s.autoDxcc && !s.autoBand && !s.autoGrid; cqOnly.checked = cqMode;
-    hunt.title = ac.on ? 'Clic per spegnerla (anche Ferma TX ed Esc la spengono)' : cqMode ? 'Solo CQ: fa CQ col tuo nominativo, risponde da sola a chi chiama e dopo il QSO riprende il CQ; tu resti al PC' : 'Chiama da sola le stazioni in CQ nuove per il log e fa il QSO; tu resti al PC';
-    huntInfo.textContent = !ac.on ? '' : (ac.cq ? (ac.target ? `QSO con ${ac.target}` : 'solo CQ col tuo nominativo') : ac.target ? `chiama ${ac.target}` : 'cerca stazioni nuove') + (ac.idleLeft <= 120 ? ` · si ferma tra ${ac.idleLeft} s se non usi il PC` : '');
+    const cqMode = !s.autoMatch && !s.autoDxcc && !s.autoBand && !s.autoGrid; cqOnly.checked = cqMode;
+    hunt.title = ac.on ? 'Clic per spegnerla (anche Ferma TX ed Esc la spengono)' : s.autoMatch ? `Chiama da sola, una alla volta, le stazioni in CQ con «${s.autoMatch}» nel nominativo (anche già a log, non su questa banda negli ultimi 32 giorni) e fa il QSO; tu resti al PC` : cqMode ? 'Solo CQ: fa CQ col tuo nominativo, risponde da sola a chi chiama e dopo il QSO riprende il CQ; tu resti al PC' : 'Chiama da sola le stazioni in CQ nuove per il log e fa il QSO; tu resti al PC';
+    huntInfo.textContent = !ac.on ? '' : (ac.cq ? (ac.target ? `QSO con ${ac.target}` : 'solo CQ col tuo nominativo') : ac.target ? `chiama ${ac.target}` : ac.match ? `cerca stazioni con ${ac.match}` : 'cerca stazioni nuove') + (ac.idleLeft <= 120 ? ` · si ferma tra ${ac.idleLeft} s se non usi il PC` : '');
     auto.classList.toggle('active', !!s.auto); auto.classList.toggle('warn', !!s.auto && ['limit', 'swr', 'none'].includes(x.autoState));
     auto.title = !s.auto ? 'A ogni trasmissione regola da solo il livello: potenza piena con l\'ALC al minimo' : { ok: 'Automatico: potenza piena, ALC al minimo', up: 'Automatico: sta alzando il livello', down: 'Automatico: sta abbassando il livello per togliere l\'ALC', limit: 'Automatico: la potenza non arriva a quella impostata. Controlla il volume di Windows dell\'uscita verso la radio e il livello audio nel menu della radio', swr: 'Automatico: ROS alto, il livello non viene alzato', none: 'Automatico fermo: la radio non fornisce potenza e ALC via CAT' }[x.autoState] || 'Automatico: regola alla prossima trasmissione';
     if (x.dx !== lastDx) { if (x.dx || lastDx) { call_.value = x.dx; grid.value = x.dxGrid; } if (x.dx !== lastDx) pick = 1; lastDx = x.dx; }

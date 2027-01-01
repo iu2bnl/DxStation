@@ -1,7 +1,8 @@
 namespace DxStation.Core.Digital;
 
 /// <summary>Stazione sentita in CQ nell'ultimo turno, con ciò che sarebbe nuovo per il log.</summary>
-public sealed record AutoCandidate(long Id, string Call, string Message, int Snr, string Band, bool NewDxcc, bool NewBand, bool NewGrid, string Cont);
+/// <summary>Recent: collegata su questa banda negli ultimi RecentDays giorni (vale per il filtro sul nominativo).</summary>
+public sealed record AutoCandidate(long Id, string Call, string Message, int Snr, string Band, bool NewDxcc, bool NewBand, bool NewGrid, string Cont, bool Recent = false);
 
 /// <summary>
 /// Chiamata automatica: sceglie fra le stazioni in CQ quella più utile per il log (nuovo paese, nuova banda, nuovo locatore)
@@ -13,6 +14,14 @@ public sealed class AutoCaller
     public bool NewDxcc { get; set; } = true;
     public bool NewBand { get; set; } = true;
     public bool NewGrid { get; set; }
+    /// <summary>
+    /// Parte del nominativo (per esempio «WWA» nelle gare WWA): se c'è, si chiamano solo le stazioni che la contengono,
+    /// una alla volta, nuove o no per il log, purché non collegate su quella banda negli ultimi RecentDays giorni.
+    /// </summary>
+    public string Match { get => _match; set => _match = (value ?? "").Trim().ToUpperInvariant(); }
+    private string _match = "";
+    public const int RecentDays = 32;
+    public bool Matches(string call) => _match.Length > 0 && call.Trim('<', '>').ToUpperInvariant().Contains(_match);
     /// <summary>Trasmissioni senza risposta (in qualunque punto del QSO) prima di passare a un'altra stazione.</summary>
     public int MaxTries { get; set; } = 4;
     /// <summary>Per quanto non si richiama una stazione che non ha risposto.</summary>
@@ -28,7 +37,7 @@ public sealed class AutoCaller
     private readonly Dictionary<string, DateTime> _skip = new();
 
     /// <summary>Nessuna delle tre scelte: si fa solo CQ col proprio nominativo, si risponde a chi chiama e poi si riprende il CQ.</summary>
-    public bool CqOnly => !NewDxcc && !NewBand && !NewGrid;
+    public bool CqOnly => _match.Length == 0 && !NewDxcc && !NewBand && !NewGrid;
 
     /// <summary>Solo CQ: passo della sequenza all'ultimo turno, per capire perché la trasmissione si è fermata.</summary>
     public TxStep LastStep { get; set; }
@@ -49,7 +58,20 @@ public sealed class AutoCaller
     public bool Idle(DateTime now) => On && IdleLeft(now) <= 0;
 
     /// <summary>Quanto vale la stazione per il log; 0 se non è interessante.</summary>
-    public int Score(AutoCandidate c) => (NewDxcc && c.NewDxcc ? 4 : 0) + (NewBand && c.NewBand ? 2 : 0) + (NewGrid && c.NewGrid ? 1 : 0);
+    public int Score(AutoCandidate c) => _match.Length > 0 ? (Matches(c.Call) && !c.Recent ? 8 + (c.NewDxcc ? 4 : 0) + (c.NewBand ? 2 : 0) + (c.NewGrid ? 1 : 0) : 0)
+        : (NewDxcc && c.NewDxcc ? 4 : 0) + (NewBand && c.NewBand ? 2 : 0) + (NewGrid && c.NewGrid ? 1 : 0);
+
+    private static readonly HashSet<string> Conts = new() { "AF", "AN", "AS", "EU", "NA", "OC", "SA" };
+    /// <summary>
+    /// Come ForMe, ma per le stazioni del filtro valgono anche i CQ di gara («CQ WWA K1WWA», «CQ TEST ...»):
+    /// restano esclusi i CQ verso un altro continente, i «CQ DX» dal nostro e quelli con un numero (altra frequenza).
+    /// </summary>
+    public static bool ForMeOrContest(string message, string myCont, string dxCont)
+    {
+        if (ForMe(message, myCont, dxCont)) return true;
+        var w = message.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return w.Length >= 3 && w[0] == "CQ" && w[1].All(char.IsLetter) && w[1] != "DX" && !Conts.Contains(w[1]);
+    }
 
     /// <summary>Il CQ è rivolto anche a noi? «CQ DX» vale solo da un altro continente; «CQ EU» solo dal continente nominato; gare, numeri e altro no.</summary>
     public static bool ForMe(string message, string myCont, string dxCont)
@@ -80,7 +102,7 @@ public sealed class AutoCaller
 
     /// <summary>La stazione migliore fra quelle sentite, oppure null.</summary>
     public AutoCandidate? Pick(IEnumerable<AutoCandidate> heard, string myCall, string myCont, DateTime now) =>
-        heard.Where(c => c.Call.Length > 0 && Sequencer.BaseCall(c.Call) != Sequencer.BaseCall(myCall) && Score(c) > 0 && !Skipped(c.Call, c.Band, now) && ForMe(c.Message, myCont, c.Cont))
+        heard.Where(c => c.Call.Length > 0 && Sequencer.BaseCall(c.Call) != Sequencer.BaseCall(myCall) && Score(c) > 0 && !Skipped(c.Call, c.Band, now) && (Matches(c.Call) ? ForMeOrContest(c.Message, myCont, c.Cont) : ForMe(c.Message, myCont, c.Cont)))
              .GroupBy(c => c.Call).Select(g => g.OrderByDescending(x => x.Id).First())
              .OrderByDescending(Score).ThenByDescending(c => c.Snr).FirstOrDefault();
 

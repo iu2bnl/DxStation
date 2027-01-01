@@ -331,6 +331,18 @@ static class Tests
         q.LastStep = TxStep.Cq; Check(q.CqStopped, "chiamata automatica solo CQ: se il CQ si ferma senza risposte (limite di tempo, errore) ci si ferma");
         q.LastStep = TxStep.Final; Check(!q.CqStopped, "chiamata automatica solo CQ: finito un QSO si riprende il CQ");
         q.Start(t); Check(q.LastStep == TxStep.None && q.Target == "", "chiamata automatica solo CQ: riaccesa riparte da capo");
+
+        // filtro sul nominativo (gare WWA): solo chi contiene il testo, anche già collegato, ma non negli ultimi 32 giorni
+        var w = new AutoCaller { NewDxcc = false, NewBand = false, NewGrid = false, Match = " wwa " };
+        Check(!w.CqOnly && w.Match == "WWA" && w.Matches("<K1WWA>") && !w.Matches("K1ABC"), "chiamata automatica: con il filtro sul nominativo non è solo CQ");
+        AutoCandidate W(long id, string call, int snr, bool recent, string msg = "") => new(id, call, msg.Length > 0 ? msg : $"CQ {call} FN42", snr, "20m", false, false, false, "NA", recent);
+        Eq(w.Pick([W(1, "K1ABC", 20, false), W(2, "K1WWA", -18, false), W(3, "W2WWA", 5, true)], "IK1ABC", "EU", t)?.Call, "K1WWA", "chiamata automatica: col filtro solo i nominativi che lo contengono, anche già a log; non chi è collegato da meno di 32 giorni");
+        Eq(w.Pick([W(1, "K1WWA", -3, false), W(2, "DL0WWA", 7, false)], "IK1ABC", "EU", t)?.Call, "DL0WWA", "chiamata automatica: col filtro, fra più stazioni la più forte");
+        Eq(w.Pick([W(1, "K1WWA", 0, false, "CQ WWA K1WWA FN42")], "IK1ABC", "EU", t)?.Call, "K1WWA", "chiamata automatica: col filtro vale anche il CQ di gara (CQ WWA)");
+        Eq(w.Pick([W(1, "K1WWA", 0, false, "CQ NA K1WWA FN42"), W(2, "K2WWA", 0, false, "CQ 290 K2WWA FN42")], "IK1ABC", "EU", t)?.Call, null, "chiamata automatica: col filtro non si chiamano i CQ verso un altro continente o su un'altra frequenza");
+        w.Calling("K1WWA", "20m", 0, TxStep.Call); w.Done(t, false);
+        Eq(w.Pick([W(1, "K1WWA", 0, false), W(2, "DL0WWA", -20, false)], "IK1ABC", "EU", t.AddMinutes(1))?.Call, "DL0WWA", "chiamata automatica: col filtro, chi non risponde si lascia e si passa al prossimo");
+        Check(!AutoCaller.ForMeOrContest("CQ DX DL1ABC JO62", "EU", "EU") && AutoCaller.ForMeOrContest("CQ TEST K1WWA FN42", "EU", "NA"), "chiamata automatica: CQ di gara sì, CQ DX dal proprio continente no");
     }
 
     /// <summary>Chiamata automatica dal programma, in etere simulato: trova una stazione nuova, fa il QSO, non la richiama, Ferma la spegne.</summary>

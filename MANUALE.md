@@ -92,6 +92,14 @@ DxStation non trasmette fuori dalle bande radioamatoriali né, con il CAT attivo
 
 Non ci sono: scambi da contest, testo libero e CQ continuo dopo ogni QSO: ogni collegamento lo avvii tu. Senza split, se il tono è sotto i 1000 Hz circa, tieni il livello basso per non trasmettere armoniche.
 
+### Chiamata automatica
+
+Il pulsante **Chiamata automatica** chiama da solo le stazioni in CQ, fa il QSO, lo mette a log e passa alla successiva. Chi non risponde dopo 4 trasmissioni viene lasciato e non si richiama per un'ora; tutto si ferma dopo i minuti scelti in **Ferma dopo** senza usare il PC.
+
+- **Nuovo paese**, **Nuova banda**, **Nuovo loc.**: chiama le stazioni nuove per il log.
+- **CQ**: nessuna ricerca, solo CQ col tuo nominativo; risponde a chi chiama e dopo il QSO riprende il CQ.
+- **Nominativo con**: scrivi una parte del nominativo, per esempio **WWA** nelle gare WWA. Si chiamano solo le stazioni in CQ che la contengono, una alla volta, anche se sono già a log, purché l'ultimo QSO con loro su quella banda sia di più di 32 giorni fa (collegata ieri in 40 m, oggi la chiama in 20 m). Valgono anche i CQ di gara («CQ WWA ...»). Con il campo pieno le tre caselle non contano; svuotalo per tornare alla ricerca normale.
+
 ### DXpedition: Hound, Fox e SuperFox
 
 Nella riga **DXpedition** della scheda FT8-FT4-FT2 scegli il modo. Funziona solo in FT8.

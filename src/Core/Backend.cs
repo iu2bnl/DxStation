@@ -62,7 +62,7 @@ public sealed partial class Backend : IDisposable
       "lang":"it", "theme":"dark", "setupDone":false,
       "rx": {"device":"","channel":"left","mode":"FT8","dial":14.074,"autoStart":false,"fmin":200,"fmax":3500,"restoreDial":false,"saveWav":"none","wavDir":"","allTxt":"none"},
       "tx": {"dxMode":"","foxStreams":5,"foxFreq":300,"foxAuto":true,"superfox":false,"device":"","ptt":"","port":"","freq":1500,"hold":false,"level":30,"auto":true,"delay":200,"watchdog":6,"answer":true,"parity":0,"cqDir":"","rxFreq":1500,"skipTx1":false,"rrr":false,"ansB4":true,"wanted":"","wantedOnly":false,
-             "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true,"autoDxcc":true,"autoBand":true,"autoGrid":false,"autoIdle":10},
+             "out":"both","audioSrc":"","tuneSecs":10,"memTx":false,"memTune":false,"levels":{},"tuneLevels":{},"cwid":false,"cwidEvery":0,"qsyTx":true,"autoDxcc":true,"autoBand":true,"autoGrid":false,"autoIdle":10,"autoMatch":""},
       "cw": {"port":"","key":"rts","ptt":"dtr","wpm":25,"lead":50,"fmin":300,"fmax":1100,"engine":"ai","grey":true,"macros":[]},
       "rtty": {"center":1500,"reverse":false,"afc":true,"usos":true,"squelch":3,"macros":[],"rig":"rtty","fskPort":"","fskLine":"rts","fskInvert":false,"markHz":2125,"baud":45.45,"shift":170},
       "sstv": {"txMode":"Scottie 1","text1":"{MYCALL}","text2":"","rst":"595"},
@@ -326,7 +326,7 @@ public sealed partial class Backend : IDisposable
         _tx.Freq = Math.Clamp(CfgInt("tx.freq", 1500), 200, 3000); _tx.TuneSeconds = Math.Clamp(CfgInt("tx.tuneSecs", 10), 3, 60); ApplyLevels();
         ApplyDxMode();
         _tx.PttDelay = Math.Clamp(CfgInt("tx.delay", 200), 0, 500) / 1000.0; _tx.WatchdogMinutes = Math.Clamp(CfgInt("tx.watchdog", 6), 1, 30);
-        lock (_huntLock) { _hunt.NewDxcc = CfgBool("tx.autoDxcc"); _hunt.NewBand = CfgBool("tx.autoBand"); _hunt.NewGrid = CfgBool("tx.autoGrid"); _hunt.IdleMinutes = Math.Clamp(CfgInt("tx.autoIdle", 10), 1, 120); }
+        lock (_huntLock) { _hunt.NewDxcc = CfgBool("tx.autoDxcc"); _hunt.NewBand = CfgBool("tx.autoBand"); _hunt.NewGrid = CfgBool("tx.autoGrid"); _hunt.Match = Cfg("tx.autoMatch"); _hunt.IdleMinutes = Math.Clamp(CfgInt("tx.autoIdle", 10), 1, 120); }
     }
 
     // ================= Fox e Hound (DXpedition, solo FT8) =================
@@ -400,7 +400,7 @@ public sealed partial class Backend : IDisposable
     /// <summary>Stazioni sentite in CQ nell'ultimo turno, nella banda e nel modo attuali.</summary>
     private List<AutoCandidate> AutoHeard(FtxMode m, DateTime now)
     {
-        var band = Geo.BandFromMHz(RxDial()); var sets = Sets(); List<RawDecode> raw;
+        var band = Geo.BandFromMHz(RxDial()); var sets = Sets(); List<RawDecode> raw; var recent = _hunt.Match.Length > 0 ? RecentCalls(now) : null;
         lock (_sync) raw = _raw.Where(x => x.Band == band && x.Msg.Mode == m.Name && (now - x.At).TotalSeconds < m.Slot * 1.5).ToList();
         var list = new List<AutoCandidate>();
         foreach (var r in raw)
@@ -409,10 +409,24 @@ public sealed partial class Backend : IDisposable
             if (!cq || call.Length == 0) continue;
             var ent = _cty.Lookup(call); var dx = ent?.Dxcc.ToString() ?? "";
             list.Add(new AutoCandidate(r.Id, call, r.Msg.Message, r.Msg.Snr, band, dx.Length > 0 && !sets.Dxcc.Contains(dx), dx.Length > 0 && !sets.DxccBand.Contains(dx + "|" + band),
-                grid.Length == 4 && !sets.Grids.Contains(grid), ent?.Cont ?? ""));
+                grid.Length == 4 && !sets.Grids.Contains(grid), ent?.Cont ?? "", recent != null && recent.Contains(call.Trim('<', '>').ToUpperInvariant() + "|" + band)));
         }
         return list;
     }
+
+    /// <summary>«NOMINATIVO|banda» collegati negli ultimi 32 giorni, per il filtro della chiamata automatica; si rilegge al più ogni minuto o quando cambia il log.</summary>
+    private HashSet<string> RecentCalls(DateTime now)
+    {
+        lock (_sync)
+        {
+            if (_recent != null && _recentVer == Interlocked.Read(ref _logVer) && (now - _recentAt).TotalSeconds < 60) return _recent;
+            var since = now.AddDays(-AutoCaller.RecentDays).ToString("yyyyMMddHHmmss");
+            var s = _db.WorkedSets(CfgBool("log.myCall") ? Cfg("callsign") : "", CfgBool("log.myGrid") ? Cfg("grid") : "", since).CallBand;
+            _recent = new HashSet<string>(s.Select(c => { var i = c.IndexOf('|'); return c[..i].ToUpperInvariant() + "|" + c[(i + 1)..].ToLowerInvariant(); })); // «K1WWA|20m» _recentAt = now; _recentVer = Interlocked.Read(ref _logVer);
+            return _recent;
+        }
+    }
+    private HashSet<string>? _recent; private DateTime _recentAt; private long _recentVer;
 
     /// <summary>A ogni turno decodificato: arresto se l'operatore non c'è, abbandono di chi non risponde, scelta della prossima stazione.</summary>
     private void AutoStep()
@@ -454,7 +468,7 @@ public sealed partial class Backend : IDisposable
                     {
                         int sent = _tx.Sent; // prima di armare: la prima chiamata può partire subito
                         CallOwn(r); _hunt.Calling(pick.Call, pick.Band, sent, _tx.Seq.Step);
-                        Log($"Chiamata automatica di {pick.Call} ({string.Join(", ", new[] { pick.NewDxcc && _hunt.NewDxcc ? "nuovo paese" : "", pick.NewBand && _hunt.NewBand ? "nuova banda" : "", pick.NewGrid && _hunt.NewGrid ? "nuovo locatore" : "" }.Where(x => x.Length > 0))})");
+                        Log($"Chiamata automatica di {pick.Call} ({string.Join(", ", new[] { pick.NewDxcc && _hunt.NewDxcc ? "nuovo paese" : "", pick.NewBand && _hunt.NewBand ? "nuova banda" : "", pick.NewGrid && _hunt.NewGrid ? "nuovo locatore" : "", _hunt.Matches(pick.Call) ? $"contiene {_hunt.Match}" : "" }.Where(x => x.Length > 0))})");
                     }
                     catch (Exception ex) { _hunt.Skip(pick.Call, pick.Band, now); Log($"Chiamata automatica di {pick.Call} non riuscita: {ex.Message}"); }
                 }
@@ -523,7 +537,7 @@ public sealed partial class Backend : IDisposable
             messages = s.MyCall.Length == 0 ? [] : new[] { TxStep.Call, TxStep.Report, TxStep.RReport, TxStep.Rr73, TxStep.Final, TxStep.Cq }.Select(x => new { step = (int)x, text = s.MessageFor(x) }).Where(x => x.text.Length > 0).ToList(),
             lines = _tx.Lines.Where(l => (!l.Tx || CfgBool("ui.txToQso")) && !(l.Partial && CfgBool("ui.hidePartial"))).Select(l => new { partial = l.Partial, time = l.Time.ToString("HHmmss"), tx = l.Tx, text = l.Message, snr = l.Snr, df = (int)l.Freq }).ToList(),
             settings = _settings["tx"], autoState = !_rig.Connected ? "none" : _autoState, dxMode = DxMode, fox = DxMode == "fox" ? FoxStatus() : null,
-            autoCall = new { on = _hunt.On, cq = _hunt.CqOnly, target = _hunt.Target, idleLeft = (int)Math.Ceiling(_hunt.IdleLeft(DateTime.UtcNow)) },
+            autoCall = new { on = _hunt.On, cq = _hunt.CqOnly, match = _hunt.Match, target = _hunt.Target, idleLeft = (int)Math.Ceiling(_hunt.IdleLeft(DateTime.UtcNow)) },
         };
     }
 
